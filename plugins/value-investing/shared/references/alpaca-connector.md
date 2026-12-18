@@ -23,8 +23,8 @@ the agent and on what the user named the connector. All of these are the same to
 | Others | Usually the bare name, sometimes with a server prefix |
 
 Use the prefix you found for every Alpaca tool named in these skills. If **two** Alpaca connectors are
-present (for example a live and a paper one), use the paper one for everything, and never use the
-other.
+present (for example a live and a paper one), run the paper check on each, use only the one that passes
+it, and never use the other.
 
 **No Alpaca tools at all:** say so once, then carry on without them:
 
@@ -50,7 +50,8 @@ claim.
 | Price history (audit, evaluator) | `get_stock_bars` | `stock-data` |
 | News | `get_news` | `news` |
 | Splits and spin-offs | `get_corporate_actions` | `corporate-actions` |
-| Account and holdings (audit) | `get_account_info`, `get_all_positions`, `get_account_activities_by_type` | `account`, `trading` |
+| Account and cash (audit) | `get_account_info`, `get_account_activities_by_type` | `account` |
+| Holdings (audit) | `get_all_positions` | `trading` (in V2 positions live with orders, not under `account`) |
 | Market open? | `get_clock` | `assets` |
 | Watchlists (optional) | `get_watchlists`, `create_watchlist`, `add_asset_to_watchlist_by_id` | `watchlists` |
 | Paper orders (audit, after confirmation) | `place_stock_order`, `get_orders` | `trading` |
@@ -67,16 +68,22 @@ The account behind the connector is decided by how the user set it up, not by th
   `https://api.alpaca.markets/mcp` is **live**. Both sign in with Alpaca OAuth.
 - **Local server** (`uvx alpaca-mcp-server` with API keys): paper unless `ALPACA_PAPER_TRADE=false`.
 
-Decide in this order and write the result in the report:
+**The paper check (canonical rule).** Live evidence always wins. Decide in this order, stop at the first
+step that gives an answer, and write the result and its evidence in the report:
 
-1. The connector, server key or URL contains `paper` (`Alpaca_Paper_Trading`, `alpaca-trading-paper`,
-   `paper-api.alpaca.markets`): **paper**.
-2. `get_account_info` returns an `account_number` starting with `PA` (Alpaca's paper account
-   numbers do): **paper**. Many connectors do not return the account number, so absence proves
-   nothing.
-3. Anything else: **unknown, treat as live**.
+1. **Account number.** If `get_account_info` returns an account number: starts with `PA` is **paper**;
+   anything else is **live**.
+2. **Endpoint URL.** Else, if the connector or server URL is known: `paper-api.alpaca.markets` is
+   **paper**; `api.alpaca.markets` is **live**.
+3. **Name.** Only if neither is available: a connector or server name containing `paper`
+   (`Alpaca_Paper_Trading`, `alpaca-trading-paper`) counts as **paper**.
+4. **Otherwise** treat it as **live**: read-only.
 
-**Unknown or live:** all reading is fine (prices, bars, news, positions). Do **not** create watchlists
+The name never overrides step 1 or 2: a connector called "Paper" whose account number does not start
+with `PA` is live. The name is the weakest evidence, because the user chose it and many connectors do
+not return an account number. It is still worth recommending that users name the connector "Paper".
+
+**Live (or unknown):** all reading is fine (prices, bars, news, positions). Do **not** create watchlists
 or place, replace, cancel or close anything. Tell the user the skills only trade on a paper account and
 that they can connect `https://paper-api.alpaca.markets/mcp`. A user saying "it's paper" does not
 change this: the check is about which connector is attached, which they can fix in settings.

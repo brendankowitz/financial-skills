@@ -49,6 +49,10 @@ jobs:
           for r in bad:
               print(f"::warning::{r['ticker']}: {r.get('reason')}")
           print(f"{len(runs) - len(bad)} ok, {len(bad)} failed")
+          # Gate before anything is committed or pushed: a bad night must not touch the data branch.
+          if not runs or len(bad) > 0.2 * len(runs):
+              print(f"::error::{len(bad)} of {len(runs)} tickers failed (limit 20%) - check SEC_USER_AGENT and SEC availability")
+              raise SystemExit(1)
           EOF
 
       - name: Check out the data branch
@@ -69,35 +73,74 @@ jobs:
           mkdir -p databranch/fundamentals
           # Only successful fetches were written; a ticker that failed tonight keeps its previous file
           # (its fetchedAt shows the age, and valuekit fetch refuses copies older than --max-age-days).
-          cp out/fundamentals/*.fundamentals.json databranch/fundamentals/ 2>/dev/null || true
+          # A file is replaced only when its content other than fetchedAt changed, so the branch does not
+          # grow a full snapshot every night; index.json's lastChecked records the nightly confirmation.
           python3 - <<'EOF'
-          import json, glob, os, datetime
+          import json, glob, os, shutil, datetime
+          now = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
           runs = {r["ticker"]: r for r in json.load(open("out/run.json"))}
           listed = set(runs)
+
+          def core(d):
+              return {k: v for k, v in d.items() if k != "fetchedAt"}
+
+          def age_days(ts):
+              try:
+                  t = datetime.datetime.fromisoformat(ts.replace("Z", "+00:00"))
+                  if t.tzinfo is None:
+                      t = t.replace(tzinfo=datetime.timezone.utc)
+                  return (datetime.datetime.now(datetime.timezone.utc) - t).total_seconds() / 86400
+              except (AttributeError, ValueError):
+                  return float("inf")
+
+          for src in sorted(glob.glob("out/fundamentals/*.fundamentals.json")):
+              dst = os.path.join("databranch/fundamentals", os.path.basename(src))
+              new = json.load(open(src))
+              if os.path.exists(dst):
+                  old = json.load(open(dst))
+                  # valuekit fetch rejects copies older than 10 days, so re-stamp unchanged files weekly.
+                  if core(old) == core(new) and age_days(old.get("fetchedAt")) < 5:
+                      continue
+              shutil.copyfile(src, dst)
+
+          old_index = {}
+          if os.path.exists("databranch/index.json"):
+              old_index = {i["ticker"]: i for i in json.load(open("databranch/index.json")).get("tickers", [])}
           items = []
           for path in sorted(glob.glob("databranch/fundamentals/*.fundamentals.json")):
               d = json.load(open(path))
               years = d.get("years") or []
               t = d.get("ticker")
+              status = runs.get(t, {}).get("status", "not requested")
               items.append({
                   "ticker": t, "name": d.get("name"), "cik": d.get("cik"), "fetchedAt": d.get("fetchedAt"),
+                  "lastChecked": now if status == "ok" else old_index.get(t, {}).get("lastChecked"),
                   "years": len(years), "latestFiscalYearEnd": years[-1].get("end") if years else None,
                   "file": "fundamentals/" + os.path.basename(path),
                   "inTickerList": t in listed,
-                  "lastRun": runs.get(t, {}).get("status", "not requested"),
+                  "lastRun": status,
               })
           index = {
-              "generatedAt": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+              "generatedAt": now,
               "source": "SEC EDGAR companyfacts via valuekit edgar",
               "failedTonight": sorted(t for t, r in runs.items() if r.get("status") != "ok"),
               "tickers": items,
           }
-          json.dump(index, open("databranch/index.json", "w"), indent=2)
+
+          def stable(ix):  # ignore the timestamps that change every night
+              return {"source": ix.get("source"), "failedTonight": ix.get("failedTonight"),
+                      "tickers": [{k: v for k, v in i.items() if k != "lastChecked"} for i in ix.get("tickers", [])]}
+
+          prev = json.load(open("databranch/index.json")) if os.path.exists("databranch/index.json") else None
+          if prev is None or stable(prev) != stable(index):
+              json.dump(index, open("databranch/index.json", "w"), indent=2)
           open("databranch/README.md", "w").write(
               "# data branch\n\nGenerated nightly by `.github/workflows/refresh-fundamentals.yml` on `main`. "
               "Do not edit by hand.\n\n- `fundamentals/<TICKER>.fundamentals.json`: valuekit fundamentals (SEC EDGAR XBRL).\n"
-              "- `index.json`: tickers, fetch times and the last run's status.\n\n"
-              "Educational use only - not financial advice. Check `fetchedAt` before relying on a file.\n")
+              "- `index.json`: tickers, fetch times and the last run's status. `fetchedAt` is when the file's content last "
+              "changed; the file is not rewritten when a later fetch is identical, so see `lastChecked` for the latest "
+              "successful check.\n\n"
+              "Educational use only - not financial advice. Check `fetchedAt` and `lastChecked` before relying on a file.\n")
           EOF
 
       - name: Commit and push
@@ -107,14 +150,3 @@ jobs:
           if git diff --cached --quiet; then echo "no changes"; exit 0; fi
           git commit -q -m "fundamentals: refresh $(date -u +%Y-%m-%d)"
           git push origin data
-
-      - name: Fail if most tickers failed
-        run: |
-          python3 - <<'EOF'
-          import json, sys
-          runs = json.load(open("out/run.json"))
-          ok = sum(r.get("status") == "ok" for r in runs)
-          if ok < len(runs) / 2:
-              print(f"::error::only {ok} of {len(runs)} tickers fetched - check SEC_USER_AGENT and SEC availability")
-              sys.exit(1)
-          EOF

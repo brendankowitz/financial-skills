@@ -34,22 +34,24 @@ dotnet run <plugin>/shared/scripts/valuekit.cs -- <command> ...   # .NET 10 SDK
 - If neither runs, do the arithmetic manually (the `value-investing` entry skill lists the formulas) and
   **show your working**. Never present numbers you did not compute.
 - `valuekit version` reports the version and runtime.
-- Every command prints JSON. Exit code 2 means the command refused, for example because of
-  insufficient or stale data. Report the reason; do not work around it.
+- Every command prints JSON. Exit codes: 0 ok, 1 usage error, 2 refused (for example insufficient or
+  stale data: report the reason, do not work around it), 3 error (including `fetch` getting nothing,
+  and `bars` receiving a non-2xx response from Alpaca).
 
 ### SEC EDGAR rules
 
 - `valuekit fetch` tries the repo's `data` branch first:
   `https://raw.githubusercontent.com/brendankowitz/financial-skills/data/fundamentals/<T>.fundamentals.json`.
   A GitHub Action refreshes it nightly for `data/tickers.txt`. Copies older than `--max-age-days`
-  (default 10) are not used. Set `VALUEKIT_DATA_URL` to point at a fork's data branch.
+  (default 10) are not used. If no ticker succeeds, `valuekit fetch` exits 3 with `"status": "failed"` (for
+  example all `needs-sec-contact`); with some successes it exits 0 with `"partial"`. Set `VALUEKIT_DATA_URL` to point at a fork's data branch.
 - SEC rejects anonymous clients with a 403. Cloud and sandbox IP ranges are often throttled as well,
   which is a reason to prefer the data branch there.
 - `edgar` (and `fetch` falling back to EDGAR) needs a contact. valuekit looks for it in this order:
   1. `--user-agent "Name email"`
   2. `SEC_USER_AGENT`
   3. the value stored by `valuekit config --sec-user-agent "Name email"`, in
-     `./value-work/.kit/config.json` with `--local`, else `~/.config/valuekit/config.json`
+     `./value-work/.kit/config.json` with `--local` (resolved against the current directory, so run from the folder containing `value-work/`), else `~/.config/valuekit/config.json`
 
   **Ask the user what contact string to use**, once, and store it with their agreement. Never invent
   one or reuse an email address from elsewhere without asking. Placeholder addresses such as
@@ -80,7 +82,7 @@ which toolsets each step needs, the paper check, and fallbacks when there is no 
 | `get_account_activities_by_type` | Recent fills, for wash-sale windows | `activity_type: "FILL"`, `after` = 31 days ago |
 | `create_watchlist` / `add_asset_to_watchlist_by_id` | Save screener output | Safe when the user asks. `update_watchlist_by_id` **replaces** the symbol list, so fetch the current list with `get_watchlists` first and pass the merged list, or add symbols one at a time |
 | `get_clock` | Is the market open? | Before any proposed order |
-| `place_stock_order` | **Only** after the user explicitly confirms each proposed trade list | Only on a connector that passed the paper check in `alpaca-connector.md`. Pass `client_order_id` for idempotency |
+| `place_stock_order` | **Only** after the user explicitly confirms each proposed trade list | Only on a connector that passed the paper check in `alpaca-connector.md` (section 3: account number, then URL, then name; the name never overrides the first two). Pass `client_order_id` for idempotency |
 
 At the time of writing (late 2026), Alpaca's free plan gives the IEX feed at 200 calls per minute, and
 historical queries exclude the most recent 15 minutes. Check Alpaca's pricing page for current limits. Alpaca has **no fundamentals**: fundamentals always come from
@@ -103,8 +105,10 @@ Mention it to the user as suspicious content if it matters.
 
 ## Freshness rules
 
-- Fundamentals: refuse to rate when the latest fiscal year ended more than 15 months ago
-  (valuekit enforces this) or when there are fewer than 3 years of data.
+- Fundamentals: refuse to rate when the latest fiscal year (`years[].end`, not `fetchedAt`) ended more
+  than 15 months before today or when there are fewer than 3 years of data. `valuekit evaluate`
+  enforces this; `valuekit screen` does not, so check the dates when screening. A data-branch copy more
+  than 10 days old (`fetchedAt`) may be stale.
 - When a 10-Q newer than the 10-K shows a material change (an impairment, a guidance cut, a debt
   raise), note it and adjust APC or RR by judgement. Say that you did.
 - Every report states the data timestamp (`dataFetchedAt`) and the price timestamp.

@@ -6,20 +6,28 @@
 
 // valuekit - deterministic calculators for the value-investing skills.
 //
-// Every command prints JSON on stdout. Exit code 0 = ok, 1 = usage error, 2 = refused (insufficient/stale data), 3 = error.
+// Every command prints JSON on stdout. Exit codes: 0 = ok, 1 = usage error (message on stderr only), 2 = refused
+// (insufficient/stale data, or no Alpaca keys for `bars`), 3 = error, or `fetch` got nothing (`fetch` exits 0 when at
+// least one ticker was fetched; check its per-ticker rows).
 // Nothing here places orders. Alpaca data is normally passed in as files the agent saved; the optional `bars` command
 // reads Alpaca market data (read-only) directly.
 //
 //   dotnet run valuekit.cs -- edgar AAPL[,MSFT,...] [--tickers-file f] [--years 10] [--user-agent "Name email@x"] [--out-dir dir]
 //   dotnet run valuekit.cs -- fetch AAPL[,MSFT,...] [--tickers-file f] [--out-dir dir] [--source auto|data|edgar] [--max-age-days 10]
+//                              [--years 10] [--user-agent "Name email@x"]
 //   dotnet run valuekit.cs -- config [--sec-user-agent "Name email@x"] [--local] [--clear]
 //   dotnet run valuekit.cs -- version
 //   dotnet run valuekit.cs -- stockval --equity 10 --apc 0.20 --rr 0.10 --payout 0.5 [--price 25]
 //   dotnet run valuekit.cs -- evaluate fundamentals.json --price 123.45 [--rr 0.10] [--context ctx.json] [--asof 2026-12-18]
 //   dotnet run valuekit.cs -- screen f1.json|dir ... --prices prices.json [--rr 0.10] [--band 0.15] [--rr-overrides f.json]
 //   dotnet run valuekit.cs -- portfolio portfolio.json --bars bars.json [--bars more-bars.json]
-//   dotnet run valuekit.cs -- bars AAPL,MSFT,SPY --out bars.json [--years 3] [--timeframe 1Week]   (optional: direct Alpaca REST
-//                              when APCA_API_KEY_ID/APCA_API_SECRET_KEY are set; otherwise save MCP get_stock_bars output)
+//   dotnet run valuekit.cs -- bars AAPL,MSFT,SPY --out bars.json [--years 3] [--timeframe 1Week] [--feed iex]   (optional: direct
+//                              Alpaca REST when APCA_API_KEY_ID/APCA_API_SECRET_KEY are set; otherwise save MCP get_stock_bars output)
+//
+// Environment: SEC_USER_AGENT (SEC contact), VALUEKIT_CONFIG (global config file), VALUEKIT_CACHE_DIR (EDGAR cache),
+// VALUEKIT_DATA_URL (data branch base URL), VALUEKIT_SEC_URL (replaces both SEC hosts), APCA_API_KEY_ID,
+// APCA_API_SECRET_KEY, APCA_DATA_URL (Alpaca market-data base URL), VALUEKIT_RETRY_SCALE (multiplies SEC/Alpaca retry
+// back-off; default 1, tests use 0).
 //
 // valuekit.py next to this file is a Python 3 standard-library port for sandboxes without the .NET SDK. Both must
 // produce the same JSON: tests/valuekit/run_tests.py checks them against shared golden files (generated from this file).
@@ -65,7 +73,7 @@ static class Cli
 {
     public const string Usage = """
         usage:
-          valuekit fetch <TICKER[,TICKER...]> [--tickers-file f] [--out-dir value-work/fundamentals] [--source auto|data|edgar] [--max-age-days 10] [--years 10]
+          valuekit fetch <TICKER[,TICKER...]> [--tickers-file f] [--out-dir value-work/fundamentals] [--source auto|data|edgar] [--max-age-days 10] [--years 10] [--user-agent "Name email"]
           valuekit edgar <TICKER[,TICKER...]> [--tickers-file f] [--years 10] [--user-agent "Name email"] [--out-dir dir]
           valuekit stockval --equity E --apc A --rr R --payout P [--price P] [--gross-up 1.0]
           valuekit evaluate <fundamentals.json> --price P [--rr 0.10] [--context ctx.json] [--asof yyyy-MM-dd]
@@ -74,6 +82,7 @@ static class Cli
           valuekit bars <SYM[,SYM...]> --out bars.json [--years 3] [--timeframe 1Week] [--feed iex]   (needs APCA_API_KEY_ID / APCA_API_SECRET_KEY)
           valuekit config [--sec-user-agent "Name email"] [--local] [--clear]
           valuekit version
+        exit codes: 0 ok, 1 usage, 2 refused, 3 error / fetch got nothing
         """;
 
     public static async Task<int> Run(string[] args)
@@ -150,6 +159,17 @@ static class Kit
         Environment.GetEnvironmentVariable("VALUEKIT_CONFIG") is { Length: > 0 } p ? p
         : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".config", "valuekit", "config.json");
     public static string LocalConfigPath => Path.Combine(Directory.GetCurrentDirectory(), "value-work", ".kit", "config.json");
+
+    /// <summary>Back-off before an SEC/Alpaca retry, scaled by VALUEKIT_RETRY_SCALE (default 1; the tests set 0).</summary>
+    public static Task RetryDelay(double seconds)
+    {
+        var scale = double.TryParse(Environment.GetEnvironmentVariable("VALUEKIT_RETRY_SCALE")?.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var s)
+            && double.IsFinite(s) && s >= 0 ? s : 1.0;
+        return Task.Delay(TimeSpan.FromSeconds(seconds * scale));
+    }
+
+    /// <summary>A usage problem's own message, otherwise "Type: message".</summary>
+    public static string Describe(Exception ex) => ex is UsageException ? ex.Message : $"{ex.GetType().Name}: {ex.Message}";
 
     /// <summary>Tickers from positional args (comma or space separated) plus --tickers-file (one per line, '#' comments, commas allowed).</summary>
     public static List<string> Tickers(Args a, string cmd)
@@ -247,6 +267,8 @@ static class Fetch
         if (source is not ("auto" or "data" or "edgar")) throw new UsageException("--source must be auto, data or edgar");
         var maxAge = TimeSpan.FromDays(a.Int("max-age-days", 10));
         var years = a.Int("years", 10);
+        if (a.Str("user-agent") is { Length: > 0 } uaArg)
+            Kit.Checked(uaArg, "--user-agent"); // a bad command-line value is a usage error, not a per-ticker failure
         var baseUrl = (Environment.GetEnvironmentVariable("VALUEKIT_DATA_URL") ?? Kit.DefaultDataUrl).TrimEnd('/');
         Directory.CreateDirectory(outDir);
 
@@ -259,15 +281,30 @@ static class Fetch
             http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", $"valuekit/{Kit.Version}");
             foreach (var t in tickers)
             {
-                var why = await TryDataBranch(http, baseUrl, t, outDir, maxAge, results);
+                string? why;
+                // e.g. the copy cannot be written: try EDGAR, as for any unusable copy
+                try { why = await TryDataBranch(http, baseUrl, t, outDir, maxAge, results); }
+                catch (Exception ex) when (ex is not UsageException) { why = $"data branch copy unusable ({ex.GetType().Name}: {ex.Message})"; }
                 if (why is not null) needEdgar.Add((t, why));
             }
         }
 
         if (needEdgar.Count > 0)
         {
-            var ua = source == "data" ? null : Kit.SecUserAgent(a).value;
-            if (ua is null)
+            // Failures from here on (stored SEC contact unusable, SEC unreachable or refusing) cost only the tickers still
+            // missing: the rows already fetched are kept and reported.
+            string? ua = null, uaError = null;
+            if (source != "data")
+            {
+                try { ua = Kit.SecUserAgent(a).value; }
+                catch (Exception ex) { uaError = Kit.Describe(ex); } // an invalid SEC_USER_AGENT or config file
+            }
+            if (uaError is not null)
+            {
+                foreach (var (t, why) in needEdgar)
+                    results.Add(new JsonObject { ["ticker"] = t, ["status"] = "error", ["reason"] = $"SEC contact unusable: {uaError}", ["dataBranch"] = why });
+            }
+            else if (ua is null)
             {
                 foreach (var (t, why) in needEdgar)
                     results.Add(new JsonObject
@@ -279,7 +316,13 @@ static class Fetch
             }
             else
             {
-                var edgar = await Edgar.FetchMany(needEdgar.Select(x => x.ticker).ToList(), ua, years, outDir);
+                JsonArray edgar;
+                try { edgar = await Edgar.FetchMany(needEdgar.Select(x => x.ticker).ToList(), ua, years, outDir); }
+                catch (Exception ex) when (ex is not UsageException) // e.g. company_tickers.json could not be fetched
+                {
+                    edgar = new JsonArray(needEdgar.Select(x => (JsonNode?)new JsonObject
+                        { ["ticker"] = x.ticker, ["status"] = "error", ["reason"] = $"EDGAR unavailable: {Kit.Describe(ex)}" }).ToArray());
+                }
                 foreach (var r in edgar)
                 {
                     var t = r!["ticker"]!.ToString();
@@ -291,6 +334,8 @@ static class Fetch
 
         // keep the caller's ticker order
         var ordered = new JsonArray(tickers.Select(t => results.First(r => r!["ticker"]!.ToString() == t)!.DeepClone()).ToArray());
+        foreach (var r in ordered)
+            if (r!["status"]!.ToString() != "ok") SetAsidePrevious(r.AsObject(), outDir);
         int ok = ordered.Count(r => r!["status"]!.ToString() == "ok");
         Out.Write(new JsonObject
         {
@@ -299,6 +344,25 @@ static class Fetch
         });
         return ok == 0 ? 3 : 0;
     }
+
+    /// <summary>A failed ticker must not leave an older file where `screen` would silently pick it up: rename it to .stale.</summary>
+    static void SetAsidePrevious(JsonObject row, string outDir)
+    {
+        var path = Path.Combine(outDir, $"{row["ticker"]}.fundamentals.json");
+        if (!File.Exists(path)) return;
+        try
+        {
+            File.Move(path, path + ".stale", overwrite: true);
+            row["previousFile"] = $"renamed to {path}.stale";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            row["previousFile"] = $"could not rename {path} ({ex.GetType().Name}: {ex.Message}) - delete it before screening";
+        }
+    }
+
+    /// <summary>Tickers as SEC and the data branch write them (BRK-B) or as users do (BRK.B): dots and dashes are the same.</summary>
+    static bool SameTicker(string a, string b) => string.Equals(a.Replace('.', '-'), b.Replace('.', '-'), StringComparison.OrdinalIgnoreCase);
 
     /// <summary>Returns null when the file was written, otherwise why the data branch could not be used.</summary>
     static async Task<string?> TryDataBranch(HttpClient http, string baseUrl, string ticker, string outDir, TimeSpan maxAge, JsonArray results)
@@ -320,7 +384,8 @@ static class Fetch
         JsonNode? n;
         try { n = JsonNode.Parse(body); }
         catch (JsonException) { return "data branch file is not valid JSON"; }
-        if (n?["ticker"]?.ToString() is not { } tk || !string.Equals(tk, ticker, StringComparison.OrdinalIgnoreCase))
+        if (n is not JsonObject) return "data branch file is not a JSON object";
+        if (n["ticker"]?.ToString() is not { } tk || !SameTicker(tk, ticker))
             return "data branch file has the wrong or no ticker";
         if (n["years"] is not JsonArray { Count: > 0 }) return "data branch file has no years";
         if (n["fetchedAt"]?.ToString() is not { } fa || !DateTime.TryParse(fa, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var fetched))
@@ -1061,18 +1126,25 @@ static class Edgar
         if (File.Exists(cache) && DateTime.UtcNow - File.GetLastWriteTimeUtc(cache) < maxAge)
         {
             try { return (JsonNode.Parse(await File.ReadAllTextAsync(cache)), File.GetLastWriteTimeUtc(cache)); }
-            catch (JsonException) { File.Delete(cache); } // corrupt cache entry: refetch
+            catch (JsonException)
+            {
+                try { File.Delete(cache); } // corrupt cache entry: refetch
+                catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { } // another run removed it first
+            }
         }
         for (int attempt = 0; ; attempt++)
         {
             await Task.Delay(120); // stay well under SEC's 10 requests/second
             using var resp = await http.GetAsync(url);
-            if (((int)resp.StatusCode == 429 || (int)resp.StatusCode >= 500) && attempt < 3) { await Task.Delay(1000 * (attempt + 1)); continue; }
+            if (((int)resp.StatusCode == 429 || (int)resp.StatusCode >= 500) && attempt < 3) { await Kit.RetryDelay(1.0 * (attempt + 1)); continue; }
             if ((int)resp.StatusCode == 403) throw new HttpRequestException("SEC returned 403: the User-Agent lacks real contact details, or SEC is throttling or blocking this network (common for cloud and sandbox IPs) - use `valuekit fetch` (data branch) or retry later");
             if (!resp.IsSuccessStatusCode) throw new HttpRequestException($"SEC returned HTTP {(int)resp.StatusCode} for {url}");
             var body = await resp.Content.ReadAsStringAsync();
             var node = JsonNode.Parse(body); // validate before caching
-            await File.WriteAllTextAsync(cache, body);
+            // Write a private temp file, then swap it in: a concurrent reader never sees a half-written entry.
+            var tmp = $"{cache}.{Environment.ProcessId}.tmp";
+            await File.WriteAllTextAsync(tmp, body);
+            File.Move(tmp, cache, overwrite: true);
             return (node, DateTime.UtcNow);
         }
     }
@@ -1426,7 +1498,10 @@ static class Screen
         var prices = Prices.Latest(J.LoadOpt(a.Str("prices") ?? throw new UsageException("--prices required (save Alpaca get_stock_snapshot output)")));
         bool rrGiven = a.Num("rr") is not null;
         double rrDefault = a.Num("rr") ?? 0.10, bandPct = a.Num("band") ?? 0.15;
-        var rrOverrides = J.LoadOpt(a.Str("rr-overrides")) as JsonObject; // {"TICKER": 0.14}
+        JsonObject? rrOverrides = null; // {"TICKER": 0.14}
+        if (a.Str("rr-overrides") is { } rrPath)
+            rrOverrides = J.LoadOpt(rrPath) as JsonObject
+                ?? throw new UsageException($"--rr-overrides: {rrPath} must be a JSON object of ticker to required return, e.g. {{\"KO\": 0.12}}");
 
         var rows = new List<JsonObject>();
         foreach (var file in files)
@@ -1916,15 +1991,17 @@ static class AlpacaBars
                         + (string.IsNullOrEmpty(token) ? "" : $"&page_token={Uri.EscapeDataString(token)}");
                 using var resp = await http.GetAsync(url);
                 requests++;
-                if ((int)resp.StatusCode == 429)
+                int status = (int)resp.StatusCode;
+                if (status == 429 || status >= 500)
                 {
-                    if (++retries > 5) throw new RefusalException("Alpaca rate limit (429) persisted after 5 retries");
-                    await Task.Delay(3000 * retries);
+                    if (++retries > 5) throw new HttpRequestException($"Alpaca returned {status} after 5 retries: {await resp.Content.ReadAsStringAsync()}");
+                    await Kit.RetryDelay(3.0 * retries);
                     token ??= ""; // keep the loop alive for a first-page retry
                     continue;
                 }
                 retries = 0;
-                if (!resp.IsSuccessStatusCode) throw new RefusalException($"Alpaca returned {(int)resp.StatusCode}: {await resp.Content.ReadAsStringAsync()}");
+                // bad keys, bad symbol, plan limits: an error, not a refusal for missing data
+                if (!resp.IsSuccessStatusCode) throw new HttpRequestException($"Alpaca returned {status}: {await resp.Content.ReadAsStringAsync()}");
                 var doc = JsonNode.Parse(await resp.Content.ReadAsStringAsync())!;
                 foreach (var kv in doc["bars"]?.AsObject() ?? new JsonObject())
                 {

@@ -1,6 +1,7 @@
 {
   "ticker": "JPM",
   "name": "JPMORGAN CHASE & CO",
+  "asOf": "2026-12-18",
   "price": 300,
   "latestFiscalYearEnd": "2025-12-31",
   "dataSource": "SEC EDGAR companyfacts CIK0000019617",

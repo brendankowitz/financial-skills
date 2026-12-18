@@ -7,7 +7,7 @@ bars, news, corporate actions, positions, watchlists, paper orders).
 
 | Skill | What it does |
 |---|---|
-| `value-investing` | Entry skill. Sets everything up, even when this SKILL.md is loaded on its own: it fetches the toolkit, a prebuilt `valuekit` and the SEC contact (stored once). It routes to the three skills below, screens a handful of tickers itself, and has a manual mode for agents without a shell. See [docs/agent-compatibility.md](../../docs/agent-compatibility.md) |
+| `value-investing` | Entry skill. Sets everything up, even when this SKILL.md is loaded on its own: it finds the toolkit next to it or downloads it pinned to the release tag, runs `valuekit.py` with Python 3, and stores the SEC contact once if EDGAR is needed. It routes to the three skills below, screens a handful of tickers itself, and has a manual mode for agents without a shell. See [docs/agent-compatibility.md](../../docs/agent-compatibility.md) |
 | `value-candidate-screener` | Universe → shortlist / watchlist / rejects. Gates: normalised ROE > required return over 5 years (McNiven), persistence, Altman Z distress, Piotroski F ≤ 3, net debt/FCF ≥ 3, and price at least 15% below StockVal value. Beneish M is a warning only. Can save an Alpaca watchlist |
 | `company-value-evaluator` | One company → report with a 0–100 score, bear/base/bull StockVal values, upside and downside, implied return, RR sensitivity, confidence grade and BUY/HOLD/SELL. The required margin of safety widens as confidence falls |
 | `portfolio-diversification-audit` | Alpaca positions → diversification scorecard (holdings count, HHI and effective N, sector and industry caps, Ledoit-Wolf-shrunk covariance, sample pairwise correlation, risk contributions), value overlay, and band-based, wash-sale-aware rebalancing proposals. Paper orders are placed only on explicit confirmation |
@@ -19,9 +19,12 @@ The skills chain: **screen → evaluate → audit**.
 - **valuekit**, the calculator: `python3 shared/scripts/valuekit.py <command>` (Python 3.9+, standard
   library only, so it runs in agent sandboxes with no install step). The equivalent .NET version is
   `dotnet run shared/scripts/valuekit.cs -- <command>`. The two are kept identical by the conformance
-  suite in `tests/valuekit` (`python3 tests/valuekit/run_tests.py --impl both`). All arithmetic (StockVal, F/Z/M scores, scoring, covariance, trade proposals) happens in this
-  deterministic script, which emits JSON, so the model reports numbers rather than computing them.
-- **Alpaca MCP server** connected to a **paper** account.
+  suite in `tests/valuekit` (`python3 tests/valuekit/run_tests.py --impl both`). All arithmetic
+  (StockVal, F/Z/M scores, scoring, covariance, trade proposals) happens in this deterministic
+  script, which emits JSON, so the model reports numbers rather than computing them.
+- **Alpaca MCP server** connected to a **paper** account. The skills decide paper or live from live
+  evidence (account number, then URL, then connector name last); see
+  `shared/references/alpaca-connector.md`.
 - **Fundamentals:** `valuekit fetch` reads the repo's nightly `data` branch (from
   `raw.githubusercontent.com`) first. SEC EDGAR (`data.sec.gov`, `www.sec.gov`) is the fallback, and it
   needs a User-Agent with contact details. Supply it with `--user-agent "Name email"`, with
@@ -33,7 +36,7 @@ The skills chain: **screen → evaluate → audit**.
 ## valuekit commands
 
 ```text
-valuekit fetch <TICKER[,TICKER...]> [--tickers-file f] [--out-dir dir] [--source auto|data|edgar] [--max-age-days 10]
+valuekit fetch <TICKER[,TICKER...]> [--tickers-file f] [--source auto|data|edgar] [--max-age-days 10] [--years 10] [--user-agent "Name email"] [--out-dir DIR]
 valuekit edgar <TICKER[,TICKER...]> [--tickers-file f] [--years 10] [--user-agent "Name email"] [--out-dir dir]
 valuekit stockval --equity E --apc A --rr R --payout P [--price P] [--gross-up 1.0]
 valuekit evaluate <fundamentals.json> --price P [--rr 0.10] [--context ctx.json] [--asof yyyy-MM-dd]
@@ -44,8 +47,9 @@ valuekit config [--sec-user-agent "Name email"] [--local] [--clear]
 valuekit version
 ```
 
-Input formats are in `shared/templates/*.example.json`. Exit code 2 means a refusal, for example
-fewer than 3 years of data or fundamentals more than 15 months old.
+Input formats are in `shared/templates/*.example.json`. Exit codes: 0 ok, 1 usage error, 2 refused (for example
+fewer than 3 years of data or fundamentals more than 15 months old), 3 error (also `fetch` when no
+ticker succeeded, and `bars` when Alpaca returns a non-2xx response).
 
 ## Attribution: what is McNiven's
 

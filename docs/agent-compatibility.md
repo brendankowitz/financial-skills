@@ -33,12 +33,12 @@ setup and the Grok products, and the Copilot SDK setup applies to any agent buil
 
    The script uses no third-party packages, so it runs with no install step, offline, on 3.9 and later.
    - **PowerShell was rejected.** It is not installed in Linux sandboxes or in Claude's container.
-   - **Self-contained .NET binaries were rejected.** The previous draft of this PR used them, but they
+   - **Self-contained .NET binaries were rejected.** An earlier design used them, but they
      need a download from GitHub Releases. That download is impossible in no-network sandboxes, and
      it means running a fetched executable.
    - **`valuekit.cs` remains** as the .NET version and the reference for the tests.
-2. **Both versions are tested against the same golden outputs.** `tests/valuekit/run_tests.py` runs 61
-   cases against either implementation. The cases cover the worked examples, refusals, ROIC fallback,
+2. **Both versions are tested against the same golden outputs.** `tests/valuekit/run_tests.py` runs the
+   conformance cases in `tests/valuekit/cases.json` against either implementation. The cases cover the worked examples, refusals, ROIC fallback,
    forensics, screen, portfolio maths, EDGAR parsing from trimmed SEC fixtures, the data branch, and
    config. The goldens come from `valuekit.cs`, and the Python port must match them, so the two cannot
    drift. CI (`test-valuekit.yml`) runs:
@@ -106,18 +106,33 @@ McpServers = new Dictionary<string, McpServerConfig>
 },
 ```
 
-For a read-only deployment, leave `place_stock_order`, `close_position`, `close_all_positions` and
-`cancel_all_orders` out of `Tools` (or set `ALPACA_TOOLSETS` without `trading`); the audit then only
-proposes trades.
+For a read-only deployment, give the host an **allowlist of read tools** rather than a deny list, so a
+tool added later is not allowed by default. Keep to tools such as `get_account_info`, `get_all_positions`
+(a `trading` toolset tool in V2), `get_orders`, `get_asset`, `get_all_assets`, `get_clock`,
+`get_stock_snapshot`, `get_stock_bars`, `get_news`, `get_corporate_actions` and `get_watchlists`. Or set
+`ALPACA_TOOLSETS` to the read toolsets you need (`account`, `assets`, `stock-data`, `news`,
+`corporate-actions`, `watchlists`) and leave out `trading`; note that this also removes
+`get_all_positions` and `get_orders`, so the audit then needs a holdings CSV. The V2 toolsets are
+`account`, `trading`, `watchlists`, `assets`, `stock-data`, `crypto-data`, `options-data`,
+`corporate-actions`, `news`, `fixed-income-data` and `locates`. If you would rather block tools, block
+them all: `place_stock_order`, `place_option_order`, `place_crypto_order`, `replace_order_by_id`,
+`cancel_order_by_id`, `cancel_all_orders`, `close_position`, `close_all_positions`,
+`exercise_options_position`, `create_watchlist`, `update_watchlist_by_id`, `delete_watchlist_by_id`,
+`add_asset_to_watchlist_by_id`, `remove_asset_from_watchlist_by_id` and `update_account_config`. The
+audit then only proposes trades.
 
 **What the skills do with it** (`plugins/value-investing/shared/references/alpaca-connector.md`):
 
 1. **Find it** by the bare tool name (`...get_stock_snapshot`), whatever the prefix.
-2. **Paper check:** the connector, server key or URL names `paper`, or `get_account_info` returns an
-   `account_number` starting with `PA`. The account details tool in at least one connector (tested
-   here) does not return the account number, so the name is the practical signal: **name the
-   connector with "Paper"** (Alpaca's own plugin already does). Unknown counts as live: read-only, no
-   watchlists or orders.
+2. **Paper check** (canonical rule: `alpaca-connector.md` section 3). Live evidence always wins:
+   (a) if `get_account_info` returns an account number, `PA...` is paper and anything else is live;
+   (b) else if the connector or server URL is known, `paper-api.alpaca.markets` is paper and
+   `api.alpaca.markets` is live; (c) only if neither is available, a connector or server name containing
+   "paper" counts as paper; (d) otherwise treat it as live: read-only, no watchlists or orders. The name
+   never overrides (a) or (b). Some connectors, such as the Claude.ai Alpaca connector used during
+   development, do not return the account number, so the name is often the only signal. It is still the
+   weakest evidence. Naming the connector "Paper" is recommended (Alpaca's own plugin already does), but
+   it is not proof.
 3. **Check toolsets:** steps whose tools are missing are skipped or replaced, and the report says so.
 4. **No connector:** the skills still run. Prices come from the user or cited web research,
    holdings from a CSV, and there are no orders or watchlists.
@@ -144,7 +159,7 @@ proposes trades.
 | Host | Used for | Needed when |
 |---|---|---|
 | `raw.githubusercontent.com` | The data branch, and the entry SKILL.md | Fundamentals, unless the shell can reach SEC |
-| `github.com`, `codeload.github.com` | Downloading the toolkit | Only when the bundle or the plugin is not installed |
+| `github.com`, `codeload.github.com` | Downloading the toolkit, pinned to a release tag (falls back to `main`) | Only when the bundle or the plugin is not installed |
 | `data.sec.gov`, `www.sec.gov` | EDGAR fallback | Tickers missing from the data branch |
 | The user's Alpaca connector (`paper-api.alpaca.markets` when hosted) | Prices, bars, news, assets, watchlists, paper orders | Reached by the agent platform, not the skill's shell |
 
@@ -172,3 +187,5 @@ proposes trades.
 | `VALUEKIT_SEC_URL` | Replaces both SEC hosts. Used by the offline tests |
 | `SEC_USER_AGENT` | SEC contact. It overrides the stored config |
 | `APCA_API_KEY_ID`, `APCA_API_SECRET_KEY` | Optional, for `valuekit bars` direct REST downloads |
+| `APCA_DATA_URL` | Base URL for `valuekit bars` (default `https://data.alpaca.markets`) |
+| `VALUEKIT_RETRY_SCALE` | Test-only multiplier for retry backoff (default 1) |

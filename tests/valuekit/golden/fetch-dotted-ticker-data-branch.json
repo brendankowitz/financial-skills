@@ -1,0 +1,19 @@
+{
+  "status": "ok",
+  "outDir": "work",
+  "ok": 1,
+  "requested": 1,
+  "results": [
+    {
+      "ticker": "BRK.B",
+      "status": "ok",
+      "source": "data-branch",
+      "file": "work/BRK.B.fundamentals.json",
+      "years": 10,
+      "notes": [
+        "unusualItems is not available from XBRL: review the 10-K (or news) and set after-tax unusual gains (+) / losses (-) per year before trusting NROE.",
+        "totalDebt excludes operating-lease liabilities."
+      ]
+    }
+  ]
+}

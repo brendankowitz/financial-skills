@@ -1,6 +1,7 @@
 {
   "ticker": "ROICF",
   "name": "Example Industries Inc (illustrative, not a real company)",
+  "asOf": "2026-12-18",
   "price": 40,
   "latestFiscalYearEnd": "2025-12-31",
   "dataSource": "Hand-filled from 10-K filings FY2021-FY2025 (list URLs per field in notes when using web research)",

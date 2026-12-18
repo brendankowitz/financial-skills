@@ -38,7 +38,11 @@ library only, nothing to install).
 
 - Educational research, not financial advice. Say so in the output.
 - **Never place orders.** This skill only reads market data and may create or update a watchlist when
-  asked.
+  asked
+  **and** the connector passed the paper check (`alpaca-connector.md` section 3).
+- **Paper check, in one line:** live evidence wins (account number `PA...` = paper, else the URL
+  `paper-api.alpaca.markets` = paper and `api.alpaca.markets` = live, only then a name containing
+  "paper"); anything else is live, so no watchlist writes.
 - Do not invent numbers. Every figure must come from valuekit output, a cited filing or web page, or an
   Alpaca tool response. If data is missing, say what is missing.
 - Label rules correctly. Only "NROE > RR" and the 5-year review period are McNiven's; the other gates are
@@ -126,7 +130,8 @@ Work in a scratch directory, `./value-work/screen-<date>/`.
    - Save `<work>/screen-results.json` (the valuekit output) for the evaluator.
 
 8. **Optional Alpaca watchlist.** Only if the user asks, the connector has the watchlist tools, and it
-   passed the paper check in `alpaca-connector.md`:
+   passed the paper check in `alpaca-connector.md` (section 3: account number, then URL, then name; the
+   name never overrides the first two). On a live or unknown connector, show the list and do not write it:
    - **New list:** call `create_watchlist` with `name: "Value shortlist <date>"` and the shortlist
      symbols.
    - **Existing list:** use `add_asset_to_watchlist_by_id` for each symbol. `update_watchlist_by_id`

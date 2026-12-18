@@ -1,20 +1,28 @@
 #!/usr/bin/env python3
 # valuekit - deterministic calculators for the value-investing skills.
 #
-# Every command prints JSON on stdout. Exit code 0 = ok, 1 = usage error, 2 = refused (insufficient/stale data), 3 = error.
+# Every command prints JSON on stdout. Exit codes: 0 = ok, 1 = usage error (message on stderr only), 2 = refused
+# (insufficient/stale data, or no Alpaca keys for `bars`), 3 = error, or `fetch` got nothing (`fetch` exits 0 when at
+# least one ticker was fetched; check its per-ticker rows).
 # Nothing here places orders. Alpaca data is normally passed in as files the agent saved; the optional `bars` command
 # reads Alpaca market data (read-only) directly.
 #
 #   python3 valuekit.py edgar AAPL[,MSFT,...] [--tickers-file f] [--years 10] [--user-agent "Name email@x"] [--out-dir dir]
 #   python3 valuekit.py fetch AAPL[,MSFT,...] [--tickers-file f] [--out-dir dir] [--source auto|data|edgar] [--max-age-days 10]
+#                              [--years 10] [--user-agent "Name email@x"]
 #   python3 valuekit.py config [--sec-user-agent "Name email@x"] [--local] [--clear]
 #   python3 valuekit.py version
 #   python3 valuekit.py stockval --equity 10 --apc 0.20 --rr 0.10 --payout 0.5 [--price 25]
 #   python3 valuekit.py evaluate fundamentals.json --price 123.45 [--rr 0.10] [--context ctx.json] [--asof 2026-12-18]
 #   python3 valuekit.py screen f1.json|dir ... --prices prices.json [--rr 0.10] [--band 0.15] [--rr-overrides f.json]
 #   python3 valuekit.py portfolio portfolio.json --bars bars.json [--bars more-bars.json]
-#   python3 valuekit.py bars AAPL,MSFT,SPY --out bars.json [--years 3] [--timeframe 1Week]   (optional: direct Alpaca REST
-#                              when APCA_API_KEY_ID/APCA_API_SECRET_KEY are set; otherwise save MCP get_stock_bars output)
+#   python3 valuekit.py bars AAPL,MSFT,SPY --out bars.json [--years 3] [--timeframe 1Week] [--feed iex]   (optional: direct
+#                              Alpaca REST when APCA_API_KEY_ID/APCA_API_SECRET_KEY are set; otherwise save MCP get_stock_bars output)
+#
+# Environment: SEC_USER_AGENT (SEC contact), VALUEKIT_CONFIG (global config file), VALUEKIT_CACHE_DIR (EDGAR cache),
+# VALUEKIT_DATA_URL (data branch base URL), VALUEKIT_SEC_URL (replaces both SEC hosts), APCA_API_KEY_ID,
+# APCA_API_SECRET_KEY, APCA_DATA_URL (Alpaca market-data base URL), VALUEKIT_RETRY_SCALE (multiplies SEC/Alpaca retry
+# back-off; default 1, tests use 0).
 #
 # Python 3.9+ standard library only, so it runs in agent sandboxes that have no .NET SDK and no network for packages.
 #
@@ -34,6 +42,7 @@ import datetime as _dt
 import decimal
 import fnmatch
 import hashlib
+import http.client
 import json
 import math
 import os
@@ -81,6 +90,19 @@ def reason_of(ex):
     if isinstance(ex, DotNetError):
         return "%s: %s" % (ex.type_name, ex)
     return "%s: %s" % (type(ex).__name__, ex)
+
+
+def message_of(ex):
+    """`ex.Message` where valuekit.cs catches an exception and reports only its message. Our own exception types carry
+    the .NET message; any other exception is a Python-only failure, so its type name is kept to make it diagnosable."""
+    if isinstance(ex, (DotNetError, UsageError, Refusal)):
+        return str(ex)
+    return reason_of(ex)
+
+
+def describe(ex):
+    """A usage problem's own message, otherwise "<Type>: <message>" (Describe in valuekit.cs)."""
+    return str(ex) if isinstance(ex, UsageError) else reason_of(ex)
 
 
 # --- IEEE arithmetic: C# double maths never raises, it yields Infinity or NaN.
@@ -600,7 +622,7 @@ def file_json(node):
 # =============================================================================================
 
 USAGE = """usage:
-  valuekit fetch <TICKER[,TICKER...]> [--tickers-file f] [--out-dir value-work/fundamentals] [--source auto|data|edgar] [--max-age-days 10] [--years 10]
+  valuekit fetch <TICKER[,TICKER...]> [--tickers-file f] [--out-dir value-work/fundamentals] [--source auto|data|edgar] [--max-age-days 10] [--years 10] [--user-agent "Name email"]
   valuekit edgar <TICKER[,TICKER...]> [--tickers-file f] [--years 10] [--user-agent "Name email"] [--out-dir dir]
   valuekit stockval --equity E --apc A --rr R --payout P [--price P] [--gross-up 1.0]
   valuekit evaluate <fundamentals.json> --price P [--rr 0.10] [--context ctx.json] [--asof yyyy-MM-dd]
@@ -608,7 +630,8 @@ USAGE = """usage:
   valuekit portfolio <portfolio.json> --bars bars.json [--bars more.json ...]
   valuekit bars <SYM[,SYM...]> --out bars.json [--years 3] [--timeframe 1Week] [--feed iex]   (needs APCA_API_KEY_ID / APCA_API_SECRET_KEY)
   valuekit config [--sec-user-agent "Name email"] [--local] [--clear]
-  valuekit version"""
+  valuekit version
+exit codes: 0 ok, 1 usage, 2 refused, 3 error / fetch got nothing"""
 
 
 def run(argv):
@@ -815,21 +838,29 @@ def _save_config(path, cfg):
     write_all_text(path, file_json(cfg))
 
 
+def retry_delay(seconds):
+    """Back-off before an SEC/Alpaca retry, scaled by VALUEKIT_RETRY_SCALE (default 1; the tests set 0)."""
+    s = try_parse_double((os.environ.get("VALUEKIT_RETRY_SCALE") or "").strip())
+    scale = s if s is not None and finite(s) and s >= 0 else 1.0
+    time.sleep(seconds * scale)
+
+
 # --- HTTP (HttpClient equivalents: redirects followed, proxies from the environment)
 
 
 def http_get(url, headers, timeout):
     """GET returning (status, body bytes) for any HTTP status; transport failures raise HttpRequestException and
-    timeouts TaskCanceledException, as HttpClient does."""
+    timeouts TaskCanceledException, as HttpClient does. Like HttpClient.Timeout, `timeout` bounds the whole request
+    (connect, headers and body), not each socket read."""
+    deadline = time.monotonic() + timeout
     req = urllib.request.Request(url, headers=headers)
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as resp:
-            return resp.status, resp.read()
-    except urllib.error.HTTPError as ex:
         try:
-            return ex.code, ex.read()
-        finally:
-            ex.close()
+            resp = urllib.request.urlopen(req, timeout=timeout)
+        except urllib.error.HTTPError as ex:
+            resp = ex  # a non-2xx response: still has a status and a body
+        with resp:
+            return resp.getcode(), _read_until(resp, deadline, timeout)
     except (socket.timeout, TimeoutError):
         raise _timeout(timeout) from None
     except urllib.error.URLError as ex:
@@ -839,8 +870,48 @@ def http_get(url, headers, timeout):
             p = urllib.parse.urlsplit(url)
             raise DotNetError("HttpRequestException", "Connection refused (%s:%s)" % (p.hostname, p.port or (443 if p.scheme == "https" else 80))) from None
         raise DotNetError("HttpRequestException", str(getattr(ex.reason, "strerror", None) or ex.reason)) from None
+    except http.client.HTTPException as ex:  # malformed or cut-off responses; not OSErrors (except RemoteDisconnected)
+        raise DotNetError("HttpRequestException", _http_exception_message(ex)) from None
     except OSError as ex:
         raise DotNetError("HttpRequestException", ex.strerror or str(ex)) from None
+
+
+def _read_until(resp, deadline, timeout):
+    """Reads the body in chunks, shrinking the socket timeout so the whole request finishes by `deadline`."""
+    sock, node = None, resp
+    for _ in range(4):  # HTTPError -> HTTPResponse -> BufferedReader -> SocketIO._sock
+        node = getattr(node, "fp", None) or getattr(node, "raw", None)
+        sock = getattr(node, "_sock", None)
+        if node is None or sock is not None:
+            break
+    chunks = []
+    while True:
+        left = deadline - time.monotonic()
+        if left <= 0:
+            raise _timeout(timeout)
+        if sock is not None and sock.fileno() != -1:  # -1: the body is complete and the connection closed
+            sock.settimeout(left)
+        chunk = resp.read1(65536)  # whatever one receive returns: read() would wait for the whole amount
+        if not chunk:
+            break
+        chunks.append(chunk)
+    # read(amt) reports a body cut short by returning b"" early instead of raising: check what Content-Length promised.
+    hr = resp if isinstance(resp, http.client.HTTPResponse) else getattr(resp, "fp", None)
+    left = getattr(hr, "length", None)
+    if isinstance(left, int) and left > 0:
+        raise http.client.IncompleteRead(b"".join(chunks), left)
+    return b"".join(chunks)
+
+
+def _http_exception_message(ex):
+    """HttpClient's wording for the same failures."""
+    if isinstance(ex, http.client.IncompleteRead):
+        return "Error while copying content to a stream."
+    if isinstance(ex, http.client.RemoteDisconnected):
+        return "An error occurred while sending the request."
+    if isinstance(ex, http.client.BadStatusLine):
+        return "Received an invalid status line: '%s'." % str(ex.line if hasattr(ex, "line") else ex).strip()
+    return "%s: %s" % (type(ex).__name__, ex)
 
 
 def _timeout(seconds):
@@ -861,6 +932,9 @@ def cmd_fetch(a):
         raise UsageError("--source must be auto, data or edgar")
     max_age_days = a.integer("max-age-days", 10)
     years = a.integer("years", 10)
+    ua_arg = a.text("user-agent")
+    if ua_arg:
+        checked_ua(ua_arg, "--user-agent")  # a bad command-line value is a usage error, not a per-ticker failure
     data_url = os.environ.get("VALUEKIT_DATA_URL")
     base_url = (DEFAULT_DATA_URL if data_url is None else data_url).rstrip("/")
     create_directory(out_dir)
@@ -871,13 +945,28 @@ def cmd_fetch(a):
         need_edgar.extend((t, "--source edgar") for t in tickers)
     else:
         for t in tickers:
-            why = _try_data_branch(base_url, t, out_dir, max_age_days, results)
+            try:
+                why = _try_data_branch(base_url, t, out_dir, max_age_days, results)
+            except UsageError:
+                raise
+            except Exception as ex:  # noqa: BLE001 - e.g. the copy cannot be written: try EDGAR, as for any unusable copy
+                why = "data branch copy unusable (%s)" % reason_of(ex)
             if why is not None:
                 need_edgar.append((t, why))
 
     if need_edgar:
-        ua = None if source == "data" else sec_user_agent(a)[0]
-        if ua is None:
+        # Failures from here on (stored SEC contact unusable, SEC unreachable or refusing) cost only the tickers still
+        # missing: the rows already fetched are kept and reported.
+        ua, ua_error = None, None
+        if source != "data":
+            try:
+                ua = sec_user_agent(a)[0]
+            except Exception as ex:  # noqa: BLE001 - an invalid SEC_USER_AGENT or config file
+                ua_error = describe(ex)
+        if ua_error is not None:
+            for t, why in need_edgar:
+                results.append({"ticker": t, "status": "error", "reason": "SEC contact unusable: " + ua_error, "dataBranch": why})
+        elif ua is None:
             for t, why in need_edgar:
                 results.append({
                     "ticker": t, "status": "missing" if source == "data" else "needs-sec-contact", "dataBranch": why,
@@ -885,18 +974,45 @@ def cmd_fetch(a):
                     "not on the data branch and no SEC contact stored: ask the user for name + email, then `valuekit config --sec-user-agent \"Name email\"`",
                 })
         else:
-            for r in edgar_fetch_many([t for t, _ in need_edgar], ua, years, out_dir):
+            try:
+                edgar = edgar_fetch_many([t for t, _ in need_edgar], ua, years, out_dir)
+            except UsageError:
+                raise
+            except Exception as ex:  # noqa: BLE001 - e.g. company_tickers.json could not be fetched
+                edgar = [{"ticker": t, "status": "error", "reason": "EDGAR unavailable: " + describe(ex)} for t, _ in need_edgar]
+            for r in edgar:
                 r["dataBranch"] = next(why for t, why in need_edgar if t == r["ticker"])
                 results.append(r)
 
     # keep the caller's ticker order
     ordered = [next(r for r in results if node_str(r["ticker"]) == t) for t in tickers]
+    for r in ordered:
+        if r["status"] != "ok":
+            _set_aside_previous(r, out_dir)
     ok = sum(1 for r in ordered if r["status"] == "ok")
     out_write({
         "status": "ok" if ok == len(tickers) else "failed" if ok == 0 else "partial",
         "outDir": out_dir, "ok": ok, "requested": len(tickers), "results": ordered,
     })
     return 3 if ok == 0 else 0
+
+
+def _set_aside_previous(row, out_dir):
+    """A failed ticker must not leave an older file where `screen` would silently pick it up: rename it to .stale."""
+    path = os.path.join(out_dir, "%s.fundamentals.json" % node_str(row["ticker"]))
+    if not os.path.isfile(path):
+        return
+    try:
+        os.replace(path, path + ".stale")
+        row["previousFile"] = "renamed to %s.stale" % path
+    except OSError as ex:
+        e = _io_error(ex, path)
+        row["previousFile"] = "could not rename %s (%s: %s) - delete it before screening" % (path, e.type_name, e)
+
+
+def _same_ticker(a, b):
+    """Tickers as SEC and the data branch write them (BRK-B) or as users do (BRK.B): dots and dashes are the same."""
+    return upper_inv(a.replace(".", "-")) == upper_inv(b.replace(".", "-"))
 
 
 def _try_data_branch(base_url, ticker, out_dir, max_age_days, results):
@@ -919,8 +1035,10 @@ def _try_data_branch(base_url, ticker, out_dir, max_age_days, results):
         if ex.type_name != "JsonReaderException":
             raise
         return "data branch file is not valid JSON"
+    if not isinstance(n, dict):
+        return "data branch file is not a JSON object"
     tk = node_str(jget(n, "ticker"))
-    if tk is None or upper_inv(tk) != upper_inv(ticker):
+    if tk is None or not _same_ticker(tk, ticker):
         return "data branch file has the wrong or no ticker"
     if not isinstance(n.get("years"), list) or not n["years"]:
         return "data branch file has no years"
@@ -1662,7 +1780,7 @@ def edgar_fetch_many(tickers, ua, years, out_dir):
         except UsageError:
             raise
         except Exception as ex:  # noqa: BLE001 - mirrors `catch (Exception ex) when (ex is not UsageException)`
-            results.append({"ticker": ticker, "status": "error", "reason": str(ex)})
+            results.append({"ticker": ticker, "status": "error", "reason": message_of(ex)})
     return results
 
 
@@ -1833,13 +1951,16 @@ def _sec_get_json(headers, url, max_age_seconds):
             except DotNetError as ex:
                 if ex.type_name != "JsonReaderException":
                     raise
-                os.remove(cache)  # corrupt cache entry: refetch
+                try:
+                    os.remove(cache)  # corrupt cache entry: refetch
+                except FileNotFoundError:
+                    pass  # another run removed it first
     attempt = 0
     while True:
         time.sleep(0.12)  # stay well under SEC's 10 requests/second
         status, body = http_get(url, headers, 100)
         if (status == 429 or status >= 500) and attempt < 3:
-            time.sleep(1.0 * (attempt + 1))
+            retry_delay(1.0 * (attempt + 1))
             attempt += 1
             continue
         if status == 403:
@@ -1849,7 +1970,13 @@ def _sec_get_json(headers, url, max_age_seconds):
             raise DotNetError("HttpRequestException", "SEC returned HTTP %d for %s" % (status, url))
         text = body_text(body)
         node = parse_json(text)  # validate before caching
-        write_all_text(cache, text)
+        # Write a private temp file, then swap it in: a concurrent reader never sees a half-written entry.
+        tmp = "%s.%d.tmp" % (cache, os.getpid())
+        write_all_text(tmp, text)
+        try:
+            os.replace(tmp, cache)
+        except OSError as ex:
+            raise _io_error(ex, cache) from None
         return node, _utcnow()
 
 
@@ -2282,16 +2409,17 @@ def cmd_screen(a):
     prices = latest_prices(load_opt(prices_path))
     rr_given = a.num("rr") is not None
     rr_default, band_pct = coalesce(a.num("rr"), 0.10), coalesce(a.num("band"), 0.15)
-    rr_overrides = load_opt(a.text("rr-overrides"))  # {"TICKER": 0.14}
-    if not isinstance(rr_overrides, dict):
-        rr_overrides = None
+    rr_path = a.text("rr-overrides")
+    rr_overrides = load_opt(rr_path)  # {"TICKER": 0.14}
+    if rr_path is not None and not isinstance(rr_overrides, dict):
+        raise UsageError('--rr-overrides: %s must be a JSON object of ticker to required return, e.g. {"KO": 0.12}' % rr_path)
 
     rows = []
     for file in files:
         try:
             f = Fundamentals.load(file)
         except Exception as ex:  # noqa: BLE001 - a bad file becomes an error row, as in C#
-            rows.append({"file": file, "status": "error", "reasons": [str(ex)]})
+            rows.append({"file": file, "status": "error", "reasons": [message_of(ex)]})
             continue
         rr = coalesce(j_num(jget(rr_overrides, f.ticker)), rr_default)
         rows.append(_screen_one(f, prices.get(f.ticker), rr, band_pct))
@@ -2901,16 +3029,16 @@ def cmd_bars(a):
                 url += "&page_token=" + urllib.parse.quote(token, safe="")
             status, body = http_get(url, headers, 100)
             requests += 1
-            if status == 429:
+            if status == 429 or status >= 500:
                 retries += 1
                 if retries > 5:
-                    raise Refusal("Alpaca rate limit (429) persisted after 5 retries")
-                time.sleep(3.0 * retries)
+                    raise DotNetError("HttpRequestException", "Alpaca returned %d after 5 retries: %s" % (status, body_text(body)))
+                retry_delay(3.0 * retries)
                 token = coalesce(token, "")  # keep the loop alive for a first-page retry
                 continue
             retries = 0
-            if not 200 <= status < 300:
-                raise Refusal("Alpaca returned %d: %s" % (status, body_text(body)))
+            if not 200 <= status < 300:  # bad keys, bad symbol, plan limits: an error, not a refusal for missing data
+                raise DotNetError("HttpRequestException", "Alpaca returned %d: %s" % (status, body_text(body)))
             doc = parse_json(body_text(body))
             page = jget(doc, "bars")
             if page is not None and not isinstance(page, dict):

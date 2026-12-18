@@ -1,0 +1,20 @@
+{
+  "status": "failed",
+  "outDir": "work",
+  "ok": 0,
+  "requested": 2,
+  "results": [
+    {
+      "ticker": "KO",
+      "status": "error",
+      "reason": "EDGAR unavailable: HttpRequestException: SEC returned 403: the User-Agent lacks real contact details, or SEC is throttling or blocking this network (common for cloud and sandbox IPs) - use `valuekit fetch` (data branch) or retry later",
+      "dataBranch": "not on data branch (404)"
+    },
+    {
+      "ticker": "MSFT",
+      "status": "error",
+      "reason": "EDGAR unavailable: HttpRequestException: SEC returned 403: the User-Agent lacks real contact details, or SEC is throttling or blocking this network (common for cloud and sandbox IPs) - use `valuekit fetch` (data branch) or retry later",
+      "dataBranch": "not on data branch (404)"
+    }
+  ]
+}

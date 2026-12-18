@@ -1,6 +1,7 @@
 {
   "ticker": "AAPL",
   "name": "Apple Inc.",
+  "asOf": "2026-12-18",
   "price": 328.29,
   "latestFiscalYearEnd": "2026-09-26",
   "dataSource": "SEC EDGAR companyfacts CIK0000320193",

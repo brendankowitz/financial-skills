@@ -54,3 +54,5 @@ jobs:
         run: python tests/valuekit/run_tests.py --impl py -v
       - name: Skill bundle builds
         run: python tools/package_skills.py --out dist
+      - name: Skill bundle tests
+        run: python tests/test_package_skills.py -v

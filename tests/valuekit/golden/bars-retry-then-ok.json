@@ -1,0 +1,13 @@
+{
+  "status": "partial",
+  "file": "bars.json",
+  "requests": 3,
+  "symbols": 2,
+  "missing": [
+    "ZZZQ"
+  ],
+  "barsPerSymbol": {
+    "AAPL": 2,
+    "MSFT": 1
+  }
+}

@@ -1,0 +1,14 @@
+{
+  "status": "failed",
+  "outDir": "work",
+  "ok": 0,
+  "requested": 1,
+  "results": [
+    {
+      "ticker": "KO",
+      "status": "missing",
+      "dataBranch": "data branch unreachable (HttpRequestException: Error while copying content to a stream.)",
+      "reason": "data branch copy unusable (see dataBranch) and --source data rules out EDGAR"
+    }
+  ]
+}

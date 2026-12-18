@@ -1,0 +1,25 @@
+{
+  "status": "partial",
+  "outDir": "work",
+  "ok": 1,
+  "requested": 2,
+  "results": [
+    {
+      "ticker": "KO",
+      "status": "ok",
+      "source": "data-branch",
+      "file": "work/KO.fundamentals.json",
+      "years": 10,
+      "notes": [
+        "unusualItems is not available from XBRL: review the 10-K (or news) and set after-tax unusual gains (+) / losses (-) per year before trusting NROE.",
+        "totalDebt excludes operating-lease liabilities."
+      ]
+    },
+    {
+      "ticker": "MSFT",
+      "status": "error",
+      "reason": "SEC contact unusable: {tmp}/config.json: 'Jane Doe jane@example.com' is a placeholder - ask the user for their real name and email",
+      "dataBranch": "not on data branch (404)"
+    }
+  ]
+}

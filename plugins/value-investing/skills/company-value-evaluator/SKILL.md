@@ -42,8 +42,9 @@ library only, nothing to install).
 - Educational analysis, not financial advice. Every report carries the disclaimer, the data timestamp
   and the sources.
 - **Never place orders.** If the user wants to act on a BUY or SELL, hand off to the
-  `portfolio-diversification-audit` skill, or get explicit confirmation of an exact order. The account
-  is paper only.
+  `portfolio-diversification-audit` skill, or get explicit confirmation of an exact order. Orders happen only
+  on a connector that passed the paper check in `alpaca-connector.md` (live evidence wins; the
+  connector name alone is the weakest evidence).
 - **Refuse to rate** when valuekit refuses: fewer than 3 years of data, or fundamentals more than 15
   months old. Explain why and offer a qualitative note instead.
 - Never fabricate rubric scores. Missing evidence means leaving the field out, which lowers confidence.

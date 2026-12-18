@@ -1,6 +1,7 @@
 {
   "ticker": "MSFT",
   "name": "MICROSOFT CORP",
+  "asOf": "2026-12-18",
   "price": 439.64,
   "latestFiscalYearEnd": "2026-06-30",
   "dataSource": "SEC EDGAR companyfacts CIK0000789019",
