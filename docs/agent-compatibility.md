@@ -39,14 +39,14 @@ setup and the Grok products, and the Copilot SDK setup applies to any agent buil
    - **`valuekit.cs` remains** as the .NET version and the reference for the tests.
 2. **Both versions are tested against the same golden outputs.** `tests/valuekit/run_tests.py` runs the
    conformance cases in `tests/valuekit/cases.json` against either implementation. The cases cover the worked examples, refusals, ROIC fallback,
-   forensics, screen, portfolio maths, EDGAR parsing from trimmed SEC fixtures, the data branch, and
+   forensics, screen, portfolio maths (including the speculation sleeve), `facts` and `implied`, the context contract, EDGAR parsing from trimmed SEC fixtures, the data branch, and
    config. The goldens come from `valuekit.cs`, and the Python port must match them, so the two cannot
    drift. CI (`test-valuekit.yml`) runs:
    - the C# version;
    - Python 3.9, 3.11 and 3.13 on Linux;
    - Python 3.12 on Windows and macOS.
 3. **A self-contained skill bundle.** `tools/package_skills.py` builds `value-investing.zip`, with
-   `SKILL.md`, `shared/` (including `valuekit.py`) and the three workflow skills inside one folder. That
+   `SKILL.md`, `shared/` (including `valuekit.py`) and the four workflow skills inside one folder. That
    is the shape Claude.ai, the Claude API and other single-folder loaders expect. `package-skills.yml`
    builds it on every push to main and attaches it to `v*` releases.
 4. **Fundamentals come from the data branch first.**

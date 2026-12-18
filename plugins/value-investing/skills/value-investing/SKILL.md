@@ -5,9 +5,10 @@ description: >
   diversification checks), built to work even when this skill is loaded on its own. Sets up the
   valuekit calculator (a single Python 3 standard-library script, no installs), gets fundamentals from
   the repo's nightly data branch or SEC EDGAR, gets prices and news from the Alpaca MCP, and routes to
-  the screener, evaluator or portfolio audit. Includes a complete screen workflow for a handful of
-  tickers. Use for any request to screen, value, rate or audit US stocks or a portfolio with value
-  investing, StockVal or McNiven.
+  the screener, evaluator, portfolio audit or, for companies the method cannot value, the speculative
+  investment thesis. Includes a complete screen workflow for a handful of tickers. Use for any request
+  to screen, value, rate or audit US stocks or a portfolio with value investing, StockVal or McNiven,
+  and for a thesis on a new IPO or a company without a record.
 ---
 
 # Value investing (entry skill)
@@ -41,9 +42,9 @@ Build. It works in four situations:
 - **Out-of-method is not a rating.** A company without the record StockVal needs (fewer than 3 of the
   last 5 fiscal years with net income and equity, or fewer than 3 of its own 10-K filings, e.g. a recent
   IPO) is `out-of-method`: never rate or value it, by valuekit or by hand. Say it is outside StockVal's
-  scope (a future investment-thesis skill is the place for it). Only out-of-method companies may be
-  routed elsewhere; a company that failed a value gate has its answer and is never re-routed as a
-  consolation.
+  scope and offer the `investment-thesis` skill, which writes a SPECULATIVE thesis with no rating and
+  no value. Only out-of-method companies may be routed there; a company that failed a value gate has
+  its answer and is never re-routed as a consolation.
 - Never invent an SEC contact and never reuse an address you happen to know. Ask the user.
 - Use the Alpaca connector the user already set up; never try to install or configure one. Orders and
   watchlists only on a connector that passes the paper check (Step 1d: live evidence beats the name),
@@ -217,6 +218,11 @@ no SEC contact for tickers that are there. Only when it reports `needs-sec-conta
 | Screen a large universe or an index, with news and filing checks and an Alpaca watchlist | Read and follow `$ROOT/skills/value-candidate-screener/SKILL.md` |
 | Value, score or rate one company (BUY/HOLD/SELL report) | Read and follow `$ROOT/skills/company-value-evaluator/SKILL.md` |
 | Review, de-risk or rebalance a portfolio | Read and follow `$ROOT/skills/portfolio-diversification-audit/SKILL.md` |
+| A thesis, or a view on a speculative, unprofitable or pre-profit company, a new IPO, or any company reported as `out-of-method` | Check scope with `VK facts <TICKER>` (`methodScope.status`). `out-of-method`: read and follow `$ROOT/skills/investment-thesis/SKILL.md`. `in-method`: the evaluator row above applies, whatever the user called the company |
+
+Unprofitable or "speculative" does not decide the route; the record does. A loss-making company with
+three of its own 10-Ks goes to the evaluator, and a company that the screener rejected or the evaluator
+rated HOLD or SELL is never sent to the thesis skill for a second opinion.
 
 Those skills refer to `shared/...` relative to `$ROOT`, and their `VK` is this `VK`.
 
@@ -237,6 +243,9 @@ Work in `./value-work/screen-<yyyy-MM-dd>/`, called `<work>` below.
    - `needs-sec-contact`: do Step 1c, then run the same command again.
    - `error` with "not found in SEC company_tickers.json": the company is a foreign filer or not a
      company (an ETF, for example). Report it and skip it.
+   - `error` with "no annual 10-K net income facts found": the company has not filed a 10-K yet (a
+     recent IPO). It is out-of-method: `VK facts <TICKER>` shows what it has filed, and
+     `investment-thesis` is the only route for it.
    - **The shell has no network:** use your web-fetch tool to get
      `https://raw.githubusercontent.com/brendankowitz/financial-skills/data/fundamentals/<TICKER>.fundamentals.json`
      and save the JSON unchanged as `<work>/fundamentals/<TICKER>.fundamentals.json`.
@@ -251,8 +260,9 @@ Work in `./value-work/screen-<yyyy-MM-dd>/`, called `<work>` below.
    - Each row has `status` (`shortlist`, `watchlist`, `rejected` or `out-of-method`), `reasons`,
      `warnings`, `stockVal`, `marginOfSafety` and the forensic scores.
    - `out-of-method` rows (too short a record, or fewer than 3 of the company's own 10-Ks) are outside
-     StockVal's scope: list them separately with their reasons and no value. `rejected` rows failed a
-     gate: report the gate, do not send them anywhere else.
+     StockVal's scope: list them separately with their reasons and no value, and offer
+     `investment-thesis` for them. `rejected` rows failed a gate: report the gate, do not send them
+     anywhere else.
 5. **Report.** Use a table: ticker, status, price, StockVal, margin of safety, 5-year median NROE vs
    RR, F/Z/M, and the main reason or warning.
    - For watchlist names, add a "buy below" price of StockVal × 0.85.
@@ -261,7 +271,8 @@ Work in `./value-work/screen-<yyyy-MM-dd>/`, called `<work>` below.
      NROE above 60% usually means a shrunken equity base, so treat that value sceptically.
 6. **Next step.** Offer `company-value-evaluator` for the shortlist and the top watchlist names, and
    offer to fetch Alpaca `get_news` (last 90 days) for red flags. Never offer to evaluate an
-   `out-of-method` name with StockVal.
+   `out-of-method` name with StockVal; offer `investment-thesis` for it instead, and never for a
+   `rejected` name.
 
 ## Step 4: manual mode (no calculator)
 
@@ -303,7 +314,8 @@ Check your arithmetic against this example: E 10, APC 0.20, RR 0.10, payout 0.5 
   (an IPO's first 10-K is one filing, however many comparative years it shows). If any year lacks `accn`
   and fewer than 3 distinct values are known, say "seasoning not checked".
 - An out-of-method company is outside StockVal's scope: do not value or rate it. It is the only kind of
-  company that may be routed to another analysis.
+  company that may be routed to another analysis (`investment-thesis`). That skill
+  needs the calculator for `VK facts` and `VK implied`: in manual mode, say so and stop.
 
 **Gates in manual mode** (these mirror `VK screen`; use the 5 computable NROEs as the series):
 
@@ -328,6 +340,7 @@ Check your arithmetic against this example: E 10, APC 0.20, RR 0.10, payout 0.5 
 | Data | First choice | Fallback |
 |---|---|---|
 | Fundamentals | `VK fetch`: the `data` branch, refreshed nightly from SEC EDGAR by GitHub Actions | SEC EDGAR directly (needs a contact); then 10-K web research |
+| What a company has filed and reported (any form; no valuation) | `VK facts <TICKER>`: SEC EDGAR submissions and companyfacts (needs a contact) | The filings themselves on EDGAR |
 | Price, bars, news, corporate actions | Alpaca MCP: `get_stock_snapshot`, `get_stock_bars`, `get_news`, `get_corporate_actions` | Web research, with the source cited |
 | Assets and watchlists | Alpaca MCP: `get_asset`, `get_all_assets`, `get_watchlists`, `create_watchlist` | — |
 

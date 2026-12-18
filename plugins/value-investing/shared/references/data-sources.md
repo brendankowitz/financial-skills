@@ -23,6 +23,7 @@ investor-relations site) before relying on them.
 | Latest price | Alpaca `get_stock_snapshot` (`latestTrade.p`) | Alpaca `get_stock_latest_trade` | Do not use a stale price from news |
 | Price history | Alpaca `get_stock_bars` (`adjustment: "all"`) or `valuekit bars` | — | — |
 | News, 90 days | Alpaca `get_news` (Benzinga) | WebSearch for the company name plus "8-K", "guidance", "CEO", "investigation" or "restatement" | — |
+| What a company has filed and reported (any form, including S-1, 424B4 and 10-Q) | `valuekit facts <TICKER>`: filing counts and dates, latest figures with form, period, filing date and accession, revenue growth, a cash-runway estimate and the method-scope check | The filings themselves on EDGAR | Do not treat it as a valuation: it is labelled "description only" |
 | Filings, 12 months | Web: `https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK=<cik>&type=8-K` or the submissions JSON | WebSearch | — |
 | Insider buying and selling | Web: EDGAR Form 4 filings, or openinsider.com for a readable summary | Finnhub, if the user has a key | — |
 | Corporate actions | Alpaca `get_corporate_actions` (splits, spin-offs, special dividends) | — | — |
@@ -50,6 +51,40 @@ dotnet run <plugin>/shared/scripts/valuekit.cs -- <command> ...   # .NET 10 SDK
 - Every command prints JSON. Exit codes: 0 ok, 1 usage error, 2 refused (for example an out-of-method
   company, with `"scope": "out-of-method"`, or stale data: report the reason, do not work around it), 3 error (including `fetch` getting nothing,
   and `bars` receiving a non-2xx response from Alpaca).
+
+### Descriptive commands (no valuation)
+
+Two commands describe and never value. Both say so in a `purpose` field; keep that label when you
+quote them.
+
+- `valuekit facts <TICKER|fundamentals.json> [--user-agent "Name email"] [--out facts.json]`
+  (`"purpose": "description only - not a valuation"`). From SEC EDGAR submissions and companyfacts:
+  name, CIK, fiscal year end; `filings` (count, first and last date for 10-K, 10-Q, S-1, S-1/A, 424B4
+  and 8-K, a count by form, and `own10K`, the number of annual reports excluding amendments);
+  `figures` for revenue, net income, operating cash flow, capex, cash, total debt, equity and shares
+  outstanding, taken from **any** form and each labelled with `form`, `periodEnd`, `filed`, `accn` and
+  the XBRL `concept`; `revenueGrowth`; `cashRunway` (an estimate, only when operating cash flow minus
+  capex is negative; otherwise `cashRunwayNote` says why not); and `methodScope` (`in-method` or
+  `out-of-method`, with reasons).
+  - Flow figures come as `annual`, `quarter` and `latestPeriod`. Cash-flow lines in a 10-Q are
+    year-to-date, so read `latestPeriod` for the newest.
+  - `units`: a ticker gives whole US dollars as filed and shares in units; a fundamentals file gives
+    that file's own units and only its latest fiscal year.
+  - It needs the SEC contact like `edgar` (exit 1 without one). A ticker SEC does not list, or a
+    company without us-gaap XBRL, is an error (exit 3).
+  - `fetch` and `edgar` fail for a company that has never filed a 10-K ("no annual 10-K net income
+    facts found"). `facts` is the command for those companies.
+- `valuekit implied --price P --shares N [--net-cash C] [--rr 0.10] [--terminal-multiple 15 |
+  --terminal-growth 0.03] [--years 10] [--fcf F] [--revenue R [--margin-target m] [--revenue-growth g]]`
+  (`"purpose": "what the current price requires you to believe - not a valuation"`). A reverse DCF
+  with no network access: the free cash flow needed in the terminal year for the price to earn `rr`
+  (`required`), the same requirement as revenue at a target margin or as the margin at a given revenue
+  growth (`revenue`), and a `sensitivity` grid at `rr` ± 2 points and 7, 10 and 15 years. It gives no
+  fair value, target price or expected value. Exit 2 (`refused`) when net cash covers the whole market
+  capitalisation; exit 1 for bad arguments (both terminal options, `--terminal-growth` not below `rr`,
+  `--revenue` without a margin target or growth rate).
+
+Both exist for the `investment-thesis` skill (`thesis-method.md`).
 
 ### SEC EDGAR rules
 

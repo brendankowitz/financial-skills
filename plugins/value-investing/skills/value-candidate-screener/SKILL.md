@@ -55,8 +55,8 @@ library only, nothing to install).
   cite each with source and date. If it cannot be retrieved, say it is unverified. Aggregator pages are
   leads, not evidence: confirm against the primary source. Details: `shared/references/data-sources.md`.
 - **Out-of-method rows are not candidates.** Never value, rank or rate an `out-of-method` row, and
-  never offer one to the evaluator. Only out-of-method companies may be routed elsewhere (a future
-  investment-thesis skill; for now, say they are outside StockVal's scope). A `rejected` row failed a
+  never offer one to the evaluator. Only out-of-method companies may be routed elsewhere: offer the
+  `investment-thesis` skill for them (a SPECULATIVE thesis, no rating, no value). A `rejected` row failed a
   gate and is never re-routed as a consolation.
 
 ## Inputs

@@ -53,9 +53,13 @@ class BundleTests(unittest.TestCase):
     def test_required_files(self):
         for name in ("value-investing/SKILL.md",
                      "value-investing/skills/company-value-evaluator/SKILL.md",
+                     "value-investing/skills/investment-thesis/SKILL.md",
                      "value-investing/skills/portfolio-diversification-audit/SKILL.md",
                      "value-investing/skills/value-candidate-screener/SKILL.md",
                      "value-investing/shared/scripts/valuekit.py",
+                     "value-investing/shared/references/thesis-method.md",
+                     "value-investing/shared/templates/thesis-report.md",
+                     "value-investing/shared/templates/thesis-context.example.json",
                      "value-investing/LICENSE", "value-investing/NOTICE"):
             self.assertIn(name, self.names)
 
@@ -75,6 +79,14 @@ class BundleTests(unittest.TestCase):
         script = os.path.join(self.bundle, "shared", "scripts", "valuekit.py")
         out = subprocess.run([sys.executable, script] + STOCKVAL, check=True, capture_output=True, text=True).stdout
         self.assertAlmostEqual(json.loads(out)["value"], 30, places=9)
+
+    def test_bundled_thesis_commands(self):
+        """The investment-thesis skill needs `implied` from the bundled calculator: 1000 x 1.1^10 / 15 = 172.92."""
+        script = os.path.join(self.bundle, "shared", "scripts", "valuekit.py")
+        out = subprocess.run([sys.executable, script, "implied", "--price", "100", "--shares", "10"], check=True, capture_output=True, text=True).stdout
+        doc = json.loads(out)
+        self.assertEqual(doc["purpose"], "what the current price requires you to believe - not a valuation")
+        self.assertAlmostEqual(doc["required"]["freeCashFlow"], 172.92, places=2)
 
 
 def bootstrap_block():

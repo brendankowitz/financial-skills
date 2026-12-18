@@ -41,6 +41,9 @@ not McNiven's rules: his diversification chapter could not be verified.
 | `cashReservePct` | 0 | Cash to hold back from rebalancing |
 | `minTradeNotional` | 25 | Ignore trades smaller than this |
 | `benchmark` | SPY | Beta and tracking error |
+| `speculationCap` | 0.05 | Speculation sleeve: all sleeve names together at most 5% of the portfolio **at cost** |
+| `speculationNameCap` | 0.01 | Speculation sleeve: each name at most 1% of the portfolio **at cost** |
+| `speculationCeiling` | 0.10 | Speculation sleeve: trimmed back when it exceeds 10% of the portfolio **at market value** |
 
 The default check cadence is **every two weeks**, as in Daryanani. Vanguard's daily monitoring was
 studied on asset classes. With single stocks, a wide band matters more than the monitoring frequency:
@@ -57,6 +60,58 @@ more frequent checks are fine as long as trades fire only on band breaches.
 | Average pairwise correlation | Mean off-diagonal sample correlation | > 0.5 |
 | Volatility, max drawdown, Sharpe, Sortino, beta, tracking error | From the historical series of *current* weights | — |
 
+## Short price history
+
+A name needs at least 27 bars spanning at least 330 days to enter the risk model (covariance,
+correlation, risk contributions, volatility). A name with less, such as a recent IPO, is **excluded
+from the risk model with a warning** ("less than ~1 year of bars - excluded from risk model"); it still
+counts in weights, concentration, sector and industry caps, the sleeve checks and the trades. The risk
+figures then describe the rest of the portfolio, so say which names they leave out. A name that only
+just qualifies shortens the common window used for every name: if the report warns about a short
+window, say which holding caused it.
+
+## Speculation sleeve
+
+Some holdings cannot be valued by StockVal at all: out-of-method companies held on an
+`investment-thesis` (`thesis-method.md`). They do not belong among the core holdings, which are
+selected and removed by valuation, so they live in a small, separately capped sleeve. The sleeve is
+this plugin's rule (fallback); by McNiven's own rule capital deployed without a calculated value is
+speculation, and the label says so.
+
+A holding joins the sleeve with `"sleeve": "speculative"` in `portfolio.json`. valuekit labels it
+**SPECULATIVE** everywhere it appears.
+
+| Rule | Measured | Effect |
+|---|---|---|
+| Sleeve cap, `speculationCap` (5%) | Sum of sleeve `costBasis` ÷ total portfolio value (holdings plus cash) | Above it: breach reported, no new sleeve buys |
+| Name cap, `speculationNameCap` (1%) | Each sleeve holding's `costBasis` ÷ total portfolio value | Above it: breach reported, do not add to that name |
+| Ceiling, `speculationCeiling` (10%) | Sleeve market value ÷ total portfolio value | Above it: valuekit proposes trims back to the ceiling, largest overweight first |
+
+- **At cost on the way in, at market on the way out.** The caps limit how much money is put at risk;
+  a sleeve name that rises is allowed to run until the whole sleeve passes the ceiling. A breach of an
+  at-cost cap is reported but does not by itself produce a sale.
+- **Never averaged down.** valuekit never proposes buying a sleeve name: not on a band breach, not
+  after a price fall, not with leftover cash. A new sleeve purchase is a separate decision that needs
+  a current (unexpired) thesis and must fit `speculation.capacityAtCost` and
+  `speculation.maxNewNameAtCost`.
+- **Outside the core rules.** Sleeve holdings are left out of `targetN`, the position cap and floor,
+  `tiltByScore`, the unrated count and `sellRatedMax`. A `rating` or `score` on a sleeve holding is
+  ignored with a warning. Core target weights are computed on what is investable outside the sleeve.
+- **Inside the sector and industry caps.** A speculative software company is still software: sleeve
+  holdings count toward `sectorCap`, `industryCap`, HHI and effective N.
+- **Trims.** Above the ceiling, each sleeve name's overweight is its market value above an equal share
+  of the ceiling; the largest is trimmed first until the sleeve is back at the ceiling. A trim smaller
+  than `minTradeNotional` is skipped with a warning. Trim trades carry `"sleeve": "speculative"`.
+- **Missing cost basis.** The at-cost caps then use market value for that holding, with a warning.
+- **Unknown label.** A `sleeve` value other than `speculative` (or `core`) is treated as core, with a
+  warning.
+
+The output always has a `speculation` block: `costPct`, `marketPct`, the three caps,
+`capacityAtCost` (the cash that can still go into the sleeve: the lesser of the room under the cap at
+cost and the room under the ceiling at market, never below 0), `maxNewNameAtCost` (the most a new name
+may take), `names[]` and `breaches[]`. The three sleeve checks appear in the `scorecard` only when the
+sleeve has holdings.
+
 ## Reconciling McNiven with breadth
 
 McNiven-style analysis is naturally concentrated. Reconcile the two by using valuation for
@@ -72,10 +127,11 @@ selling to cash.
 ## Proposed-trade order
 
 1. Exit SELL-rated names.
-2. Trim names above their band to the band edge.
-3. Buy names below their band, up to the edge, most underweight first, funded by cash and step 1–2
-   proceeds.
-4. Route leftover cash to underweights, toward target.
+2. Trim the speculation sleeve to its ceiling, if it is above it.
+3. Trim core names above their band to the band edge.
+4. Buy core names below their band, up to the edge, most underweight first, funded by cash and the
+   proceeds of steps 1–3.
+5. Route leftover cash to core underweights, toward target. Sleeve names are never bought.
 
 ## US tax handling (not tax advice)
 

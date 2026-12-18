@@ -9,10 +9,10 @@ with thin per-platform manifests.
 
 | Plugin | Contents | License |
 |---|---|---|
-| `value-investing` | Brian McNiven's **StockVal** method turned into an entry skill (`value-investing`: setup and routing, which works even when loaded as a single SKILL.md) and three workflow skills: `value-candidate-screener`, `company-value-evaluator` (score, upside/downside, confidence, BUY/HOLD/SELL) and `portfolio-diversification-audit` (MPT diversification scorecard plus band-based, wash-sale-aware rebalancing). Uses SEC EDGAR and web research for fundamentals, and the **Alpaca paper-trading MCP** for prices, news, positions, watchlists and (on explicit confirmation) paper orders. Calculations live in `valuekit.py`, a Python 3 standard-library script that runs in agent sandboxes with no install step. An equivalent .NET 10 file-based app, `valuekit.cs`, is kept identical by a shared test suite. See [plugins/value-investing/README.md](plugins/value-investing/README.md). | MIT |
+| `value-investing` | Brian McNiven's **StockVal** method turned into an entry skill (`value-investing`: setup and routing, which works even when loaded as a single SKILL.md) and four workflow skills: `value-candidate-screener`, `company-value-evaluator` (score, upside/downside, confidence, BUY/HOLD/SELL), `portfolio-diversification-audit` (MPT diversification scorecard, band-based, wash-sale-aware rebalancing and a capped speculation sleeve) and `investment-thesis` (a SPECULATIVE, sourced, expiring thesis with no rating or value, only for companies the method cannot value, such as recent IPOs). Uses SEC EDGAR and web research for fundamentals, and the **Alpaca paper-trading MCP** for prices, news, positions, watchlists and (on explicit confirmation) paper orders. Calculations live in `valuekit.py`, a Python 3 standard-library script that runs in agent sandboxes with no install step. An equivalent .NET 10 file-based app, `valuekit.cs`, is kept identical by a shared test suite. See [plugins/value-investing/README.md](plugins/value-investing/README.md). | MIT |
 
 Skills auto-apply by description and can be invoked with a slash command (`/value-investing`, `/value-candidate-screener`,
-`/company-value-evaluator`, `/portfolio-diversification-audit`).
+`/company-value-evaluator`, `/portfolio-diversification-audit`, `/investment-thesis`).
 
 ## Install
 

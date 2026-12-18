@@ -1,0 +1,157 @@
+{
+  "purpose": "description only - not a valuation",
+  "ticker": "EXMPL",
+  "name": "Example Industries Inc (illustrative, not a real company)",
+  "cik": null,
+  "sic": 3560,
+  "sicDescription": "General industrial machinery",
+  "fiscalYearEnd": "12-31",
+  "source": "fundamentals file (Hand-filled from 10-K filings FY2021-FY2025 (list URLs per field in notes when using web research))",
+  "fetchedAt": "2026-12-18T00:00:00Z",
+  "units": "the fundamentals file's own units (files written by valuekit edgar/fetch: whole USD, shares in units; hand-filled files: see their notes)",
+  "filings": null,
+  "figures": {
+    "revenue": {
+      "annual": {
+        "value": 1360.5,
+        "periodStart": null,
+        "periodEnd": "2025-12-31",
+        "form": null,
+        "filed": null,
+        "accn": null,
+        "concept": null
+      },
+      "quarter": null,
+      "latestPeriod": {
+        "value": 1360.5,
+        "periodStart": null,
+        "periodEnd": "2025-12-31",
+        "form": null,
+        "filed": null,
+        "accn": null,
+        "concept": null
+      }
+    },
+    "netIncome": {
+      "annual": {
+        "value": 267.2,
+        "periodStart": null,
+        "periodEnd": "2025-12-31",
+        "form": null,
+        "filed": null,
+        "accn": null,
+        "concept": null
+      },
+      "quarter": null,
+      "latestPeriod": {
+        "value": 267.2,
+        "periodStart": null,
+        "periodEnd": "2025-12-31",
+        "form": null,
+        "filed": null,
+        "accn": null,
+        "concept": null
+      }
+    },
+    "operatingCashFlow": {
+      "annual": {
+        "value": 320.6,
+        "periodStart": null,
+        "periodEnd": "2025-12-31",
+        "form": null,
+        "filed": null,
+        "accn": null,
+        "concept": null
+      },
+      "quarter": null,
+      "latestPeriod": {
+        "value": 320.6,
+        "periodStart": null,
+        "periodEnd": "2025-12-31",
+        "form": null,
+        "filed": null,
+        "accn": null,
+        "concept": null
+      }
+    },
+    "capex": {
+      "annual": {
+        "value": 80.2,
+        "periodStart": null,
+        "periodEnd": "2025-12-31",
+        "form": null,
+        "filed": null,
+        "accn": null,
+        "concept": null
+      },
+      "quarter": null,
+      "latestPeriod": {
+        "value": 80.2,
+        "periodStart": null,
+        "periodEnd": "2025-12-31",
+        "form": null,
+        "filed": null,
+        "accn": null,
+        "concept": null
+      }
+    },
+    "cash": {
+      "value": 120,
+      "periodStart": null,
+      "periodEnd": "2025-12-31",
+      "form": null,
+      "filed": null,
+      "accn": null,
+      "concept": null
+    },
+    "totalDebt": {
+      "value": 250,
+      "periodStart": null,
+      "periodEnd": "2025-12-31",
+      "form": null,
+      "filed": null,
+      "accn": null,
+      "concept": null
+    },
+    "equity": {
+      "value": 1214.6,
+      "periodStart": null,
+      "periodEnd": "2025-12-31",
+      "form": null,
+      "filed": null,
+      "accn": null,
+      "concept": null
+    },
+    "sharesOutstanding": {
+      "value": 96.5,
+      "periodStart": null,
+      "periodEnd": "2025-12-31",
+      "form": null,
+      "filed": null,
+      "accn": null,
+      "concept": null
+    }
+  },
+  "revenueGrowth": {
+    "annualYoY": {
+      "value": 0.08,
+      "periodEnd": "2025-12-31",
+      "priorPeriodEnd": "2024-12-31"
+    },
+    "quarterYoY": null
+  },
+  "cashRunway": null,
+  "cashRunwayNote": "not applicable: operating cash flow minus capex is not negative in the latest reported period",
+  "methodScope": {
+    "status": "in-method",
+    "reasons": [],
+    "warning": "seasoning not checked: 'accn' (accession of the first 10-K reporting the year) is missing for FY2021, FY2022, FY2023, FY2024, FY2025 - re-fetch with `valuekit edgar` or fill it from the filings",
+    "next": "inside StockVal's scope: use `valuekit screen` / `valuekit evaluate`. A thesis is not a substitute for a failed value gate."
+  },
+  "notes": [
+    "figures come from the fundamentals file's latest fiscal year (annual only): form and filing date are not recorded there, and `accn` is the first 10-K that reported the year. For filing history and interim figures run `valuekit facts <TICKER>`.",
+    "All money values in the same unit (here: millions USD); sharesDiluted/sharesOutstanding in millions to match.",
+    "unusualItems: after-tax, positive = gain removed from earnings; FY2023 includes a 12.0 gain on sale of a division (10-K note 4)."
+  ],
+  "disclaimer": "Descriptive facts from filings, not a valuation, rating or recommendation. Educational use only - not financial advice."
+}

@@ -15,11 +15,15 @@
     "riskFreeRate": 0.04,
     "cashReservePct": 0.0,
     "minTradeNotional": 25,
-    "benchmark": "SPY"
+    "benchmark": "SPY",
+    "speculationCap": 0.05,
+    "speculationNameCap": 0.01,
+    "speculationCeiling": 0.10
   },
   "holdings": [
     { "symbol": "MSFT", "qty": 10, "marketValue": 4396.40, "costBasis": 3900.00, "sector": "Information Technology", "industry": "Software", "rating": "HOLD", "score": 82.4 },
-    { "symbol": "KO", "qty": 40, "marketValue": 3712.60, "costBasis": 3800.00, "sector": "Consumer Staples", "industry": "Beverages", "rating": null, "score": null }
+    { "symbol": "KO", "qty": 40, "marketValue": 3712.60, "costBasis": 3800.00, "sector": "Consumer Staples", "industry": "Beverages", "rating": null, "score": null },
+    { "symbol": "NEWCO", "qty": 5, "marketValue": 95.00, "costBasis": 80.00, "sector": "Information Technology", "industry": "Software", "sleeve": "speculative", "rating": null, "score": null }
   ],
   "lossSales": [ { "symbol": "XYZ", "date": "2026-12-05" } ],
   "recentBuys": [ { "symbol": "KO", "date": "2026-12-10" } ]
