@@ -38,7 +38,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-latest,  python: '3.9' }
+          # setup-python has no 3.9 build for newer Ubuntu images; 22.04 still has one.
+          - { os: ubuntu-22.04,   python: '3.9' }
           - { os: ubuntu-latest,  python: '3.11' }
           - { os: ubuntu-latest,  python: '3.13' }
           - { os: windows-latest, python: '3.12' }

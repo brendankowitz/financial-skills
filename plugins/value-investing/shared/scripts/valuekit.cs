@@ -1420,7 +1420,8 @@ static class Screen
 {
     public static void Run(Args a)
     {
-        var files = a.Positional.SelectMany(p => Directory.Exists(p) ? Directory.GetFiles(p, "*.json") : [p]).ToList();
+        // Sort directory listings: readdir order differs between file systems, and ties in the ranking must not depend on it.
+        var files = a.Positional.SelectMany(p => Directory.Exists(p) ? Directory.GetFiles(p, "*.json").OrderBy(f => f, StringComparer.Ordinal).ToArray() : [p]).ToList();
         if (files.Count == 0) throw new UsageException("screen: at least one fundamentals file or directory required");
         var prices = Prices.Latest(J.LoadOpt(a.Str("prices") ?? throw new UsageException("--prices required (save Alpaca get_stock_snapshot output)")));
         bool rrGiven = a.Num("rr") is not null;
@@ -1444,7 +1445,8 @@ static class Screen
         var ordered = rows
             .OrderBy(r => r["status"]?.ToString() switch { "shortlist" => 0, "watchlist" => 1, "rejected" => 2, _ => 3 })
             .ThenByDescending(r => J.Num(r["rankKey"]) ?? double.MinValue)
-            .ThenBy(r => J.Num(r["greenblattRank"]) ?? double.MaxValue).ToList();
+            .ThenBy(r => J.Num(r["greenblattRank"]) ?? double.MaxValue)
+            .ThenBy(r => r["ticker"]?.ToString(), StringComparer.Ordinal).ToList();
 
         Out.Write(new JsonObject
         {

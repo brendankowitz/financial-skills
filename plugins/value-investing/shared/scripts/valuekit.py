@@ -2268,8 +2268,8 @@ def _apply_unusual_items(f, n):
 
 
 def _json_files(p):
-    """Directory.GetFiles(p, "*.json"): files only, directory (readdir) order, case-sensitive pattern on Unix."""
-    return [os.path.join(p, e.name) for e in os.scandir(p) if e.is_file() and fnmatch.fnmatchcase(e.name, "*.json")]
+    """Directory.GetFiles(p, "*.json") sorted ordinally, as valuekit.cs does: readdir order differs between file systems."""
+    return sorted(os.path.join(p, e.name) for e in os.scandir(p) if e.is_file() and fnmatch.fnmatchcase(e.name, "*.json"))
 
 
 def cmd_screen(a):
@@ -2309,7 +2309,8 @@ def cmd_screen(a):
     status_order = {"shortlist": 0, "watchlist": 1, "rejected": 2}
     ordered = sorted(rows, key=lambda r: (status_order.get(r.get("status"), 3),
                                           -coalesce(j_num(r.get("rankKey")), -sys.float_info.max),
-                                          coalesce(j_num(r.get("greenblattRank")), sys.float_info.max)))
+                                          coalesce(j_num(r.get("greenblattRank")), sys.float_info.max),
+                                          str(r.get("ticker") or "")))
 
     out_write({
         "asOf": ymd(_utcnow()), "rrDefault": rr_default, "priceBand": band_pct,
