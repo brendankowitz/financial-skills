@@ -37,11 +37,12 @@
           "op": "ge",
           "target": 70,
           "by": "2026-12-31",
+          "test": "touch",
           "verdict": "SUPPORTED",
           "evidence": {
             "value": 72,
             "date": "2026-06-01",
-            "note": "first close meeting price ge 70"
+            "note": "touch test: first close meeting price ge 70"
           }
         },
         {
@@ -51,11 +52,12 @@
           "op": "ge",
           "target": 80,
           "by": "2026-06-30",
+          "test": "touch",
           "verdict": "REJECTED",
           "evidence": {
             "value": 72,
             "date": "2026-06-01",
-            "note": "never met by 2026-06-30; value at the last close on or before it"
+            "note": "touch test: never met by 2026-06-30; value at the last close on or before it"
           }
         },
         {
@@ -65,11 +67,12 @@
           "op": "ge",
           "target": 0.3,
           "by": "2026-12-31",
+          "test": "at",
           "verdict": "REJECTED",
           "evidence": {
             "value": 0.25,
             "date": "2026-08-03",
-            "note": "never met by 2026-12-31; value at the last close on or before it"
+            "note": "at-deadline test: value at the last close on or before 2026-12-31"
           }
         },
         {
@@ -79,11 +82,12 @@
           "op": "gt",
           "target": 0.08,
           "by": "2026-12-31",
+          "test": "at",
           "verdict": "SUPPORTED",
           "evidence": {
-            "value": 0.12,
-            "date": "2026-06-01",
-            "note": "first close meeting excessReturn gt 0.08"
+            "value": 0.13,
+            "date": "2026-08-03",
+            "note": "at-deadline test: value at the last close on or before 2026-12-31"
           }
         },
         {
@@ -93,6 +97,7 @@
           "op": null,
           "target": null,
           "by": "2026-12-31",
+          "test": null,
           "verdict": "JUDGE",
           "evidence": {
             "value": null,
@@ -107,6 +112,7 @@
           "op": "gt",
           "target": 0.1,
           "by": "2027-03-31",
+          "test": null,
           "verdict": "SUPPORTED",
           "evidence": {
             "value": 0.12,
@@ -159,11 +165,12 @@
           "op": "le",
           "target": 50,
           "by": "2026-05-01",
+          "test": "at",
           "verdict": "REJECTED",
           "evidence": {
             "value": 66,
             "date": "2026-05-01",
-            "note": "never met by 2026-05-01; value at the last close on or before it"
+            "note": "at-deadline test: value at the last close on or before 2026-05-01"
           }
         },
         {
@@ -173,6 +180,7 @@
           "op": "lt",
           "target": 0,
           "by": "2026-12-31",
+          "test": "at",
           "verdict": "INCONCLUSIVE",
           "evidence": {
             "value": null,
@@ -219,6 +227,7 @@
           "op": "ge",
           "target": 1,
           "by": "2026-07-10",
+          "test": "touch",
           "verdict": "INCONCLUSIVE",
           "evidence": {
             "value": null,
@@ -280,6 +289,8 @@
     "maxDrawdown runs from priceAtCall through every close since madeAt",
     "reviewStatus: not-yet before reviewBy, due up to 30 days after it, overdue later",
     "claims without a mechanical metric get verdict JUDGE: the agent judges them, citing evidence",
+    "test touch: met at any close from madeAt to min(by, asOf), the first such close is the evidence; test at: the value at the last close on or before by, decided only once by has passed (PENDING before); default touch for price ge/gt, at for everything else",
+    "fundamentals claims use the latest fiscal year ending after madeAt and on or before by (fiscal-year end, not filing date)",
     "{fx}/retro/fundamentals/KO.fundamentals.json: 1 amended value (not SEC data)",
     "MSFT-2026-06-01-w1: no dated bars for MSFT - price and return claims are INCONCLUSIVE"
   ],

@@ -91,7 +91,9 @@ dotnet run <plugin>/shared/scripts/valuekit.cs -- <command> ...   # .NET 10 SDK
   `<T>.amendments.json` beside it (`shared/templates/amendments.example.json`):
   `{"ticker": "KO", "amendments": [{"fy": "2024", "field": "unusualItems", "value": -1200000000,
   "source": "KO 10-K FY2024 note 14 (URL)", "date": "2026-12-18", "note": "...", "by": "agent"}]}`.
-  `field` is any per-year fundamentals field; `fy` must match a year in the file; `value` may be `null` to
+  `field` is any per-year fundamentals field; `fy` must match a year in the file (an amendment for a missing
+  year is refused), except in a manual file (top-level `"source": "manual"`), which gains the year: its
+  `end` is taken from an `end` amendment for that year or assumed to be 31 December, with a note; `value` may be `null` to
   blank a bad value; `source` and `date` are required (a missing one is a usage error naming the entry).
 - `evaluate` and `screen` load `<T>.amendments.json` next to the fundamentals file automatically
   (`--amendments <file|dir>` points elsewhere, `--no-amendments` ignores it). Applied amendments are listed

@@ -80,7 +80,8 @@ companies" page) and confirm the list size with the user before fetching more th
 ## Workflow
 
 Do Step 0 of the entry skill first (establish the workspace, `<root>`; read `INDEX.md`, the ledger tail,
-adopted learnings and any amendments). Files go in `<root>/fundamentals/`, `<root>/market/`,
+adopted learnings and any amendments; write the mandatory retrospectives for predictions that are `due` or
+`overdue`). Files go in `<root>/fundamentals/`, `<root>/market/`,
 `<root>/research/<T>/` and `<root>/reports/`. If an adopted learning changes a screening input, apply it
 visibly and say so.
 
@@ -164,9 +165,11 @@ visibly and say so.
    - Save `<root>/reports/screen-<yyyy-MM-dd>.json` (the valuekit output) and the report beside it.
    - **Predictions.** For every shortlist name, and also for the `watchlist` and `rejected` names that
      were close or notable (so names we passed on can be checked later), write a prediction record (`workspace.md` section 7: `<root>/predictions/<T>-<yyyy-MM-dd>-<id>.json`, from `shared/templates/prediction.example.json`, plus a ledger `prediction` entry). Use `action` `BUY`
-     for shortlist, `WATCH` for watchlist, `NO-ACTION` for rejected. Claims are testable (for example "price
-     reaches buy-below / StockVal", "NROE stays above RR in the next 10-K", or for a reject "the failed gate
-     was right: no large excess return vs SPY over the horizon").
+     for shortlist, `WATCH` for watchlist, `NO-ACTION` for rejected. Always set `reviewBy`. Claims are
+     testable and worded to match the test (`workspace.md` section 7): for example "price reaches
+     StockVal at some close by `reviewBy`" (`price` `ge`, touch), "NROE is above RR in the latest fiscal
+     year ending by the deadline" (`nroe`), or for a reject "the failed gate was right: excess return vs
+     SPY at `reviewBy` is below 0.10" (`excessReturn` `lt` 0.10, at).
    - Append a `screen` entry to `<root>/ledger.jsonl` (tickers, statuses, RR, band, files, red-flag
      summary and note paths) and update `INDEX.md` with review-by dates.
 

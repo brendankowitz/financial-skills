@@ -13,10 +13,14 @@ bars, news, corporate actions, positions, watchlists, paper orders).
 | `portfolio-diversification-audit` | Alpaca positions → diversification scorecard (holdings count, HHI and effective N, sector and industry caps, Ledoit-Wolf-shrunk covariance, sample pairwise correlation, risk contributions), value overlay, and band-based, wash-sale-aware rebalancing proposals. Paper orders are placed only on explicit confirmation |
 
 The skills chain: **screen → evaluate → audit**. Every decision records a testable prediction; every
-confirmed SELL, trim or rebalance gets a retrospective whose learnings (hypothesis, then adopted after at
-least 3 independent supporting retros) feed later sessions. `valuekit retro` checks the mechanical claims
-(price, total and excess return, fundamentals fields) against Alpaca bars and a newer fundamentals file;
-the agent judges the rest with cited evidence. Learnings never loosen a safety rule.
+confirmed SELL, trim or rebalance, and every prediction past its `reviewBy` (checked at session start),
+gets a retrospective whose learnings (hypothesis, then adopted after at least 3 independent supporting
+retros) feed later sessions. `valuekit retro` checks the mechanical claims (price, total and excess return,
+fundamentals fields) against Alpaca bars and a newer fundamentals file: a price target is met if any close
+reaches it (`touch`); returns and "stays below" claims are judged at the deadline (`at`); fundamentals use
+the latest fiscal year ending by the deadline. The agent judges the rest (verdict JUDGE) with cited
+evidence. Output keys and rules: `shared/references/workspace.md` section 7. Learnings never loosen a
+safety rule.
 
 ## Requirements
 
@@ -51,11 +55,11 @@ the agent judges the rest with cited evidence. Learnings never loosen a safety r
 
 ```text
 valuekit fetch <TICKER[,TICKER...]> [--tickers-file f] [--source auto|data|edgar] [--max-age-days 10] [--years 10] [--user-agent "Name email"] [--out-dir DIR] [--replace-manual]
-valuekit edgar <TICKER[,TICKER...]> [--tickers-file f] [--years 10] [--user-agent "Name email"] [--out-dir dir]
+valuekit edgar <TICKER[,TICKER...]> [--tickers-file f] [--years 10] [--user-agent "Name email"] [--out-dir dir] [--replace-manual]
 valuekit stockval --equity E --apc A --rr R --payout P [--price P] [--gross-up 1.0]
 valuekit evaluate <fundamentals.json> --price P [--rr 0.10] [--context ctx.json] [--asof yyyy-MM-dd] [--amendments file|dir] [--no-amendments]
 valuekit screen <fundamentals.json|dir...> --prices prices.json [--rr 0.10] [--band 0.15] [--rr-overrides f.json] [--asof yyyy-MM-dd] [--amendments file|dir] [--no-amendments]
-valuekit retro <prediction.json...> --bars bars.json [--fundamentals dir] [--asof yyyy-MM-dd]
+valuekit retro <prediction.json|dir...> --bars bars.json [--bars more.json ...] [--fundamentals dir] [--asof yyyy-MM-dd] [--rr 0.10] [--amendments file|dir | --no-amendments]
 valuekit portfolio <portfolio.json> --bars bars.json [--bars more.json ...]
 valuekit bars <SYM[,SYM...]> --out bars.json [--years 3] [--timeframe 1Week] [--feed iex]
 valuekit config [--sec-user-agent "Name email"] [--local] [--clear]

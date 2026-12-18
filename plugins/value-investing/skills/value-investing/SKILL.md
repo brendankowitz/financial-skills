@@ -65,11 +65,15 @@ Step 1 first and come back) and:
    outside the project or committing.
 2. Read `<root>/INDEX.md`, the tail of `<root>/ledger.jsonl`, `<root>/learnings.md` (note the **adopted**
    learnings) and any `<root>/fundamentals/<T>.amendments.json` for the tickers in play. Say what is
-   stale, list predictions in `<root>/predictions/` whose `reviewBy` has passed, and offer a retrospective
-   on them (`workspace.md` section 7). When an adopted learning changes a decision or an input this
-   session, say so explicitly; learnings never loosen a safety rule.
-3. Use `<root>/fundamentals/`, `<root>/market/` and `<root>/reports/` for everything valuekit reads and
-   writes. Never store keys, the SEC contact or account numbers there.
+   stale. When an adopted learning changes a decision or an input this session, say so explicitly;
+   learnings never loosen a safety rule.
+3. Run `valuekit retro <root>/predictions --bars <bars.json> --fundamentals <root>/fundamentals` (bars for
+   the tickers and SPY from Alpaca `get_stock_bars`, saved under `<root>/market/`). For every prediction with
+   `reviewStatus` `due` or `overdue` the retrospective is **mandatory** (`workspace.md` section 7): write it
+   this session unless the user declines, and log a decline as a ledger `note`. In manual mode, find them
+   by their `reviewBy` dates.
+4. Use `<root>/fundamentals/`, `<root>/market/` and `<root>/reports/` for everything valuekit reads and
+   writes (pass `--out-dir <root>/fundamentals`; the default `value-work/fundamentals` is scratch). Never store keys, the SEC contact or account numbers there.
 
 **Fresh and recent, everywhere in these skills.** A *fresh* price is an Alpaca snapshot taken this
 session, on the current trading day. *Recent* news is the last 90 days. Fresh fundamentals have
@@ -379,11 +383,12 @@ Check your arithmetic against this example: E 10, APC 0.20, RR 0.10, payout 0.5 
 
 ## Step 5: end of session
 
-1. Append ledger entries for anything decided this session (`screen`, `evaluate`, `audit`,
-   `trade-proposed`, `trade-confirmed`, `note`) to `<root>/ledger.jsonl`; add a dated entry to
-   `<root>/learnings.md` when a past call can be compared with what happened (after every confirmed SELL,
-   TRIM or rebalance the retrospective is mandatory: `portfolio-diversification-audit`, and `workspace.md`
-   section 7).
+1. Append ledger entries for anything done this session (`screen`, `evaluate`, `audit`, `prediction`,
+   `retro`, `trade-proposed`, `trade-confirmed`, `note`) to `<root>/ledger.jsonl`. After every retro,
+   update `<root>/learnings.md` as `workspace.md` section 7 says: change the current list at the top
+   (new `hypothesis`, promotion to `adopted` at 3 independent retros, `retired` with the reason) and
+   append a dated history entry below it, never deleting one. After every confirmed SELL, TRIM or
+   rebalance the retrospective is mandatory (`portfolio-diversification-audit`, `workspace.md` section 7).
 2. Update `<root>/INDEX.md` (one line per new artifact, open items, review-by dates).
 3. Get results out (`workspace.md`, section 8). If the store is session-only, list every file the user
    should download (`INDEX.md`, `ledger.jsonl`, `learnings.md`, new `predictions/`, `retros/`, `research/`,

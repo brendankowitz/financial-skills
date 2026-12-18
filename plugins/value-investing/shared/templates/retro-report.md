@@ -18,8 +18,12 @@ Educational research, not financial advice.
 
 ## 2. Claims
 
-| Claim | Metric / target / by | Verdict (SUPPORTED, REJECTED, INCONCLUSIVE, PENDING) | Evidence (numbers or cited source) |
+| Claim | Metric / op / target / by / test (touch or at) | Verdict (SUPPORTED, REJECTED, PENDING, INCONCLUSIVE; JUDGE resolved by the agent) | Evidence (value and date from `valuekit retro`, or cited source) |
 |---|---|---|---|
+
+`touch`: met at any close by the deadline. `at`: the value at the last close on or before the deadline,
+decided only once it has passed. Fundamentals claims use the latest fiscal year ending by the deadline
+(fiscal-year end, not filing date). For a JUDGE claim, record the verdict you reached and the source.
 
 ## 3. Attribution
 

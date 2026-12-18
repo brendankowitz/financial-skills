@@ -63,18 +63,24 @@ value-journal/
 
 valuekit works on paths it is given. Point it at the workspace: `VK fetch ... --out-dir
 <root>/fundamentals`, prices to `<root>/market/<date>-prices.json`, reports to `<root>/reports/`. The
-launcher and setup log stay in `./value-work/.kit/`, which is scratch and never committed.
+launcher and setup log stay in `./value-work/.kit/`, which is scratch and never committed. valuekit's
+default `--out-dir` (`value-work/fundamentals`) is scratch too: always pass `--out-dir <root>/fundamentals`
+to `fetch` and `edgar`, or the files do not land in the workspace.
 
 ## 4. Session start and end
 
 At the start, after finding the workspace:
 
 1. Read `INDEX.md`, the last 20 lines of `ledger.jsonl`, and `learnings.md`. Note the **adopted**
-   learnings and the predictions whose `reviewBy` has passed; offer to run a retrospective on those.
-   When an adopted learning changes a decision or an input this session, say so explicitly.
-2. For the tickers in play, read any `fundamentals/<T>.amendments.json` and the newest
+   learnings. When an adopted learning changes a decision or an input this session, say so explicitly.
+2. Run `valuekit retro <root>/predictions --bars <bars.json> --fundamentals <root>/fundamentals` (bars from
+   Alpaca `get_stock_bars` for the tickers and SPY, saved under `market/`). For every prediction with
+   `reviewStatus` `due` or `overdue`, the retrospective is **mandatory** (section 7): write it this session
+   unless the user declines, and log the decline in the ledger as a `note`. Without valuekit, find those
+   predictions by reading their `reviewBy` dates.
+3. For the tickers in play, read any `fundamentals/<T>.amendments.json` and the newest
    `research/<T>/` notes.
-3. Say what is stale: fundamentals with `fetchedAt` more than 10 days old, a latest fiscal year more than
+4. Say what is stale: fundamentals with `fetchedAt` more than 10 days old, a latest fiscal year more than
    15 months old, prices that are not from this trading day, news older than 90 days, open theses past
    their review-by date.
 
@@ -130,8 +136,8 @@ trim or rebalance, every thesis expiry and every prediction past its `reviewBy` 
 | `kind` | `evaluate`, `screen`, `thesis` or `audit` |
 | `action` | `BUY`, `HOLD`, `SELL`, `TRIM`, `WATCH` or `NO-ACTION`. Screen `rejected` and `watchlist` names get records too (`NO-ACTION`, `WATCH`) so passed-on names can be checked |
 | `priceAtCall`, `benchmark`, `benchmarkAtCall` | The price and the benchmark level (SPY) at the call |
-| `horizonDays`, `reviewBy` | When to review |
-| `claims[]` | Each testable: `id`, `text`, `metric`, `op` (`ge`, `gt`, `le`, `lt`), `target`, `by` |
+| `horizonDays`, `reviewBy` | When to review. Always record `reviewBy`: valuekit accepts a prediction without it, but a mechanical claim with no `by` and no `reviewBy` can never be REJECTED (an at-deadline claim stays PENDING for ever) |
+| `claims[]` | Each testable: `id`, `text`, `metric`, `op` (`ge`, `gt`, `le`, `lt`, `eq`), `target`, `by` (defaults to `reviewBy`), optional `test` (`touch` or `at`, price metrics only). Word the text to match the test: "reaches 72 at some close by reviewBy" (touch), "beats SPY at reviewBy" (at) |
 | `inputs` | StockVal, APC, RR, rating, score, confidence, amendments used, files |
 | `rationale`, `risks`, `killCriteria` | Short why, what could go wrong, what would end the thesis |
 
@@ -140,10 +146,42 @@ the benchmark), and fundamentals fields or `nroe` from a newer fundamentals file
 text-only claim that the agent judges, citing evidence.
 
 ```
-valuekit retro <prediction.json...> --bars bars.json [--fundamentals dir] [--asof date]
+valuekit retro <prediction.json|dir...> --bars bars.json [--bars more.json ...] [--fundamentals dir] [--asof yyyy-MM-dd] [--rr 0.10] [--amendments file|dir | --no-amendments]
 ```
 
-It prints a per-claim verdict, SUPPORTED, REJECTED, INCONCLUSIVE or PENDING (not yet due), with the numbers.
+Arguments are prediction files or directories (every `*.json` directly inside, e.g. `<root>/predictions`).
+Tickers and benchmarks are upper-cased on load. `--fundamentals` is the folder holding
+`<T>.fundamentals.json` (amendments apply as in `evaluate`); a fundamentals claim without it is
+INCONCLUSIVE. `--rr` is the target for an `nroe` claim with no `target`.
+
+**How a claim is tested.** The window is `madeAt` to `min(by, asOf)`; `by` defaults to `reviewBy`.
+
+- `touch` (default for `price` with `ge`/`gt`): met at any close in the window. SUPPORTED at the first
+  such close; REJECTED once `by` has passed without one; PENDING before.
+- `at` (default for `totalReturn`, `excessReturn`, and every `le`/`lt` claim): the value at the last close
+  on or before `by`. SUPPORTED or REJECTED only once `by` has passed; before that PENDING, with the latest
+  close as evidence. A mid-horizon spike does not count. With no `by` and no `reviewBy` it stays PENDING.
+- Fundamentals claims (`nroe`, fundamentals fields) take the latest fiscal year ending after `madeAt` and
+  on or before `by`, by **fiscal-year end, not filing date**: a FY ending before `by` but filed after it
+  still counts once the newer file has it. Met → SUPPORTED; not met after `by` → REJECTED; otherwise
+  PENDING. `test` does not apply (a usage error if given).
+
+Verdicts: SUPPORTED, REJECTED, PENDING (not decided yet), INCONCLUSIVE (data missing; the note says
+which) and JUDGE (a text claim: the agent judges it with cited evidence and records SUPPORTED, REJECTED
+or INCONCLUSIVE in the retro).
+
+| Output key | Meaning |
+|---|---|
+| `predictions[].reviewStatus` | `not-yet` (before `reviewBy`), `due` (0-30 days after it), `overdue` (later), `none` (no `reviewBy`) |
+| `predictions[].totalReturn`, `excessReturn`, `maxDrawdown`, `bestClose`, `worstClose` | Price-only (no dividends), from `priceAtCall` to the last close on or before `asOf` |
+| `predictions[].claims[].test` | `touch` or `at` as applied (null for fundamentals and text claims) |
+| `predictions[].claims[].verdict` | One of the verdicts above |
+| `predictions[].claims[].evidence` | `value` and `date` behind the verdict, and `note`: how it was decided or which data is missing |
+| `predictions[].summary` | Verdict counts for that prediction |
+| `totals.hitRate` | supported / (supported + rejected) over mechanical claims; null when both are 0 |
+| `totals.byAction` | The same counts and hit rate per `action`; predictions without one count as `UNSPECIFIED` |
+| `notes` | Data gaps, amendments applied, claims with no deadline |
+
 Where the installed valuekit has no `retro` command, compute the same numbers from the bars by hand and
 say so.
 
@@ -153,7 +191,8 @@ SELL, TRIM or rebalance, at thesis expiry and at `reviewBy`; optional any time. 
 
 1. What we predicted (prediction ids) and what happened: prices, total return, excess return vs the
    benchmark, fundamentals change. Numbers from data, cited.
-2. Per claim: SUPPORTED, REJECTED or INCONCLUSIVE, with evidence.
+2. Per claim: SUPPORTED, REJECTED, PENDING, INCONCLUSIVE, or JUDGE resolved by the agent with cited
+   evidence, with the `test` used and the evidence.
 3. Attribution: value gap closed, fundamentals changed, market or sector move, news or one-off. Luck or
    process? Separate decision quality from outcome quality: good process with bad luck is not a mistake.
 4. What worked and what did not: process, data, assumptions, gates, sizing, timing.

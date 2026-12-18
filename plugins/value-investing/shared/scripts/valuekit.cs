@@ -1939,11 +1939,17 @@ static class Retro
     static readonly string[] Ops = ["ge", "gt", "le", "lt", "eq"];
     static readonly string[] PriceMetrics = ["price", "totalReturn", "excessReturn"];
     static readonly string[] Verdicts = ["SUPPORTED", "REJECTED", "PENDING", "INCONCLUSIVE", "JUDGE"];
+    static readonly string[] Tests = ["touch", "at"];
 
-    sealed record Claim(string Id, string Text, string? Metric, string? Op, double? Target, DateTime? By)
+    /// <param name="Test">touch or at for price, totalReturn and excessReturn; null for fundamentals and text claims.</param>
+    sealed record Claim(string Id, string Text, string? Metric, string? Op, double? Target, DateTime? By, string? Test)
     {
         public bool IsJudge => Metric is null or "text";
     }
+
+    // A price target reached is a hit (touch); returns, excess returns and every le/lt claim ("stays below", "underperforms")
+    // are judged at the deadline (at), so a mid-horizon blip does not count.
+    static string DefaultTest(string metric, string op) => metric == "price" && op is ("ge" or "gt") ? "touch" : "at";
 
     sealed record Prediction(string File, string Id, string Ticker, string? Action, string? Kind, DateTime MadeAt, DateTime? ReviewBy,
         double PriceAtCall, string? Benchmark, double? BenchmarkAtCall, List<Claim> Claims);
@@ -1970,6 +1976,10 @@ static class Retro
             "maxDrawdown runs from priceAtCall through every close since madeAt",
             "reviewStatus: not-yet before reviewBy, due up to 30 days after it, overdue later",
             "claims without a mechanical metric get verdict JUDGE: the agent judges them, citing evidence",
+            "test touch: met at any close from madeAt to min(by, asOf), the first such close is the evidence; "
+            + "test at: the value at the last close on or before by, decided only once by has passed (PENDING before); "
+            + "default touch for price ge/gt, at for everything else",
+            "fundamentals claims use the latest fiscal year ending after madeAt and on or before by (fiscal-year end, not filing date)",
         };
         var funds = new Dictionary<string, (Fundamentals? f, string path, string? error)>(StringComparer.Ordinal);
         var outPreds = new JsonArray();
@@ -2035,15 +2045,16 @@ static class Retro
         {
             double? target = c.Target ?? (c.Metric == "nroe" && !c.IsJudge ? rr : null);
             var by = c.By ?? p.ReviewBy;
+            if (by is null && !c.IsJudge) notes.Add($"{p.Id} {c.Id}: no by and no reviewBy - the claim can never be REJECTED; record reviewBy");
             var v = c.IsJudge ? new Verdict("JUDGE", null, null, "no mechanical metric: judge with cited evidence")
-                : PriceMetrics.Contains(c.Metric) ? PriceClaim(p, c.Metric!, c.Op!, target!.Value, by, asOf, series, bench)
+                : PriceMetrics.Contains(c.Metric) ? PriceClaim(p, c.Metric!, c.Op!, target!.Value, c.Test!, by, asOf, series, bench)
                 : FundamentalsClaim(p, c.Metric!, c.Op!, target!.Value, by, asOf, fundDir, amend, funds, notes);
             if (c.Target is null && target is not null) v = v with { Note = $"target defaulted to rr {target}; " + v.Note };
             counts[v.Name]++;
             claims.Add(new JsonObject
             {
                 ["id"] = c.Id, ["text"] = c.Text, ["metric"] = c.Metric, ["op"] = c.Op, ["target"] = target,
-                ["by"] = by?.ToString("yyyy-MM-dd"), ["verdict"] = v.Name,
+                ["by"] = by?.ToString("yyyy-MM-dd"), ["test"] = c.Test, ["verdict"] = v.Name,
                 ["evidence"] = new JsonObject { ["value"] = v.Value, ["date"] = v.Date?.ToString("yyyy-MM-dd"), ["note"] = v.Note },
             });
         }
@@ -2068,8 +2079,9 @@ static class Retro
         _ => Math.Abs(v - target) <= 1e-9 * Math.Max(1, Math.Abs(target)),
     };
 
-    // Price and returns: met at any close in [madeAt, min(by, asOf)]; the first such close is the evidence.
-    static Verdict PriceClaim(Prediction p, string metric, string op, double target, DateTime? by, DateTime asOf,
+    // Price and returns over [madeAt, min(by, asOf)]. touch: met at any close (the first such close is the evidence).
+    // at: the value at the last close on or before by, decided only once by has passed.
+    static Verdict PriceClaim(Prediction p, string metric, string op, double target, string test, DateTime? by, DateTime asOf,
         List<(DateTime t, double c)> series, List<(DateTime t, double c)> bench)
     {
         if (series.Count == 0) return new("INCONCLUSIVE", null, null, $"no dated bars for {p.Ticker}");
@@ -2077,28 +2089,42 @@ static class Retro
             return new("INCONCLUSIVE", null, null, p.Benchmark is null || p.BenchmarkAtCall is null ? "no benchmark and benchmarkAtCall in the prediction" : $"no dated bars for benchmark {p.Benchmark}");
         bool passed = by is { } b0 && b0 < asOf;
         var end = passed ? by!.Value : asOf;
+        double? Value(DateTime t, double c) => metric switch
+        {
+            "price" => c,
+            "totalReturn" => c / p.PriceAtCall - 1,
+            _ => At(bench, t) is { } bc ? (c / p.PriceAtCall - 1) - (bc.c / p.BenchmarkAtCall!.Value - 1) : null,
+        };
+        double Shown(double v) => metric == "price" ? v : Out.R(v)!.Value;
+
+        if (test == "at")
+        {
+            if (At(series, end) is not { } x || x.t < p.MadeAt)
+                return passed ? new("INCONCLUSIVE", null, null, $"no bars for {p.Ticker} between madeAt and {by:yyyy-MM-dd}")
+                    : new("PENDING", null, null, "at-deadline test: no close since madeAt yet");
+            if (Value(x.t, x.c) is not { } av) return new("INCONCLUSIVE", null, null, $"no {p.Benchmark} close on or before {x.t:yyyy-MM-dd}");
+            if (!passed)
+                return new("PENDING", Shown(av), x.t, by is { } b1 ? $"at-deadline test: latest close; decided at the last close on or before {b1:yyyy-MM-dd}"
+                    : "at-deadline test with no by and no reviewBy: stays PENDING");
+            return new(Met(av, op, target) ? "SUPPORTED" : "REJECTED", Shown(av), x.t, $"at-deadline test: value at the last close on or before {by:yyyy-MM-dd}");
+        }
+
         (double v, DateTime t)? lastSeen = null;
         foreach (var (t, c) in series)
         {
             if (t < p.MadeAt || t > end) continue;
-            double? v = metric switch
-            {
-                "price" => c,
-                "totalReturn" => c / p.PriceAtCall - 1,
-                _ => At(bench, t) is { } bc ? (c / p.PriceAtCall - 1) - (bc.c / p.BenchmarkAtCall!.Value - 1) : null,
-            };
-            if (v is not { } val) continue;
-            var shown = metric == "price" ? val : Out.R(val)!.Value;
-            if (Met(val, op, target)) return new("SUPPORTED", shown, t, $"first close meeting {metric} {op} {target}");
-            lastSeen = (shown, t);
+            if (Value(t, c) is not { } val) continue;
+            if (Met(val, op, target)) return new("SUPPORTED", Shown(val), t, $"touch test: first close meeting {metric} {op} {target}");
+            lastSeen = (Shown(val), t);
         }
         if (passed)
-            return lastSeen is { } ls ? new("REJECTED", ls.v, ls.t, $"never met by {by:yyyy-MM-dd}; value at the last close on or before it")
+            return lastSeen is { } ls ? new("REJECTED", ls.v, ls.t, $"touch test: never met by {by:yyyy-MM-dd}; value at the last close on or before it")
                 : new("INCONCLUSIVE", null, null, $"no bars for {p.Ticker} between madeAt and {by:yyyy-MM-dd}");
-        return new("PENDING", lastSeen?.v, lastSeen?.t, "not met yet; latest close");
+        return new("PENDING", lastSeen?.v, lastSeen?.t, "touch test: not met yet; latest close");
     }
 
     // Fundamentals field or nroe: the latest fiscal year ending after madeAt (and by `by`) in --fundamentals/<T>.fundamentals.json.
+    // Point in time by fiscal-year end (not filing date), so the touch/at test does not apply.
     static Verdict FundamentalsClaim(Prediction p, string metric, string op, double target, DateTime? by, DateTime asOf, string? fundDir,
         (bool off, string? arg) amend, Dictionary<string, (Fundamentals? f, string path, string? error)> funds, List<string> notes)
     {
@@ -2164,7 +2190,7 @@ static class Retro
             : J.Num(o[k]) is { } v && double.IsFinite(v) && v > 0 ? v : throw new UsageException($"{path}: \"{k}\" must be a positive number");
 
         var id = Req(o, path, "id");
-        var ticker = Req(o, path, "ticker");
+        var ticker = Req(o, path, "ticker").ToUpperInvariant();
         var madeAt = Day(path, "madeAt", Req(o, path, "madeAt"));
         var priceAtCall = Positive("priceAtCall") ?? throw new UsageException($"{path}: \"priceAtCall\" is required");
         var reviewBy = Opt(o, "reviewBy") is { } rbs ? Day(path, "reviewBy", rbs) : (DateTime?)null;
@@ -2179,17 +2205,22 @@ static class Retro
             var text = Req(c, where, "text");
             var metric = Opt(c, "metric");
             var by = Opt(c, "by") is { } bys ? Day(where, "by", bys) : (DateTime?)null;
-            if (metric is null or "text") { claims.Add(new Claim(cid, text, metric, null, null, by)); continue; }
+            if (metric is null or "text") { claims.Add(new Claim(cid, text, metric, null, null, by, null)); continue; }
             if (!PriceMetrics.Contains(metric) && metric != "nroe" && !K.All.Contains(metric))
                 throw new UsageException($"{where}: \"metric\" '{metric}' is not price, totalReturn, excessReturn, nroe, a fundamentals field or text");
             var op = Opt(c, "op");
             if (op is null || !Ops.Contains(op)) throw new UsageException($"{where}: \"op\" must be ge, gt, le, lt or eq");
             double? target = c["target"] is null ? null : J.Num(c["target"]) ?? throw new UsageException($"{where}: \"target\" '{c["target"]}' is not a number");
             if (target is null && metric != "nroe") throw new UsageException($"{where}: \"target\" is required for metric {metric}");
-            claims.Add(new Claim(cid, text, metric, op, target, by));
+            var test = Opt(c, "test");
+            if (test is not null && !Tests.Contains(test)) throw new UsageException($"{where}: \"test\" must be touch or at");
+            if (PriceMetrics.Contains(metric)) test ??= DefaultTest(metric, op);
+            else if (test is not null)
+                throw new UsageException($"{where}: \"test\" applies to price, totalReturn and excessReturn only (fundamentals claims use the fiscal year by the deadline)");
+            claims.Add(new Claim(cid, text, metric, op, target, by, test));
         }
         return new Prediction(path, id, ticker, Opt(o, "action"), Opt(o, "kind"), madeAt, reviewBy, priceAtCall,
-            Opt(o, "benchmark"), Positive("benchmarkAtCall"), claims);
+            Opt(o, "benchmark")?.ToUpperInvariant(), Positive("benchmarkAtCall"), claims);
     }
 }
 

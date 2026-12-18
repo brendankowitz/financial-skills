@@ -10,11 +10,11 @@
   "horizonDays": 365,
   "reviewBy": "2027-12-18",
   "claims": [
-    {"id": "c1", "text": "Price converges toward the StockVal base value of 72.4 within the horizon",
-     "metric": "price", "op": "ge", "target": 72.4, "by": "2027-12-18"},
-    {"id": "c2", "text": "Total return beats SPY over the horizon",
-     "metric": "excessReturn", "op": "gt", "target": 0, "by": "2027-12-18"},
-    {"id": "c3", "text": "NROE stays above RR (10%) in the next 10-K",
+    {"id": "c1", "text": "Price reaches the StockVal base value of 72.4 at some close by reviewBy",
+     "metric": "price", "op": "ge", "target": 72.4, "by": "2027-12-18", "test": "touch"},
+    {"id": "c2", "text": "Total return beats SPY at reviewBy (excess return above 0 at the last close on or before it)",
+     "metric": "excessReturn", "op": "gt", "target": 0, "by": "2027-12-18", "test": "at"},
+    {"id": "c3", "text": "NROE is above RR (10%) in the latest fiscal year ending by 2027-03-31",
      "metric": "nroe", "op": "gt", "target": 0.10, "by": "2027-03-31"},
     {"id": "c4", "text": "Management does not cut the dividend (judged by the agent from filings)",
      "metric": "text", "op": null, "target": null, "by": "2027-12-18"}

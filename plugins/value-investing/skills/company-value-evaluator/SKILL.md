@@ -80,7 +80,9 @@ library only, nothing to install).
 ## Workflow
 
 Do Step 0 of the entry skill first (establish the workspace, `<root>`; read `INDEX.md`, the ledger tail,
-adopted learnings, and any `<T>.amendments.json` and `research/<T>/` notes). Work files go in
+adopted learnings, and any `<T>.amendments.json` and `research/<T>/` notes; run `valuekit retro` on
+`<root>/predictions` and write the mandatory retrospective for every prediction whose `reviewStatus` is
+`due` or `overdue`, unless the user declines). Work files go in
 `<root>/fundamentals/` and `<root>/market/`; the report and valuekit JSON go in `<root>/reports/`. If an
 adopted learning changes an input (for example a higher RR for a sector), apply it visibly and say so.
 
@@ -177,13 +179,18 @@ adopted learning changes an input (for example a higher RR for a sector), apply 
 
 10. **Record the prediction and the decision.** At decision time, write a prediction record (`workspace.md` section 7: `<root>/predictions/<T>-<yyyy-MM-dd>-<id>.json`, from `shared/templates/prediction.example.json`, plus a ledger `prediction` entry): the rating as
     `action`, `priceAtCall`, the benchmark (SPY) and its level, a horizon (default 365 days) and
-    `reviewBy`, and testable claims (for example "price reaches the base value by `reviewBy`", "NROE stays
-    above RR in the next 10-K") with a metric, operator, target and date. Add `inputs` (StockVal, APC,
+    `reviewBy` (always set it: a claim with no deadline can never be REJECTED), and testable claims with a
+    metric, operator, target, date and, for price metrics, the test: for example "price reaches the base
+    value at some close by `reviewBy`" (`price` `ge`, `test` `touch`), "beats SPY at `reviewBy`"
+    (`excessReturn` `gt` 0, `test` `at`), "NROE is above RR in the latest fiscal year ending by
+    2027-03-31" (`nroe`; judged by fiscal-year end, not filing date). Defaults: `touch` for `price`
+    `ge`/`gt`, `at` otherwise (`workspace.md` section 7). Add `inputs` (StockVal, APC,
     RR, rating, score, confidence, count of amendments used), `rationale`, `risks` and `killCriteria`.
     Every rating gets one, including HOLD and SELL. Then append an `evaluate` entry to
     `<root>/ledger.jsonl`, update `INDEX.md` with the review-by date, and follow `workspace.md`
-    section 8 to get the files out. A prediction past its `reviewBy` is reviewed with a retrospective
-    (`workspace.md` section 7); offer it.
+    section 8 to get the files out. A prediction past its `reviewBy` (`reviewStatus` `due` or
+    `overdue`) gets a mandatory retrospective at the next session start (Step 0, `workspace.md`
+    section 7) unless the user declines.
 
 ## Output contract (`<T>-evaluation.json`)
 

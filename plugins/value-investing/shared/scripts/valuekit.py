@@ -2925,14 +2925,21 @@ def _screen_one(f, price, rr, band, as_of):
 RETRO_OPS = ["ge", "gt", "le", "lt", "eq"]
 RETRO_PRICE_METRICS = ["price", "totalReturn", "excessReturn"]
 RETRO_VERDICTS = ["SUPPORTED", "REJECTED", "PENDING", "INCONCLUSIVE", "JUDGE"]
+RETRO_TESTS = ["touch", "at"]
 
-RetroClaim = namedtuple("RetroClaim", "id text metric op target by")
+RetroClaim = namedtuple("RetroClaim", "id text metric op target by test")
 RetroPrediction = namedtuple("RetroPrediction", "file id ticker action kind made_at review_by price_at_call benchmark benchmark_at_call claims")
 RetroVerdict = namedtuple("RetroVerdict", "name value date note")
 
 
 def _is_judge(c):
     return c.metric is None or c.metric == "text"
+
+
+def _retro_default_test(metric, op):
+    """A price target reached is a hit (touch); returns, excess returns and every le/lt claim ("stays below", "underperforms")
+    are judged at the deadline (at), so a mid-horizon blip does not count."""
+    return "touch" if metric == "price" and op in ("ge", "gt") else "at"
 
 
 def cmd_retro(a):
@@ -2962,6 +2969,10 @@ def cmd_retro(a):
         "maxDrawdown runs from priceAtCall through every close since madeAt",
         "reviewStatus: not-yet before reviewBy, due up to 30 days after it, overdue later",
         "claims without a mechanical metric get verdict JUDGE: the agent judges them, citing evidence",
+        "test touch: met at any close from madeAt to min(by, asOf), the first such close is the evidence; "
+        "test at: the value at the last close on or before by, decided only once by has passed (PENDING before); "
+        "default touch for price ge/gt, at for everything else",
+        "fundamentals claims use the latest fiscal year ending after madeAt and on or before by (fiscal-year end, not filing date)",
     ]
     funds = {}
     out_preds, counted = [], []
@@ -3026,10 +3037,12 @@ def _retro_one(p, bars, as_of, rr, fund_dir, amend, funds, notes):
     for c in p.claims:
         target = c.target if c.target is not None else (rr if c.metric == "nroe" and not _is_judge(c) else None)
         by = c.by if c.by is not None else p.review_by
+        if by is None and not _is_judge(c):
+            notes.append("%s %s: no by and no reviewBy - the claim can never be REJECTED; record reviewBy" % (p.id, c.id))
         if _is_judge(c):
             v = RetroVerdict("JUDGE", None, None, "no mechanical metric: judge with cited evidence")
         elif c.metric in RETRO_PRICE_METRICS:
-            v = _retro_price_claim(p, c.metric, c.op, target, by, as_of, series, bench)
+            v = _retro_price_claim(p, c.metric, c.op, target, c.test, by, as_of, series, bench)
         else:
             v = _retro_fundamentals_claim(p, c.metric, c.op, target, by, as_of, fund_dir, amend, funds, notes)
         if c.target is None and target is not None:
@@ -3037,7 +3050,7 @@ def _retro_one(p, bars, as_of, rr, fund_dir, amend, funds, notes):
         counts[v.name] += 1
         claims.append({
             "id": c.id, "text": c.text, "metric": c.metric, "op": c.op, "target": target,
-            "by": None if by is None else ymd(by), "verdict": v.name,
+            "by": None if by is None else ymd(by), "test": c.test, "verdict": v.name,
             "evidence": {"value": v.value, "date": None if v.date is None else ymd(v.date), "note": v.note},
         })
     o = {
@@ -3067,8 +3080,9 @@ def _retro_met(v, op, target):
     return abs(v - target) <= 1e-9 * max(1.0, abs(target))
 
 
-def _retro_price_claim(p, metric, op, target, by, as_of, series, bench):
-    """Price and returns: met at any close in [madeAt, min(by, asOf)]; the first such close is the evidence."""
+def _retro_price_claim(p, metric, op, target, test, by, as_of, series, bench):
+    """Price and returns over [madeAt, min(by, asOf)]. touch: met at any close (the first such close is the evidence).
+    at: the value at the last close on or before by, decided only once by has passed."""
     if not series:
         return RetroVerdict("INCONCLUSIVE", None, None, "no dated bars for %s" % p.ticker)
     if metric == "excessReturn" and not bench:
@@ -3076,32 +3090,53 @@ def _retro_price_claim(p, metric, op, target, by, as_of, series, bench):
                             if p.benchmark is None or p.benchmark_at_call is None else "no dated bars for benchmark %s" % p.benchmark)
     passed = by is not None and by < as_of
     end = by if passed else as_of
+
+    def value(t, c):
+        if metric == "price":
+            return c
+        if metric == "totalReturn":
+            return c / p.price_at_call - 1
+        bc = _retro_at(bench, t)
+        return (c / p.price_at_call - 1) - (bc[1] / p.benchmark_at_call - 1) if bc is not None else None
+
+    def shown(v):
+        return v if metric == "price" else R(v)
+
+    if test == "at":
+        x = _retro_at(series, end)
+        if x is None or x[0] < p.made_at:
+            if passed:
+                return RetroVerdict("INCONCLUSIVE", None, None, "no bars for %s between madeAt and %s" % (p.ticker, ymd(by)))
+            return RetroVerdict("PENDING", None, None, "at-deadline test: no close since madeAt yet")
+        v = value(*x)
+        if v is None:
+            return RetroVerdict("INCONCLUSIVE", None, None, "no %s close on or before %s" % (p.benchmark, ymd(x[0])))
+        if not passed:
+            return RetroVerdict("PENDING", shown(v), x[0], "at-deadline test: latest close; decided at the last close on or before %s" % ymd(by)
+                                if by is not None else "at-deadline test with no by and no reviewBy: stays PENDING")
+        return RetroVerdict("SUPPORTED" if _retro_met(v, op, target) else "REJECTED", shown(v), x[0],
+                            "at-deadline test: value at the last close on or before %s" % ymd(by))
+
     last_seen = None
     for t, c in series:
         if t < p.made_at or t > end:
             continue
-        if metric == "price":
-            v = c
-        elif metric == "totalReturn":
-            v = c / p.price_at_call - 1
-        else:
-            bc = _retro_at(bench, t)
-            v = (c / p.price_at_call - 1) - (bc[1] / p.benchmark_at_call - 1) if bc is not None else None
+        v = value(t, c)
         if v is None:
             continue
-        shown = v if metric == "price" else R(v)
         if _retro_met(v, op, target):
-            return RetroVerdict("SUPPORTED", shown, t, "first close meeting %s %s %s" % (metric, op, f_num(target)))
-        last_seen = (shown, t)
+            return RetroVerdict("SUPPORTED", shown(v), t, "touch test: first close meeting %s %s %s" % (metric, op, f_num(target)))
+        last_seen = (shown(v), t)
     if passed:
         if last_seen is not None:
-            return RetroVerdict("REJECTED", last_seen[0], last_seen[1], "never met by %s; value at the last close on or before it" % ymd(by))
+            return RetroVerdict("REJECTED", last_seen[0], last_seen[1], "touch test: never met by %s; value at the last close on or before it" % ymd(by))
         return RetroVerdict("INCONCLUSIVE", None, None, "no bars for %s between madeAt and %s" % (p.ticker, ymd(by)))
-    return RetroVerdict("PENDING", None if last_seen is None else last_seen[0], None if last_seen is None else last_seen[1], "not met yet; latest close")
+    return RetroVerdict("PENDING", None if last_seen is None else last_seen[0], None if last_seen is None else last_seen[1], "touch test: not met yet; latest close")
 
 
 def _retro_fundamentals_claim(p, metric, op, target, by, as_of, fund_dir, amend, funds, notes):
-    """Fundamentals field or nroe: the latest fiscal year ending after madeAt (and by `by`) in --fundamentals/<T>.fundamentals.json."""
+    """Fundamentals field or nroe: the latest fiscal year ending after madeAt (and by `by`) in --fundamentals/<T>.fundamentals.json.
+    Point in time by fiscal-year end (not filing date), so the touch/at test does not apply."""
     if fund_dir is None:
         return RetroVerdict("INCONCLUSIVE", None, None, "no --fundamentals directory given")
     fe = funds.get(p.ticker)
@@ -3203,7 +3238,7 @@ def _retro_load(path):
         raise UsageError('%s: "%s" must be a positive number' % (path, k))
 
     pid = req(o, path, "id")
-    ticker = req(o, path, "ticker")
+    ticker = upper_inv(req(o, path, "ticker"))
     made_at = day(path, "madeAt", req(o, path, "madeAt"))
     price_at_call = positive("priceAtCall")
     if price_at_call is None:
@@ -3225,7 +3260,7 @@ def _retro_load(path):
         bys = opt_(c, "by")
         by = day(where, "by", bys) if bys is not None else None
         if metric is None or metric == "text":
-            claims.append(RetroClaim(cid, text, metric, None, None, by))
+            claims.append(RetroClaim(cid, text, metric, None, None, by, None))
             continue
         if metric not in RETRO_PRICE_METRICS and metric != "nroe" and metric not in K.ALL:
             raise UsageError("%s: \"metric\" '%s' is not price, totalReturn, excessReturn, nroe, a fundamentals field or text" % (where, metric))
@@ -3239,9 +3274,17 @@ def _retro_load(path):
                 raise UsageError("%s: \"target\" '%s' is not a number" % (where, node_str(c["target"])))
         if target is None and metric != "nroe":
             raise UsageError('%s: "target" is required for metric %s' % (where, metric))
-        claims.append(RetroClaim(cid, text, metric, op, target, by))
+        test = opt_(c, "test")
+        if test is not None and test not in RETRO_TESTS:
+            raise UsageError('%s: "test" must be touch or at' % where)
+        if metric in RETRO_PRICE_METRICS:
+            test = test or _retro_default_test(metric, op)
+        elif test is not None:
+            raise UsageError('%s: "test" applies to price, totalReturn and excessReturn only (fundamentals claims use the fiscal year by the deadline)' % where)
+        claims.append(RetroClaim(cid, text, metric, op, target, by, test))
+    bm = opt_(o, "benchmark")
     return RetroPrediction(path, pid, ticker, opt_(o, "action"), opt_(o, "kind"), made_at, review_by, price_at_call,
-                           opt_(o, "benchmark"), positive("benchmarkAtCall"), claims)
+                           None if bm is None else upper_inv(bm), positive("benchmarkAtCall"), claims)
 
 
 # =============================================================================================

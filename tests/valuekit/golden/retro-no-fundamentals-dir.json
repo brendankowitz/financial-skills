@@ -37,11 +37,12 @@
           "op": "ge",
           "target": 70,
           "by": "2026-12-31",
+          "test": "touch",
           "verdict": "SUPPORTED",
           "evidence": {
             "value": 72,
             "date": "2026-06-01",
-            "note": "first close meeting price ge 70"
+            "note": "touch test: first close meeting price ge 70"
           }
         },
         {
@@ -51,11 +52,12 @@
           "op": "ge",
           "target": 80,
           "by": "2026-06-30",
+          "test": "touch",
           "verdict": "REJECTED",
           "evidence": {
             "value": 72,
             "date": "2026-06-01",
-            "note": "never met by 2026-06-30; value at the last close on or before it"
+            "note": "touch test: never met by 2026-06-30; value at the last close on or before it"
           }
         },
         {
@@ -65,11 +67,12 @@
           "op": "ge",
           "target": 0.3,
           "by": "2026-12-31",
+          "test": "at",
           "verdict": "PENDING",
           "evidence": {
             "value": 0.15,
             "date": "2026-07-01",
-            "note": "not met yet; latest close"
+            "note": "at-deadline test: latest close; decided at the last close on or before 2026-12-31"
           }
         },
         {
@@ -79,11 +82,12 @@
           "op": "gt",
           "target": 0.08,
           "by": "2026-12-31",
-          "verdict": "SUPPORTED",
+          "test": "at",
+          "verdict": "PENDING",
           "evidence": {
-            "value": 0.12,
-            "date": "2026-06-01",
-            "note": "first close meeting excessReturn gt 0.08"
+            "value": 0.05,
+            "date": "2026-07-01",
+            "note": "at-deadline test: latest close; decided at the last close on or before 2026-12-31"
           }
         },
         {
@@ -93,6 +97,7 @@
           "op": null,
           "target": null,
           "by": "2026-12-31",
+          "test": null,
           "verdict": "JUDGE",
           "evidence": {
             "value": null,
@@ -107,6 +112,7 @@
           "op": "gt",
           "target": 0.1,
           "by": "2027-03-31",
+          "test": null,
           "verdict": "INCONCLUSIVE",
           "evidence": {
             "value": null,
@@ -116,9 +122,9 @@
         }
       ],
       "summary": {
-        "supported": 2,
+        "supported": 1,
         "rejected": 1,
-        "pending": 1,
+        "pending": 2,
         "inconclusive": 1,
         "judge": 1
       }
@@ -126,21 +132,21 @@
   ],
   "totals": {
     "predictions": 1,
-    "supported": 2,
+    "supported": 1,
     "rejected": 1,
-    "pending": 1,
+    "pending": 2,
     "inconclusive": 1,
     "judge": 1,
-    "hitRate": 0.6667,
+    "hitRate": 0.5,
     "byAction": {
       "BUY": {
         "predictions": 1,
-        "supported": 2,
+        "supported": 1,
         "rejected": 1,
-        "pending": 1,
+        "pending": 2,
         "inconclusive": 1,
         "judge": 1,
-        "hitRate": 0.6667
+        "hitRate": 0.5
       }
     }
   },
@@ -149,7 +155,9 @@
     "prices are the last close on or before each date in the supplied bars; bars without timestamps are ignored",
     "maxDrawdown runs from priceAtCall through every close since madeAt",
     "reviewStatus: not-yet before reviewBy, due up to 30 days after it, overdue later",
-    "claims without a mechanical metric get verdict JUDGE: the agent judges them, citing evidence"
+    "claims without a mechanical metric get verdict JUDGE: the agent judges them, citing evidence",
+    "test touch: met at any close from madeAt to min(by, asOf), the first such close is the evidence; test at: the value at the last close on or before by, decided only once by has passed (PENDING before); default touch for price ge/gt, at for everything else",
+    "fundamentals claims use the latest fiscal year ending after madeAt and on or before by (fiscal-year end, not filing date)"
   ],
   "disclaimer": "A measurement of past calls for learning, not advice. hitRate = supported / (supported + rejected) mechanical claims."
 }

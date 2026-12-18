@@ -68,7 +68,8 @@ library only, nothing to install).
 
 ## Workflow
 
-Do Step 0 of the entry skill first (establish the workspace, `<root>`). Read `INDEX.md`, the tail of
+Do Step 0 of the entry skill first (establish the workspace, `<root>`, and write the mandatory
+retrospectives for predictions whose `reviewStatus` is `due` or `overdue`). Read `INDEX.md`, the tail of
 `<root>/ledger.jsonl` (earlier audits, trades proposed and confirmed, review-by dates) and the adopted
 learnings; state when one changes a decision. Write to `<root>/reports/audit-<date>/` (called `<work>`
 below) and `<root>/market/`.
@@ -146,8 +147,9 @@ below) and `<root>/market/`.
 
    Save the report and `portfolio.json` to `<work>`. At decision time write a prediction record for each
    proposed SELL, TRIM or BUY and for the rebalance as a whole (`workspace.md` section 7, from
-   `shared/templates/prediction.example.json`; claims such as "the trimmed name does not outperform SPY
-   over the horizon", "risk concentration falls below the cap"). Append an `audit` entry (and the
+   `shared/templates/prediction.example.json`; always set `reviewBy`; claims such as "the trimmed name
+   does not beat SPY at `reviewBy`" (`excessReturn` `le` 0, test `at`), "risk concentration falls below
+   the cap" (text, judged). Append an `audit` entry (and the
    predictions) to `<root>/ledger.jsonl`, update `INDEX.md` with the next audit date, and get the files out
    per `workspace.md` section 8.
 
@@ -182,10 +184,19 @@ After the orders above are confirmed and reported, run a retrospective before en
 skip it, and do not run it for proposals that were not executed:
 
 1. Gather the predictions behind the trades (`<root>/predictions/`) and the data to test them: Alpaca
-   bars or snapshots since the call, newer fundamentals if a 10-K has landed, and news. For mechanical
-   claims run `VK retro <prediction.json...> --bars <bars.json> [--fundamentals <dir>] [--asof <date>]`
-   (when this valuekit version has `retro`): it returns per-claim SUPPORTED, REJECTED, INCONCLUSIVE or
-   PENDING with numbers. Judge text-only claims yourself, citing evidence.
+   bars or snapshots since the call, newer fundamentals if a 10-K has landed, and news. Use the fill
+   prices from `get_orders` (`filled_avg_price`) for the executed trades; if an order is not filled yet,
+   say so in the retro and use the quote taken at confirmation time instead. For mechanical claims run
+   (when this valuekit version has `retro`):
+
+   ```
+   VK retro <prediction.json|dir...> --bars bars.json [--bars more.json ...] [--fundamentals dir] [--asof yyyy-MM-dd] [--rr 0.10] [--amendments file|dir | --no-amendments]
+   ```
+
+   It returns, per claim, SUPPORTED, REJECTED, PENDING or INCONCLUSIVE with the `test` used (`touch`: met
+   at any close by the deadline; `at`: the value at the last close on or before it) and the evidence, and
+   JUDGE for text-only claims: judge those yourself, citing evidence. Output keys and test rules:
+   `workspace.md` section 7.
 2. Write `<root>/retros/<yyyy-MM-dd>-<T or portfolio>.md` from `shared/templates/retro-report.md`: what
    was predicted and what happened, a verdict per claim, attribution (value gap closed, fundamentals,
    market or sector, news) separating decision quality from outcome quality, what worked and what did not,
