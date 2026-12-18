@@ -1,0 +1,172 @@
+{
+  "asOf": "2026-12-18",
+  "accountType": "taxable",
+  "totals": {
+    "invested": 2000,
+    "cash": 0,
+    "cashPct": 0
+  },
+  "settings": {
+    "targetN": 2,
+    "targetWeight": 0.5,
+    "cap": 1,
+    "band": 0.2,
+    "sectorCap": 0.25,
+    "industryCap": 0.15,
+    "minSectors": 8,
+    "tiltByScore": false
+  },
+  "concentration": {
+    "holdings": 2,
+    "hhi": 0.5,
+    "effectiveN": 2,
+    "topWeights": [
+      {
+        "symbol": "AAA",
+        "weight": 0.5
+      },
+      {
+        "symbol": "BBB",
+        "weight": 0.5
+      }
+    ],
+    "sectors": {
+      "Industrials": 1
+    },
+    "industries": {
+      "Machinery": 1
+    }
+  },
+  "risk": {
+    "observations": 59,
+    "barsPerYear": 52,
+    "ledoitWolfShrinkage": 1,
+    "annualVolatilityModel": 0.1096,
+    "annualVolatilityHistorical": 0.1118,
+    "annualReturnHistorical": 0.0635,
+    "maxDrawdown": 0.0841,
+    "sharpe": 0.21,
+    "sortino": 0.33,
+    "coverageWeight": 1
+  },
+  "correlation": {
+    "averagePairwise": 0.0241,
+    "diversificationRatio": 1.41
+  },
+  "riskContributions": [
+    {
+      "symbol": "AAA",
+      "weight": 0.5,
+      "riskContributionPct": 0.5,
+      "ratio": 1,
+      "annualVol": 0.155,
+      "flag": false
+    },
+    {
+      "symbol": "BBB",
+      "weight": 0.5,
+      "riskContributionPct": 0.5,
+      "ratio": 1,
+      "annualVol": 0.155,
+      "flag": false
+    }
+  ],
+  "valueOverlay": {
+    "weightedScore": null,
+    "weightInSellRated": 0,
+    "unrated": 0
+  },
+  "scorecard": [
+    {
+      "rule": "holdings count",
+      "value": 2,
+      "threshold": ">= 2 (extreme diversification); >= 30 minimum",
+      "status": "pass",
+      "detail": null
+    },
+    {
+      "rule": "effective N (1/HHI)",
+      "value": 2,
+      "threshold": ">= 0.7 x N and >= 30",
+      "status": "fail",
+      "detail": null
+    },
+    {
+      "rule": "position cap",
+      "value": 0.5,
+      "threshold": "<= 100.0% (2x target)",
+      "status": "pass",
+      "detail": null
+    },
+    {
+      "rule": "position floor",
+      "value": 0.5,
+      "threshold": ">= 25.00% (0.5x target)",
+      "status": "pass",
+      "detail": null
+    },
+    {
+      "rule": "sector count",
+      "value": 1,
+      "threshold": ">= 8 of 11 GICS sectors",
+      "status": "fail",
+      "detail": null
+    },
+    {
+      "rule": "sector cap",
+      "value": 1,
+      "threshold": "<= 25%",
+      "status": "fail",
+      "detail": "Industrials 100%"
+    },
+    {
+      "rule": "industry cap",
+      "value": 1,
+      "threshold": "<= 15%",
+      "status": "fail",
+      "detail": "Machinery 100%"
+    },
+    {
+      "rule": "average pairwise correlation",
+      "value": 0.0241,
+      "threshold": "<= 0.5",
+      "status": "pass",
+      "detail": null
+    },
+    {
+      "rule": "diversification ratio",
+      "value": 1.4142,
+      "threshold": ">= 1.4 (higher is better)",
+      "status": "pass",
+      "detail": null
+    },
+    {
+      "rule": "risk contribution",
+      "value": 0,
+      "threshold": "no name > 2x its weight share",
+      "status": "pass",
+      "detail": null
+    },
+    {
+      "rule": "weight in SELL-rated names",
+      "value": 0,
+      "threshold": "<= 10%",
+      "status": "pass",
+      "detail": null
+    }
+  ],
+  "proposedTrades": [],
+  "after": {
+    "holdings": 2,
+    "hhi": 0.5,
+    "effectiveN": 2,
+    "maxWeight": 0.5,
+    "maxSector": 1,
+    "cashAfter": 0
+  },
+  "warnings": [
+    "benchmark SPY bars do not cover all portfolio dates - beta omitted"
+  ],
+  "status": "PROPOSAL - NOT EXECUTED",
+  "disclaimer": "Educational output, not financial or tax advice. Trades are proposals for a paper account; nothing was executed."
+}

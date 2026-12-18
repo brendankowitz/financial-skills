@@ -94,8 +94,10 @@ jobs:
                   return float("inf")
 
           for src in sorted(glob.glob("out/fundamentals/*.fundamentals.json")):
-              dst = os.path.join("databranch/fundamentals", os.path.basename(src))
               new = json.load(open(src))
+              # valuekit fetch asks for <TICKER with dots as dashes>.fundamentals.json (BRK.B -> BRK-B).
+              name = str(new.get("ticker") or os.path.basename(src).split(".fundamentals")[0]).replace(".", "-").upper()
+              dst = os.path.join("databranch/fundamentals", name + ".fundamentals.json")
               if os.path.exists(dst):
                   old = json.load(open(dst))
                   # valuekit fetch rejects copies older than 10 days, so re-stamp unchanged files weekly.

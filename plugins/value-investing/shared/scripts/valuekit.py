@@ -1819,7 +1819,7 @@ def _edgar_build(headers, ticker, cik, title, years):
 
     # Fiscal year ends = period ends of annual net income reported on 10-K forms.
     ends = sorted({fact.end for t in EDGAR_FLOW[K.NET_INCOME] for fact in series(t) if annual(fact) and fact.form.startswith("10-K")})
-    # Collapse ends within 10 days of each other (52/53-week fiscal years report slightly different dates).
+    # Ends less than ~300 days after the previous fiscal-year end belong to that year (52/53-week years drift by days; FY changes give short years).
     fy_ends = []
     for e in ends:
         if not fy_ends or total_days(e - fy_ends[-1]) > 300:
@@ -1830,10 +1830,11 @@ def _edgar_build(headers, ticker, cik, title, years):
     if not fy_ends:
         raise DotNetError("InvalidOperationException", "no annual 10-K net income facts found")
 
-    fallbacks = {}  # "key<-Tag" -> fiscal years
+    fallbacks = {}  # "key<-Tag" -> fiscal year labels
+    label_of = {}  # fiscal year end -> its label, so notes name the year as "fy" does
 
     def note(what, end):
-        fallbacks.setdefault(what, set()).add("%04d" % end.year)
+        fallbacks.setdefault(what, set()).add(label_of[end])
 
     def pick(tags, end, flow, unit="USD", key=None):
         for i, tag in enumerate(tags):
@@ -1860,6 +1861,7 @@ def _edgar_build(headers, ticker, cik, title, years):
         label = str(end.year - 1 if end.month == 1 and end.day <= 7 else end.year)
         if any(x.fy == label for x in fund.years):
             label = "%04d-%02d" % (end.year, end.month)
+        label_of[end] = label
         y = Year(label, end)
         for k, tags in EDGAR_FLOW.items():
             if k not in ("costOfRevenue", "pretaxIncome"):
@@ -2466,9 +2468,11 @@ def _screen_one(f, price, rr, band):
     ly = f.years[-1]
     eq_ratio = ly[K.EQUITY] / ly[K.TOTAL_ASSETS] if ly[K.EQUITY] is not None and is_pos(ly[K.TOTAL_ASSETS]) else None
     # Banks/insurers run on thin equity by design: keep NROE for them, only require positive equity.
-    roic_mode = not is_pos(eq_ratio) if f.is_financial else not (eq_ratio is not None and eq_ratio > 0.10) or len(n5) < 3
+    equity_too_small = not is_pos(eq_ratio) if f.is_financial else not (eq_ratio is not None and eq_ratio > 0.10)
+    roic_mode = equity_too_small or (not f.is_financial and len(n5) < 3)
     series = r5 if roic_mode else n5
-    row["metricUsed"] = "ROIC (fallback: equity too small/negative for NROE)" if roic_mode else "NROE"
+    row["metricUsed"] = ("NROE" if not roic_mode
+                         else "ROIC (fallback: equity too small/negative for NROE)" if equity_too_small else "ROIC (fallback: NROE computable for fewer than 3 years)")
     if len(series) < 3:
         row["status"] = "rejected"
         row["reasons"] = ["cannot compute NROE or ROIC for 3+ years"]
@@ -2485,7 +2489,8 @@ def _screen_one(f, price, rr, band):
     if s_cv is not None and s_cv > 0.35:
         fails.append("persistence: CV %s > 0.35" % f_fixed(s_cv, 2))
     if roic_mode:
-        warns.append("equity/assets <= 10% or negative: StockVal unreliable, ROIC fallback used")
+        warns.append("equity/assets <= 10% or negative: StockVal unreliable, ROIC fallback used" if equity_too_small
+                     else "NROE computable for only %d years (missing net income or equity): ROIC fallback used" % len(n5))
     elif med > 0.60:
         warns.append("median NROE %s is inflated by a shrunken equity base (buybacks/intangibles): StockVal will overstate value - check ROIC and cross-checks" % f_pct(med, 0))
 

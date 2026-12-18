@@ -1037,14 +1037,15 @@ static class Edgar
         // Fiscal year ends = period ends of annual net income reported on 10-K forms.
         var ends = Flow[K.NetIncome].SelectMany(t => Series(t)).Where(f => Annual(f) && f.Form.StartsWith("10-K"))
             .Select(f => f.End).Distinct().OrderBy(d => d).ToList();
-        // Collapse ends within 10 days of each other (52/53-week fiscal years report slightly different dates).
+        // Ends less than ~300 days after the previous fiscal-year end belong to that year (52/53-week years drift by days; FY changes give short years).
         var fyEnds = new List<DateTime>();
         foreach (var e in ends) if (fyEnds.Count == 0 || (e - fyEnds[^1]).TotalDays > 300) fyEnds.Add(e); else fyEnds[^1] = e;
         fyEnds = fyEnds.TakeLast(years).ToList();
         if (fyEnds.Count == 0) throw new InvalidOperationException("no annual 10-K net income facts found");
 
-        var fallbacks = new SortedDictionary<string, SortedSet<string>>(); // "key<-Tag" -> fiscal years
-        void Note(string what, DateTime end) { if (!fallbacks.TryGetValue(what, out var set)) fallbacks[what] = set = []; set.Add(end.ToString("yyyy")); }
+        var fallbacks = new SortedDictionary<string, SortedSet<string>>(); // "key<-Tag" -> fiscal year labels
+        var labelOf = new Dictionary<DateTime, string>(); // fiscal year end -> its label, so notes name the year as "fy" does
+        void Note(string what, DateTime end) { if (!fallbacks.TryGetValue(what, out var set)) fallbacks[what] = set = []; set.Add(labelOf[end]); }
 
         double? Pick(IReadOnlyList<string> tags, DateTime end, bool flow, string unit = "USD", string? key = null)
         {
@@ -1071,6 +1072,7 @@ static class Edgar
         {
             var label = (end.Month == 1 && end.Day <= 7 ? end.Year - 1 : end.Year).ToString(CultureInfo.InvariantCulture);
             if (fund.Years.Any(x => x.Fy == label)) label = end.ToString("yyyy-MM");
+            labelOf[end] = label;
             var y = new Year { Fy = label, End = end };
             foreach (var (k, tags) in Flow) if (k is not ("costOfRevenue" or "pretaxIncome")) y[k] = Pick(tags, end, true, k == K.SharesDiluted ? "shares" : "USD", key: k);
             foreach (var (k, tags) in Instant) if (k is not ("ltdNoncurrent" or "ltdTotal" or "ltdCurrent" or "debtCurrent" or "shortTerm" or "equityInclNci")) y[k] = Pick(tags, end, false, key: k);
@@ -1549,9 +1551,11 @@ static class Screen
         var ly = f.Years[^1];
         var eqRatio = ly[K.Equity] is { } eq && ly[K.TotalAssets] is > 0 and var ta ? eq / ta : (double?)null;
         // Banks/insurers run on thin equity by design: keep NROE for them, only require positive equity.
-        bool roicMode = f.IsFinancial ? !(eqRatio is > 0) : !(eqRatio is > 0.10) || n5.Count < 3;
+        bool equityTooSmall = f.IsFinancial ? !(eqRatio is > 0) : !(eqRatio is > 0.10);
+        bool roicMode = equityTooSmall || (!f.IsFinancial && n5.Count < 3);
         var series = roicMode ? r5 : n5;
-        row["metricUsed"] = roicMode ? "ROIC (fallback: equity too small/negative for NROE)" : "NROE";
+        row["metricUsed"] = !roicMode ? "NROE"
+            : equityTooSmall ? "ROIC (fallback: equity too small/negative for NROE)" : "ROIC (fallback: NROE computable for fewer than 3 years)";
         if (series.Count < 3) { row["status"] = "rejected"; row["reasons"] = new JsonArray("cannot compute NROE or ROIC for 3+ years"); return row; }
 
         var med = Stat.Median(series)!.Value; var cv = Stat.Cv(series); var above = series.Count(x => x > rr);
@@ -1559,7 +1563,8 @@ static class Screen
         if (med <= rr) fails.Add($"value creation: median {med:P1} <= RR {rr:P1}");
         if (above < series.Count - 1) fails.Add($"persistence: above RR in only {above}/{series.Count} years");
         if (cv is > 0.35) fails.Add($"persistence: CV {cv:F2} > 0.35");
-        if (roicMode) warns.Add("equity/assets <= 10% or negative: StockVal unreliable, ROIC fallback used");
+        if (roicMode) warns.Add(equityTooSmall ? "equity/assets <= 10% or negative: StockVal unreliable, ROIC fallback used"
+                                               : $"NROE computable for only {n5.Count} years (missing net income or equity): ROIC fallback used");
         else if (med > 0.60) warns.Add($"median NROE {med:P0} is inflated by a shrunken equity base (buybacks/intangibles): StockVal will overstate value - check ROIC and cross-checks");
 
         var pf = Forensic.F(f);

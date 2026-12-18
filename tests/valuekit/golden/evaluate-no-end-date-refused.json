@@ -1,0 +1,4 @@
+{
+  "status": "refused",
+  "reason": "NOEND: latest fiscal year has no end date, so staleness cannot be checked; add 'end' (yyyy-MM-dd) to each year"
+}
