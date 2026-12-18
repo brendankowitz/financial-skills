@@ -11,12 +11,14 @@
   "fetchedAt": "2026-12-18T00:00:00Z",
   "notes": [
     "All money values in the same unit (here: millions USD); sharesDiluted/sharesOutstanding in millions to match.",
-    "unusualItems: after-tax, positive = gain removed from earnings; FY2023 includes a 12.0 gain on sale of a division (10-K note 4)."
+    "unusualItems: after-tax, positive = gain removed from earnings; FY2023 includes a 12.0 gain on sale of a division (10-K note 4).",
+    "accn: accession number of the first 10-K that reported each fiscal year (EDGAR filing index). Null here because the company is illustrative; with null, the method-scope seasoning rule (3+ own 10-Ks) is not checked and valuekit warns."
   ],
   "years": [
     {
       "fy": "2021",
       "end": "2021-12-31",
+      "accn": null,
       "revenue": 1000,
       "grossProfit": 450.0,
       "operatingIncome": 237.6,
@@ -46,6 +48,7 @@
     {
       "fy": "2022",
       "end": "2022-12-31",
+      "accn": null,
       "revenue": 1080.0,
       "grossProfit": 486.0,
       "operatingIncome": 263.8,
@@ -75,6 +78,7 @@
     {
       "fy": "2023",
       "end": "2023-12-31",
+      "accn": null,
       "revenue": 1166.4,
       "grossProfit": 524.9,
       "operatingIncome": 292.8,
@@ -104,6 +108,7 @@
     {
       "fy": "2024",
       "end": "2024-12-31",
+      "accn": null,
       "revenue": 1259.7,
       "grossProfit": 566.9,
       "operatingIncome": 324.9,
@@ -133,6 +138,7 @@
     {
       "fy": "2025",
       "end": "2025-12-31",
+      "accn": null,
       "revenue": 1360.5,
       "grossProfit": 612.2,
       "operatingIncome": 360.7,

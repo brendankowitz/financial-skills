@@ -70,7 +70,13 @@ class UsageError(Exception):
 
 
 class Refusal(Exception):
-    """Exit 2: {"status":"refused"} on stdout (insufficient or stale data)."""
+    """Exit 2: {"status":"refused"} on stdout (insufficient or stale data). With scope, the refusal also carries
+    "scope" and the individual "reasons" (e.g. scope "out-of-method": the company is outside StockVal's scope)."""
+
+    def __init__(self, message, scope=None, reasons=None):
+        super().__init__(message)
+        self.scope = scope
+        self.reasons = reasons
 
 
 class DotNetError(Exception):
@@ -1090,6 +1096,7 @@ class Year:
     def __init__(self, fy="", end=None):
         self.fy = fy
         self.end = end
+        self.accn = None  # accession of the company's first 10-K that reported this fiscal year (seasoning rule)
         self.v = {}
 
     def __getitem__(self, k):
@@ -1140,6 +1147,7 @@ class Fundamentals:
                 continue
             fy = node_str(jget(y, "fy"))
             yr = Year("" if fy is None else fy)
+            yr.accn = node_str(jget(y, "accn"))
             e = node_str(jget(y, "end"))
             end = None if e is None else try_parse_date(e, utc=True)
             fy_num = try_parse_int(yr.fy)
@@ -1162,7 +1170,7 @@ class Fundamentals:
     def to_json(self):
         years = []
         for y in self.years:
-            o = {"fy": y.fy, "end": None if y.end is None else ymd(y.end)}
+            o = {"fy": y.fy, "end": None if y.end is None else ymd(y.end), "accn": y.accn}
             for k in K.ALL:
                 o[k] = y[k]
             years.append(o)
@@ -1409,6 +1417,44 @@ def shares_for_valuation(f):
     return f.years[-1][K.SHARES_DILUTED] if f.years else None
 
 
+SCOPE_MIN_YEARS = 3  # fiscal years with net income and equity, and own 10-K filings, that StockVal needs
+
+
+def method_scope(f):
+    """StockVal's scope, shared by screen and evaluate: returns (reasons, warning). Any reason puts the company
+    out-of-method (not rated, not valued). Missing data fails, a loss does not: signs are the value gates' business."""
+    window = take_last(f.years, REVIEW_YEARS)
+    reasons = []
+    reported = sum(1 for y in window if y[K.NET_INCOME] is not None and y[K.EQUITY] is not None)
+    if reported < SCOPE_MIN_YEARS:
+        reasons.append("track record: only %d of the last %d fiscal years report both net income and equity (%d required)"
+                       % (reported, len(window), SCOPE_MIN_YEARS))
+    # Seasoning: a first 10-K carries comparative years, but they are one filing. Count distinct first-10-K accessions.
+    filings = len(set(y.accn for y in window if y.accn))
+    missing = [y.fy for y in window if not y.accn]
+    warning = None
+    if filings < SCOPE_MIN_YEARS and missing:
+        warning = ("seasoning not checked: 'accn' (accession of the first 10-K reporting the year) is missing for FY%s - "
+                   "re-fetch with `valuekit edgar` or fill it from the filings" % ", FY".join(missing))
+    elif filings < SCOPE_MIN_YEARS and window:
+        reasons.append("seasoning: the last %d fiscal years come from only %d of the company's own 10-K filings "
+                       "(%d required; comparative years in a first 10-K do not count)" % (len(window), filings, SCOPE_MIN_YEARS))
+    return reasons, warning
+
+
+def roic_mode(f):
+    """The shared ROIC-fallback trigger: the latest equity is reported but too thin for NROE - zero or negative, or for
+    non-financials 10% of assets or less (banks and insurers run on thin equity by design). Missing equity is not
+    'too small': too few years with equity is a method-scope question."""
+    eq = f.years[-1][K.EQUITY] if f.years else None
+    if eq is None:
+        return False
+    if eq <= 0:
+        return True
+    ta = f.years[-1][K.TOTAL_ASSETS]
+    return not f.is_financial and is_pos(ta) and eq / ta <= 0.10
+
+
 def equity_per_share(f):
     eq = f.years[-1][K.EQUITY] if f.years else None
     s = shares_for_valuation(f)
@@ -1416,7 +1462,11 @@ def equity_per_share(f):
 
 
 def stock_val(equity_ps, apc, rr, payout, gross_up=1.0):
-    """McNiven StockVal: V = E * [((APC / RR) * RI) + D] / RR, where D = APC * payout (grossed up for franking), RI = APC - D."""
+    """McNiven StockVal: V = E * [((APC / RR) * RI) + D] / RR, where D = APC * payout (grossed up for franking), RI = APC - D.
+
+    APC <= 0 is floored to 0: the (APC / RR) * RI term would square a negative sign and turn losses into value."""
+    if apc <= 0:
+        return 0.0
     d = apc * payout
     ri = apc - d
     return div(equity_ps * (div(apc, rr) * ri + d * gross_up), rr)
@@ -1733,7 +1783,7 @@ EDGAR_INSTANT = {
     "shortTerm": ["ShortTermBorrowings", "CommercialPaper"],
 }
 
-Fact = namedtuple("Fact", "start end val form filed")
+Fact = namedtuple("Fact", "start end val form filed accn")
 
 
 def cmd_edgar(a):
@@ -1810,7 +1860,7 @@ def _edgar_build(headers, ticker, cik, title, years):
                 continue
             if x.get("end") is None or x.get("filed") is None:
                 raise null_ref()
-            lst.append(Fact(start, parse_date(node_str(x["end"])), val, form, parse_date(node_str(x["filed"]))))
+            lst.append(Fact(start, parse_date(node_str(x["end"])), val, form, parse_date(node_str(x["filed"])), node_str(x.get("accn"))))
         cache[(tag, unit)] = lst
         return lst
 
@@ -1857,12 +1907,24 @@ def _edgar_build(headers, ticker, cik, title, years):
     fund.sic_description = node_str(jget(subs, "sicDescription"))
     fund.is_financial = fund.sic is not None and 6000 <= fund.sic < 6800
 
+    def first_10k_accn(end):
+        """The accession of the earliest-filed 10-K reporting annual net income for this year end: an IPO's first 10-K
+        carries every comparative year, so its years share one accession (the seasoning rule counts distinct ones)."""
+        match = None
+        for t in EDGAR_FLOW[K.NET_INCOME]:
+            for fact in series(t):
+                if fact.form.startswith("10-K") and annual(fact) and abs(total_days(fact.end - end)) <= 10:
+                    if match is None or fact.filed < match.filed:  # earliest filing wins, first on ties
+                        match = fact
+        return match.accn if match is not None else None
+
     for end in fy_ends:
         label = str(end.year - 1 if end.month == 1 and end.day <= 7 else end.year)
         if any(x.fy == label for x in fund.years):
             label = "%04d-%02d" % (end.year, end.month)
         label_of[end] = label
         y = Year(label, end)
+        y.accn = first_10k_accn(end)
         for k, tags in EDGAR_FLOW.items():
             if k not in ("costOfRevenue", "pretaxIncome"):
                 y[k] = pick(tags, end, True, "shares" if k == K.SHARES_DILUTED else "USD", key=k)
@@ -2001,7 +2063,7 @@ def cmd_stockval(a):
         "priceGapPct": R(div(v, price) - 1) if price is not None and price > 0 else None,
         "impliedReturn": R(irr), "impliedReturnNote": note,
         "rrSensitivity": sens,
-        "rule": "APC > RR: worth more than book equity" if apc > rr else "APC < RR: worth less than book equity" if apc < rr else "APC = RR: worth book equity",
+        "rule": "APC <= 0: no earnings-based value (StockVal floored at 0)" if apc <= 0 else "APC > RR: worth more than book equity" if apc > rr else "APC < RR: worth less than book equity" if apc < rr else "APC = RR: worth book equity",
     })
 
 
@@ -2038,8 +2100,12 @@ def evaluate_compute(f, ctx, price, rr, as_of):
     warnings, flags = [], []
     _apply_unusual_items(f, jget(ctx, "unusualItems"))
 
-    if len(f.years) < 3:
-        raise Refusal("%s: only %d fiscal years of data; at least 3 are required (5+ recommended)" % (f.ticker, len(f.years)))
+    scope_reasons, scope_warning = method_scope(f)
+    if scope_reasons:
+        raise Refusal("out-of-method: %s: %s - outside StockVal's scope, do not rate it" % (f.ticker, "; ".join(scope_reasons)),
+                      "out-of-method", scope_reasons)
+    if scope_warning is not None:
+        warnings.append(scope_warning)
     if len(f.years) < REVIEW_YEARS:
         warnings.append("only %d years of data; McNiven's review period is %d" % (len(f.years), REVIEW_YEARS))
     last_end = f.years[-1].end
@@ -2064,24 +2130,34 @@ def evaluate_compute(f, ctx, price, rr, as_of):
     pm = per_year(f, incl_buybacks)
     nroe_all = last([m.nroe for m in pm], 10)
     nroe5 = last([m.nroe for m in pm], REVIEW_YEARS)
-    if len(nroe5) < 3:
-        raise Refusal("%s: NROE could not be computed for 3+ years (missing net income or equity)" % f.ticker)
+    roic_all = last([m.roic for m in pm], 10)
+    roic5 = last([m.roic for m in pm], REVIEW_YEARS)
+    e = equity_per_share(f)
+    ly = f.years[-1]
+    equity_usable = not roic_mode(f)
+    # The returns series behind profitability, persistence, stability, the value test and APC: NROE normally; ROIC when
+    # equity is too thin for NROE (NROE is then inflated, or undefined for negative equity).
+    if equity_usable:
+        metric, ret_all, ret5 = "NROE", nroe_all, nroe5
+        if len(ret5) < 3:
+            raise Refusal("%s: NROE could not be computed for 3+ years (net income missing or average equity not positive)" % f.ticker)
+    elif len(roic5) >= 3:
+        metric, ret_all, ret5 = "ROIC", roic_all, roic5
+    elif len(nroe5) >= 3:
+        metric, ret_all, ret5 = "NROE", nroe_all, nroe5  # ROIC not computable: score on NROE, but produce no StockVal
+    else:
+        raise Refusal("%s: equity is negative or 10%% or less of assets, and neither ROIC nor NROE could be computed for 3+ years" % f.ticker)
     payout5 = last([m.payout for m in pm], REVIEW_YEARS)
-    med_nroe = median(nroe5)
-    nroe_cv = cv(nroe5)
-    latest = nroe5[-1]
+    med_ret = median(ret5)
+    ret_cv = cv(ret5)
     med_payout = coalesce(median(payout5), 0.0)
     if not payout5:
         warnings.append("no dividend/buyback data: payout assumed 0, i.e. all earnings treated as reinvested - this RAISES StockVal; supply dividendsPaid/buybacks (0 if truly none)")
-    elif len(payout5) < len(nroe5):
-        warnings.append("payout known for only %d of %d review years" % (len(payout5), len(nroe5)))
-    e = equity_per_share(f)
-    ly = f.years[-1]
-    equity_ratio = ly[K.EQUITY] / ly[K.TOTAL_ASSETS] if ly[K.EQUITY] is not None and is_pos(ly[K.TOTAL_ASSETS]) else None
+    elif len(payout5) < len(ret5):
+        warnings.append("payout known for only %d of %d review years" % (len(payout5), len(ret5)))
 
-    equity_usable = is_pos(e) and (is_pos(equity_ratio) if f.is_financial else equity_ratio is not None and equity_ratio > 0.10)
-    if equity_usable and med_nroe > 0.60:
-        warnings.append("median NROE %s is inflated by a shrunken equity base (buybacks/intangibles): StockVal likely overstates value; weigh the cross-checks" % f_pct(med_nroe, 0))
+    if equity_usable and med_ret > 0.60:
+        warnings.append("median NROE %s is inflated by a shrunken equity base (buybacks/intangibles): StockVal likely overstates value; weigh the cross-checks" % f_pct(med_ret, 0))
     if not equity_usable:
         flags.append("LOW_OR_NEGATIVE_EQUITY: StockVal is unreliable (buybacks/intangibles shrink book equity); ROIC fallback shown, rely on cross-checks")
 
@@ -2089,22 +2165,22 @@ def evaluate_compute(f, ctx, price, rr, as_of):
     # Normal mode: E = equity/share, APC from the NROE series. ROIC fallback (equity unusable): E = invested capital/share,
     # APC from the ROIC series, and net debt/share is subtracted so the result is still an equity value per share.
     apc_override = j_num(jget(ctx, "apcOverride"))
-    series10, series5, apc_metric, cap_ps, net_debt_ps = nroe_all, nroe5, "NROE", e, 0.0
+    cap_ps, net_debt_ps = e, 0.0
     if not equity_usable:
-        roic_all = last([m.roic for m in pm], 10)
-        roic5 = last([m.roic for m in pm], REVIEW_YEARS)
         sh = shares_for_valuation(f)
         icps = ((ly[K.EQUITY] or 0) + (ly[K.TOTAL_DEBT] or 0) - (ly[K.CASH] or 0)) / sh if is_pos(sh) else None
-        if len(roic5) >= 3 and is_pos(icps):
-            series10, series5, apc_metric, cap_ps = roic_all, roic5, "ROIC", icps
+        if metric == "ROIC" and is_pos(icps):
+            cap_ps = icps
             net_debt_ps = ((ly[K.TOTAL_DEBT] or 0) - (ly[K.CASH] or 0)) / sh
         else:
             cap_ps = None
             warnings.append("ROIC fallback not computable (needs 3+ years of ROIC and positive invested capital): no StockVal scenarios produced")
-    med, sd_s, last_s, recent_s = median(series5), stdev(series5), series5[-1], mean_of(take_last(series5, 2))
+    elif e is None:
+        warnings.append("equity/share unavailable (latest equity or shares missing): no StockVal scenarios produced")
+    med, sd_s, last_s, recent_s = med_ret, stdev(ret5), ret5[-1], mean_of(take_last(ret5, 2))
     # Base APC: the 5y median, haircut halfway toward the latest year when returns are falling.
     base_apc = coalesce(apc_override, (med + last_s) / 2 if last_s < med else med)
-    bear_apc = cmax(0, cmin(min(series10), med - (0 if sd_s != sd_s else sd_s)))
+    bear_apc = cmax(0, cmin(min(ret_all), med - (0 if sd_s != sd_s else sd_s)))
     bull_apc = cmax(med, recent_s)
     rr_bear, rr_bull = rr + 0.02, cmax(0.04, rr - 0.01)
 
@@ -2171,12 +2247,12 @@ def evaluate_compute(f, ctx, price, rr, as_of):
         v = j_num(jget(q, k))
         return clamp(v, 0, 5) / 5 * 100 if v is not None else None
 
-    spread_pts = (med_nroe - rr) * 100
-    s_profit = pmap(spread_pts, (0, 0), (5, 50), (15, 100)) * (cmax(0.5, 1 - (nroe_cv - 0.35)) if nroe_cv is not None and nroe_cv > 0.35 else 1)
+    spread_pts = (med_ret - rr) * 100
+    s_profit = pmap(spread_pts, (0, 0), (5, 50), (15, 100)) * (cmax(0.5, 1 - (ret_cv - 0.35)) if ret_cv is not None and ret_cv > 0.35 else 1)
     mos = (primary_base - price) / primary_base if is_pos(primary_base) else None
     s_value = pmap(mos, (-0.15, 0), (0, 40), (0.40, 100)) if mos is not None else 0
-    years_above = sum(1 for x in nroe_all if x > rr)
-    persistence = years_above / float(len(nroe_all)) * 100
+    years_above = sum(1 for x in ret_all if x > rr)
+    persistence = years_above / float(len(ret_all)) * 100
     s_quality = avg(persistence, avg(rub("moat"), rub("runway")))
     nd_fcf = None
     if not f.is_financial and fcf3 and ly[K.TOTAL_DEBT] is None:
@@ -2212,11 +2288,11 @@ def evaluate_compute(f, ctx, price, rr, as_of):
 
     subs = [
         ("profitabilityVsHurdle", 20.0, s_profit,
-         "5y median NROE %s vs RR %s (spread %s pts), CV %s" % (f_pct(med_nroe, 1), f_pct(rr, 1), f_fixed(spread_pts, 1), opt(f_fixed, nroe_cv, 2))),
+         "5y median %s %s vs RR %s (spread %s pts), CV %s" % (metric, f_pct(med_ret, 1), f_pct(rr, 1), f_fixed(spread_pts, 1), opt(f_fixed, ret_cv, 2))),
         ("valuationMarginOfSafety", 20.0, s_value,
          "base value %s vs price %s: margin of safety %s" % (f_fixed(primary_base, 2), f_fixed(price, 2), f_pct(mos, 1)) if mos is not None else "no positive base value"),
         ("businessQualityMoat", 15.0, s_quality,
-         "NROE > RR in %d/%d years; moat %s/5, runway %s/5" % (years_above, len(nroe_all), rubric_text("moat"), rubric_text("runway"))),
+         "%s > RR in %d/%d years; moat %s/5, runway %s/5" % (metric, years_above, len(ret_all), rubric_text("moat"), rubric_text("runway"))),
         ("financialStrength", 15.0, s_fin,
          "Piotroski %s/9, Altman %s (%s), net debt/FCF %s" % ("n/a" if pf.score is None else pf.score, opt(f_fixed, z, 2), zone, opt(f_fixed, nd_fcf, 1))),
         ("growthReinvestment", 10.0, s_growth,
@@ -2254,7 +2330,7 @@ def evaluate_compute(f, ctx, price, rr, as_of):
     # --- Confidence: data completeness, NROE stability, model agreement and news certainty, equally weighted.
     field_completeness = mean_of([sum(1 for k in K.CORE if y[k] is not None) / float(len(K.CORE)) for y in review])
     completeness = field_completeness * cmin(1, len(f.years) / 5.0) * (len(available) / float(len(subs)) * 0.3 + 0.7)
-    stability = clamp(1 - nroe_cv, 0, 1) if nroe_cv is not None else 0.5
+    stability = clamp(1 - ret_cv, 0, 1) if ret_cv is not None else 0.5
     nu = lower_inv(coalesce(j_str(jget(news, "uncertainty")), "medium"))
     news_cert = {"low": 0.85, "high": 0.30, "extreme": 0.10}.get(nu, 0.60)
     confidence = 100 * (completeness + stability + agreement + news_cert) / 4
@@ -2263,14 +2339,14 @@ def evaluate_compute(f, ctx, price, rr, as_of):
     grade, buy_discount, sell_premium = BANDS[0] if confidence >= 75 else BANDS[1] if confidence >= 55 else BANDS[2] if confidence >= 35 else BANDS[3]
 
     # --- Rating
-    nroe_last2 = take_last(nroe5, 2)
+    ret_last2 = take_last(ret5, 2)
     if not payout5:
         critical_gap = "payout is unknown (assumed 0, which inflates value)"
     elif not f.is_financial and ly[K.TOTAL_DEBT] is None:
         critical_gap = "latest-year totalDebt is unknown"
     else:
         critical_gap = None
-    value_test_fails = len(nroe_last2) == 2 and all(x < rr for x in nroe_last2)
+    value_test_fails = len(ret_last2) == 2 and all(x < rr for x in ret_last2)
     premium = price / primary_base - 1 if is_pos(primary_base) else None
     discount_ok = mos is not None and mos >= buy_discount
     reasons = []
@@ -2279,7 +2355,7 @@ def evaluate_compute(f, ctx, price, rr, as_of):
         reasons.append("price %s above base value (SELL threshold %s at %s confidence)" % (f_pct(premium, 0), f_pct(sell_premium, 0), grade))
     elif value_test_fails:
         rating = "SELL"
-        reasons.append("NROE below RR for 2 consecutive years: McNiven's value test fails")
+        reasons.append("%s below RR for 2 consecutive years: McNiven's value test fails" % metric)
     elif (distress or red_flags) and not reviewed:
         rating = "SELL"
         reasons.append("distress or red-flag override is active (set overridesReviewed after human review)")
@@ -2318,10 +2394,12 @@ def evaluate_compute(f, ctx, price, rr, as_of):
     if apc_override is not None:
         apc_source = "user override"
     elif last_s < med:
-        apc_source = "median haircut toward latest (falling %s)" % apc_metric
+        apc_source = "median haircut toward latest (falling %s)" % metric
     else:
-        apc_source = "5y median %s" % apc_metric
-    if equity_usable:
+        apc_source = "5y median %s" % metric
+    if equity_usable and cap_ps is None:
+        method = "none (equity/share unavailable)"
+    elif equity_usable:
         method = "StockVal (McNiven)"
     elif cap_ps is None:
         method = "none (equity unusable and ROIC fallback not computable)"
@@ -2344,7 +2422,8 @@ def evaluate_compute(f, ctx, price, rr, as_of):
         "valuation": {
             "method": method,
             "equityPerShare": R(e, 2), "rr": rr, "payoutMedian": R(med_payout), "payoutIncludesBuybacks": incl_buybacks,
-            "nroeMedian5y": R(med_nroe), "nroeLatest": R(latest), "nroeCv": R(nroe_cv), "nroeTrendPerYear": R(slope(nroe5)),
+            "returnsMetric": metric,
+            "nroeMedian5y": R(median(nroe5)), "nroeLatest": R(nroe5[-1] if nroe5 else None), "nroeCv": R(cv(nroe5)), "nroeTrendPerYear": R(slope(nroe5)),
             "scenarios": {
                 "bear": {"apc": R(bear_apc), "rr": R(rr_bear), "value": R(v_bear, 2), "vsPrice": vs_price(v_bear)},
                 "base": {"apc": R(base_apc), "rr": R(rr), "value": R(v_base, 2), "vsPrice": vs_price(v_base), "apcSource": apc_source},
@@ -2436,8 +2515,8 @@ def cmd_screen(a):
     ey_rank, roc_rank = rank_by("earningsYield"), rank_by("returnOnCapital")
     for i, r in enumerate(scored):
         r["greenblattRank"] = ey_rank[i] + roc_rank[i] + 2
-    status_order = {"shortlist": 0, "watchlist": 1, "rejected": 2}
-    ordered = sorted(rows, key=lambda r: (status_order.get(r.get("status"), 3),
+    status_order = {"shortlist": 0, "watchlist": 1, "rejected": 2, "out-of-method": 3}
+    ordered = sorted(rows, key=lambda r: (status_order.get(r.get("status"), 4),
                                           -coalesce(j_num(r.get("rankKey")), -sys.float_info.max),
                                           coalesce(j_num(r.get("greenblattRank")), sys.float_info.max),
                                           str(r.get("ticker") or "")))
@@ -2448,6 +2527,7 @@ def cmd_screen(a):
         "counts": {
             "screened": len(rows), "shortlist": sum(1 for r in rows if r.get("status") == "shortlist"),
             "watchlist": sum(1 for r in rows if r.get("status") == "watchlist"), "rejected": sum(1 for r in rows if r.get("status") == "rejected"),
+            "outOfMethod": sum(1 for r in rows if r.get("status") == "out-of-method"),
         },
         "results": ordered,
         "disclaimer": "Screen output is a research shortlist, not a recommendation. Gate thresholds other than NROE > RR are mainstream fallbacks, not McNiven's own rules.",
@@ -2457,25 +2537,24 @@ def cmd_screen(a):
 def _screen_one(f, price, rr, band):
     fails, warns = [], []
     row = {"ticker": f.ticker, "name": f.name, "rr": rr, "price": price}
-    if len(f.years) < 3:
-        row["status"] = "rejected"
-        row["reasons"] = ["only %d years of data" % len(f.years)]
+    scope_reasons, scope_warning = method_scope(f)
+    if scope_warning is not None:
+        warns.append(scope_warning)
+    if scope_reasons:
+        # Outside StockVal's scope: not a gate failure, so neither rejected nor ranked - and never rated.
+        row["status"] = "out-of-method"
+        row["reasons"] = scope_reasons
+        row["warnings"] = warns
         return row
 
     pm = per_year(f, True)
-    n5 = last([m.nroe for m in pm], REVIEW_YEARS)
-    r5 = last([m.roic for m in pm], REVIEW_YEARS)
+    use_roic = roic_mode(f)
+    series = last([m.roic if use_roic else m.nroe for m in pm], REVIEW_YEARS)
     ly = f.years[-1]
-    eq_ratio = ly[K.EQUITY] / ly[K.TOTAL_ASSETS] if ly[K.EQUITY] is not None and is_pos(ly[K.TOTAL_ASSETS]) else None
-    # Banks/insurers run on thin equity by design: keep NROE for them, only require positive equity.
-    equity_too_small = not is_pos(eq_ratio) if f.is_financial else not (eq_ratio is not None and eq_ratio > 0.10)
-    roic_mode = equity_too_small or (not f.is_financial and len(n5) < 3)
-    series = r5 if roic_mode else n5
-    row["metricUsed"] = ("NROE" if not roic_mode
-                         else "ROIC (fallback: equity too small/negative for NROE)" if equity_too_small else "ROIC (fallback: NROE computable for fewer than 3 years)")
+    row["metricUsed"] = "ROIC (fallback: equity too small/negative for NROE)" if use_roic else "NROE"
     if len(series) < 3:
         row["status"] = "rejected"
-        row["reasons"] = ["cannot compute NROE or ROIC for 3+ years"]
+        row["reasons"] = ["cannot compute %s for 3+ years" % ("ROIC" if use_roic else "NROE")]
         return row
 
     med, s_cv, above = median(series), cv(series), sum(1 for x in series if x > rr)
@@ -2488,9 +2567,8 @@ def _screen_one(f, price, rr, band):
         fails.append("persistence: above RR in only %d/%d years" % (above, len(series)))
     if s_cv is not None and s_cv > 0.35:
         fails.append("persistence: CV %s > 0.35" % f_fixed(s_cv, 2))
-    if roic_mode:
-        warns.append("equity/assets <= 10% or negative: StockVal unreliable, ROIC fallback used" if equity_too_small
-                     else "NROE computable for only %d years (missing net income or equity): ROIC fallback used" % len(n5))
+    if use_roic:
+        warns.append("equity/assets <= 10% or negative: StockVal unreliable, ROIC fallback used")
     elif med > 0.60:
         warns.append("median NROE %s is inflated by a shrunken equity base (buybacks/intangibles): StockVal will overstate value - check ROIC and cross-checks" % f_pct(med, 0))
 
@@ -2542,9 +2620,9 @@ def _screen_one(f, price, rr, band):
     value = None
     shares = shares_for_valuation(f)
     e = equity_per_share(f)
-    if not roic_mode and e is not None:
+    if not use_roic and e is not None:
         value = stock_val(e, base_apc, rr, payout)
-    elif is_pos(shares):
+    elif use_roic and is_pos(shares):
         icps = ((ly[K.EQUITY] or 0) + (ly[K.TOTAL_DEBT] or 0) - (ly[K.CASH] or 0)) / shares
         if icps > 0:
             value = stock_val(icps, base_apc, rr, payout) - net_debt / shares
@@ -3077,7 +3155,10 @@ def main(argv):
     try:
         return run(argv)
     except Refusal as ex:
-        out_write({"status": "refused", "reason": str(ex)})
+        if ex.scope is None:
+            out_write({"status": "refused", "reason": str(ex)})
+        else:
+            out_write({"status": "refused", "scope": ex.scope, "reason": str(ex), "reasons": list(ex.reasons)})
         return 2
     except UsageError as ex:
         sys.stderr.write("%s\n%s\n" % (ex, USAGE))

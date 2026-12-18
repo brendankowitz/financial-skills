@@ -32,6 +32,18 @@ Build. It works in four situations:
   conversation.
 - Do not invent numbers. Every figure comes from valuekit output, a fundamentals file, a cited filing,
   or an Alpaca tool response. Say what is missing.
+- **Verify, don't assume.** Never state a fact about a company, security or market from memory:
+  training data is stale (a company that was private at the model's cutoff may be listed now). Retrieve
+  listing status, ticker, price, filings, share counts, lock-ups, ownership and corporate events first
+  (Alpaca `get_asset` / `get_stock_snapshot`; SEC EDGAR submissions, filings, companyfacts, 424B4) and
+  cite each with source and date. If it cannot be retrieved, say it is unverified. Aggregator pages are
+  leads, not evidence: confirm against the primary source. Details: `shared/references/data-sources.md`.
+- **Out-of-method is not a rating.** A company without the record StockVal needs (fewer than 3 of the
+  last 5 fiscal years with net income and equity, or fewer than 3 of its own 10-K filings, e.g. a recent
+  IPO) is `out-of-method`: never rate or value it, by valuekit or by hand. Say it is outside StockVal's
+  scope (a future investment-thesis skill is the place for it). Only out-of-method companies may be
+  routed elsewhere; a company that failed a value gate has its answer and is never re-routed as a
+  consolation.
 - Never invent an SEC contact and never reuse an address you happen to know. Ask the user.
 - Use the Alpaca connector the user already set up; never try to install or configure one. Orders and
   watchlists only on a connector that passes the paper check (Step 1d: live evidence beats the name),
@@ -236,8 +248,11 @@ Work in `./value-work/screen-<yyyy-MM-dd>/`, called `<work>` below.
    - RR (required return) defaults to 10%, a fallback for large steady companies. McNiven's own
      range is 12–16%. Ask the user if they want a different RR, and use 12–16% for small caps and
      cyclicals.
-   - Each row has `status` (`shortlist`, `watchlist` or `rejected`), `reasons`, `warnings`,
-     `stockVal`, `marginOfSafety` and the forensic scores.
+   - Each row has `status` (`shortlist`, `watchlist`, `rejected` or `out-of-method`), `reasons`,
+     `warnings`, `stockVal`, `marginOfSafety` and the forensic scores.
+   - `out-of-method` rows (too short a record, or fewer than 3 of the company's own 10-Ks) are outside
+     StockVal's scope: list them separately with their reasons and no value. `rejected` rows failed a
+     gate: report the gate, do not send them anywhere else.
 5. **Report.** Use a table: ticker, status, price, StockVal, margin of safety, 5-year median NROE vs
    RR, F/Z/M, and the main reason or warning.
    - For watchlist names, add a "buy below" price of StockVal × 0.85.
@@ -245,7 +260,8 @@ Work in `./value-work/screen-<yyyy-MM-dd>/`, called `<work>` below.
    - Add these caveats: XBRL has no "unusual items", so NROE is not yet normalised for one-offs; an
      NROE above 60% usually means a shrunken equity base, so treat that value sceptically.
 6. **Next step.** Offer `company-value-evaluator` for the shortlist and the top watchlist names, and
-   offer to fetch Alpaca `get_news` (last 90 days) for red flags.
+   offer to fetch Alpaca `get_news` (last 90 days) for red flags. Never offer to evaluate an
+   `out-of-method` name with StockVal.
 
 ## Step 4: manual mode (no calculator)
 
@@ -274,25 +290,36 @@ valuekit".
 | APC | median of the last 5 computable NROEs (fewer if fewer exist, at least 3); if the latest NROE is lower than that median, use (median + latest) ÷ 2 |
 | Median payout | median of the defined yearly payouts. If no year has payout data valuekit uses 0 and warns that this inflates StockVal; do the same and say so |
 | E | latest `equity` ÷ `sharesOutstanding`; if `sharesOutstanding` is missing, use the latest year's `sharesDiluted` |
-| StockVal (McNiven) | D = APC × median payout, RI = APC − D, **V = E × ((APC ÷ RR) × RI + D) ÷ RR** |
+| StockVal (McNiven) | D = APC × median payout, RI = APC − D, **V = E × ((APC ÷ RR) × RI + D) ÷ RR**; if APC ≤ 0, V = 0 (the formula would square the sign and turn losses into value) |
 | Margin of safety | (V − price) ÷ V |
 
 Check your arithmetic against this example: E 10, APC 0.20, RR 0.10, payout 0.5 gives V = 30.00.
+
+**Method scope first** (mirrors `VK screen` and `VK evaluate`). Over the last 5 fiscal years:
+
+- Count the years that report both `netIncome` and `equity` (a loss or negative equity counts as
+  reported; a missing value does not). Fewer than 3: **out-of-method**.
+- Count the distinct `accn` values (the first 10-K that reported each year). Fewer than 3: **out-of-method**
+  (an IPO's first 10-K is one filing, however many comparative years it shows). If any year lacks `accn`
+  and fewer than 3 distinct values are known, say "seasoning not checked".
+- An out-of-method company is outside StockVal's scope: do not value or rate it. It is the only kind of
+  company that may be routed to another analysis.
 
 **Gates in manual mode** (these mirror `VK screen`; use the 5 computable NROEs as the series):
 
 - **Value creation (McNiven's rule):** median NROE must exceed RR.
 - **Persistence:** NROE above RR in all but at most one of the years in the series (4 of 5), **and**
   the coefficient of variation (sample standard deviation ÷ |mean|) of the series must not exceed 0.35.
-- **Equity:** for non-financials, latest equity ÷ `totalAssets` must exceed 10%. If it doesn't, or if
-  NROE is computable for fewer than 3 of the review years, StockVal on equity is unreliable: report
-  "needs valuekit (ROIC mode)" and don't value it. For financials (banks, insurers) only require
-  positive equity; keep using NROE.
+- **Equity:** for non-financials, latest equity ÷ `totalAssets` must exceed 10%. If the latest equity is
+  reported and is 10% of assets or less, or negative, StockVal on equity is unreliable: report "needs
+  valuekit (ROIC mode)" and don't value it by hand. Missing equity is not "too small": the scope check
+  above covers it. For financials (banks, insurers) only non-positive equity triggers ROIC mode; keep
+  using NROE.
 - **Leverage** (non-financials), using the **latest year only**: net debt = `totalDebt` − `cash`, FCF =
   `cfo` − |`capex`|. If FCF > 0, net debt ÷ FCF must be under 3. If net debt > 0 and FCF ≤ 0, it fails.
   If `cfo`, `capex` or `totalDebt` is missing, say the gate was not tested.
-- **Status:** shortlist if the margin of safety is at least 15%, watchlist if quality passes but the
-  price is higher, rejected otherwise.
+- **Status:** out-of-method if the scope check fails (no gates run); otherwise shortlist if the margin
+  of safety is at least 15%, watchlist if quality passes but the price is higher, rejected otherwise.
 - The Piotroski, Altman and Beneish gates are not computed in manual mode. Say so, and recommend a
   valuekit run before acting.
 

@@ -1,0 +1,260 @@
+{
+  "ticker": "NEGEQ",
+  "name": "Negative Equity Veteran Corp (synthetic)",
+  "asOf": "2026-12-18",
+  "price": 12,
+  "latestFiscalYearEnd": "2025-12-31",
+  "dataSource": "synthetic test fixture",
+  "dataFetchedAt": "2026-12-18T00:00:00Z",
+  "rating": "BUY",
+  "ratingReasons": [
+    "score 83 >= 70 and discount 48% >= required 40% at Low confidence"
+  ],
+  "communityBandRating": "BUY",
+  "score": 82.6,
+  "confidence": {
+    "value": 54,
+    "grade": "Low",
+    "requiredDiscountForBuy": 0.4,
+    "premiumForSell": 0.55,
+    "components": {
+      "dataCompleteness": 0.9625,
+      "nroeStability": 0.8385,
+      "modelAgreement": 0,
+      "newsCertainty": 0.6
+    },
+    "meaning": "confidence in model inputs, not the probability that the rating is right"
+  },
+  "valuation": {
+    "method": "ROIC-based StockVal fallback (equity unusable): E = invested capital/share, APC = ROIC, minus net debt/share",
+    "equityPerShare": -20,
+    "rr": 0.1,
+    "payoutMedian": 1,
+    "payoutIncludesBuybacks": true,
+    "returnsMetric": "ROIC",
+    "nroeMedian5y": null,
+    "nroeLatest": null,
+    "nroeCv": null,
+    "nroeTrendPerYear": null,
+    "scenarios": {
+      "bear": {
+        "apc": 0.2633,
+        "rr": 0.12,
+        "value": 3.89,
+        "vsPrice": -0.6759
+      },
+      "base": {
+        "apc": 0.316,
+        "rr": 0.1,
+        "value": 23.2,
+        "vsPrice": 0.9333,
+        "apcSource": "5y median ROIC"
+      },
+      "bull": {
+        "apc": 0.3731,
+        "rr": 0.09,
+        "value": 42.9,
+        "vsPrice": 2.5751
+      }
+    },
+    "baseValueUsed": 23.2,
+    "upsidePct": 2.5751,
+    "baseGapPct": 0.9333,
+    "downsidePct": -0.6759,
+    "priceRiskDownsidePct": null,
+    "marginOfSafety": 0.4828,
+    "impliedReturn": 0.1215,
+    "impliedReturnNote": null,
+    "rrSensitivity": [
+      {
+        "rr": 0.08,
+        "value": 39
+      },
+      {
+        "rr": 0.1,
+        "value": 23.2
+      },
+      {
+        "rr": 0.12,
+        "value": 12.67
+      }
+    ]
+  },
+  "crossChecks": {
+    "ownerEarningsDcf": 222,
+    "dcfStartingGrowth": 0,
+    "fcfPerShare": 18,
+    "reverseDcfImpliedGrowth": null,
+    "multiplesValue": null
+  },
+  "subScores": [
+    {
+      "name": "profitabilityVsHurdle",
+      "weight": 20,
+      "score": 100,
+      "evidence": "5y median ROIC 31.6% vs RR 10.0% (spread 21.6 pts), CV 0.16"
+    },
+    {
+      "name": "valuationMarginOfSafety",
+      "weight": 20,
+      "score": 100,
+      "evidence": "base value 23.20 vs price 12.00: margin of safety 48.3%"
+    },
+    {
+      "name": "businessQualityMoat",
+      "weight": 15,
+      "score": 100,
+      "evidence": "ROIC > RR in 5/5 years; moat n/a/5, runway n/a/5"
+    },
+    {
+      "name": "financialStrength",
+      "weight": 15,
+      "score": 66.7,
+      "evidence": "Piotroski 5/9, Altman 3.00 (safe), net debt/FCF 2.2"
+    },
+    {
+      "name": "growthReinvestment",
+      "weight": 10,
+      "score": 25,
+      "evidence": "equity/share CAGR n/a, revenue CAGR 0.0%, sustainable growth 0.0%"
+    },
+    {
+      "name": "managementCapitalAllocation",
+      "weight": 10,
+      "score": 60,
+      "evidence": "share count CAGR 0.0%; capital allocation n/a/5, management n/a/5"
+    },
+    {
+      "name": "newsCatalystSentiment",
+      "weight": 5,
+      "score": null,
+      "evidence": "no news input"
+    },
+    {
+      "name": "riskForensic",
+      "weight": 5,
+      "score": 100,
+      "evidence": "Beneish M -3.14, max drawdown n/a, volatility n/a"
+    }
+  ],
+  "forensics": {
+    "piotroskiF": 5,
+    "piotroskiSignalsTested": 9,
+    "piotroskiSignals": {
+      "roaPositive": true,
+      "cfoPositive": true,
+      "roaImproving": false,
+      "accruals": true,
+      "leverageFalling": true,
+      "currentRatioRising": false,
+      "noDilution": true,
+      "grossMarginRising": false,
+      "assetTurnoverRising": false
+    },
+    "altmanZ": 3,
+    "altmanZone": "safe",
+    "beneishM": -3.14,
+    "beneishParts": {
+      "DSRI": 1,
+      "GMI": 1,
+      "AQI": 1,
+      "SGI": 1,
+      "DEPI": 1,
+      "SGAI": 1,
+      "LVGI": 1,
+      "TATA": -0.14
+    }
+  },
+  "priceRisk": {
+    "annualVolatility": null,
+    "maxDrawdown": null,
+    "observations": 0,
+    "barsPerYear": 52
+  },
+  "history": [
+    {
+      "fy": "2021",
+      "nroe": null,
+      "payout": 1,
+      "equityPerShare": -10,
+      "roic": 0.2633,
+      "debtToEquity": null,
+      "interestCover": 5,
+      "fcf": 180,
+      "grossMargin": 0.4,
+      "operatingMargin": 0.0833,
+      "revenue": 1200,
+      "netIncome": 60,
+      "unusualItems": null
+    },
+    {
+      "fy": "2022",
+      "nroe": null,
+      "payout": 1,
+      "equityPerShare": -12.5,
+      "roic": 0.2873,
+      "debtToEquity": null,
+      "interestCover": 5,
+      "fcf": 180,
+      "grossMargin": 0.4,
+      "operatingMargin": 0.0833,
+      "revenue": 1200,
+      "netIncome": 60,
+      "unusualItems": null
+    },
+    {
+      "fy": "2023",
+      "nroe": null,
+      "payout": 1,
+      "equityPerShare": -15,
+      "roic": 0.316,
+      "debtToEquity": null,
+      "interestCover": 5,
+      "fcf": 180,
+      "grossMargin": 0.4,
+      "operatingMargin": 0.0833,
+      "revenue": 1200,
+      "netIncome": 60,
+      "unusualItems": null
+    },
+    {
+      "fy": "2024",
+      "nroe": null,
+      "payout": 1,
+      "equityPerShare": -17.5,
+      "roic": 0.3511,
+      "debtToEquity": null,
+      "interestCover": 5,
+      "fcf": 180,
+      "grossMargin": 0.4,
+      "operatingMargin": 0.0833,
+      "revenue": 1200,
+      "netIncome": 60,
+      "unusualItems": null
+    },
+    {
+      "fy": "2025",
+      "nroe": null,
+      "payout": 1,
+      "equityPerShare": -20,
+      "roic": 0.395,
+      "debtToEquity": null,
+      "interestCover": 5,
+      "fcf": 180,
+      "grossMargin": 0.4,
+      "operatingMargin": 0.0833,
+      "revenue": 1200,
+      "netIncome": 60,
+      "unusualItems": null
+    }
+  ],
+  "flags": [
+    "LOW_OR_NEGATIVE_EQUITY: StockVal is unreliable (buybacks/intangibles shrink book equity); ROIC fallback shown, rely on cross-checks"
+  ],
+  "warnings": [
+    "rr not supplied: defaulted to 10% (plugin fallback, below McNiven's 12-16% range) - choose RR deliberately",
+    "no unusual-item adjustments supplied: NROE equals reported ROE",
+    "no price history supplied: volatility/drawdown omitted"
+  ],
+  "disclaimer": "Educational model output, not financial advice. Values are conditional on APC and RR assumptions and are highly sensitive to RR."
+}

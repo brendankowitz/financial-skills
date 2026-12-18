@@ -28,6 +28,7 @@ V = E × [ ((APC / RR) × RI) + D ] / RR
 Special cases:
 - If all earnings are paid out, V = E × APC / RR.
 - If APC = RR, then V = E.
+- If APC ≤ 0, valuekit sets V = 0 (plugin rule). The formula itself would multiply two negatives in (APC / RR) × RI and report a loss-making business as valuable.
 - **Core rule:** a stock is worth more than its equity per share only when NROE over the review
   period exceeds RR. Retained earnings add value only when they are reinvested above RR.
 
@@ -88,19 +89,49 @@ McNiven's D does.
 The falling-NROE haircut is this plugin's rule: when the latest NROE is below the 5-year median, the base APC
 is set midway between them.
 
-**ROIC fallback (plugin rule).** When equity/assets is 10% or less (for financials, when equity is 0 or
-less), all three scenarios use:
+**ROIC fallback (plugin rule).** When the latest equity is **reported** and is zero or negative, or (for
+non-financials) 10% of total assets or less, all three scenarios use:
 - ROIC = EBIT × (1 − 21%) ÷ (equity + debt − cash);
 - E = invested capital per share;
 - APC drawn from the ROIC series by the same rules as above;
 - value = StockVal(E, APC) − net debt per share.
 
+Financials (banks, insurers) switch only when equity is zero or negative. Missing equity does **not**
+trigger the fallback: too few years with equity is a method-scope question (below). `screen` and
+`evaluate` share this one trigger. In ROIC mode the ROIC series also replaces NROE in `evaluate`'s
+profitability, persistence and stability scores and in the value test; `valuation.returnsMetric` says
+which series was used.
+
+## Method scope (plugin rule): out-of-method companies
+
+StockVal values a company from its own reported record, so valuekit first checks that the record exists.
+A company is **out-of-method** when either of these holds:
+
+- **Track record:** fewer than 3 of the last 5 fiscal years report both net income and equity. A loss
+  or negative equity counts as reported; missing data is what fails. Losses are for the value gates.
+- **Seasoning:** those years come from fewer than 3 of the company's own 10-K filings. A first 10-K
+  carries two or three comparative years, but it is one filing. Each year's `accn` (written by
+  `valuekit edgar`) is the accession of the first 10-K that reported it, and the rule counts distinct
+  accessions. When `accn` is missing (older or hand-filled files) the rule is not applied and valuekit
+  warns "seasoning not checked".
+
+`screen` lists such rows with status `out-of-method` and the reasons; they are counted in
+`counts.outOfMethod` and never ranked. `evaluate` refuses (exit 2) with `"scope": "out-of-method"`, a
+`reason` starting `out-of-method:` and the individual `reasons`.
+
+**Routing.** An out-of-method company is outside StockVal's scope: do not rate or value it, by valuekit
+or by hand, and do not offer a "rough StockVal". Only out-of-method companies may be routed to a
+different kind of analysis (a future investment-thesis skill; until one exists, say the company is
+outside StockVal's scope). A company that was judged by the method and failed (screen status
+`rejected`, or an evaluate SELL or HOLD) has its answer: report it, and never re-route it elsewhere as
+a consolation.
+
 ## Where StockVal breaks (say so in reports)
 
 - **Tiny or negative equity** from heavy buybacks, large write-offs or intangible-heavy models
   (software, brands). ROE can run to 100%+ and StockVal then overstates value. `valuekit` flags
-  NROE above 60% and switches to an ROIC-based fallback when equity/assets is 10% or less. In those
-  cases, rely more on the owner-earnings DCF and multiples cross-checks.
+  NROE above 60% and switches to an ROIC-based fallback when equity is negative or equity/assets is 10%
+  or less. In those cases, rely more on the owner-earnings DCF and multiples cross-checks.
 - **Financials.** Banks and insurers run on thin equity by design. NROE is still meaningful, but
   Altman Z, gross margin and debt/FCF are not.
 - **Cyclicals.** The 5-year median can sit at a peak or a trough. Use 10 years and the bear case.

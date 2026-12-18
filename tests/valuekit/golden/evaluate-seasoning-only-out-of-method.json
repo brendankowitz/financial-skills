@@ -1,0 +1,8 @@
+{
+  "status": "refused",
+  "scope": "out-of-method",
+  "reason": "out-of-method: SEAS2: seasoning: the last 4 fiscal years come from only 2 of the company's own 10-K filings (3 required; comparative years in a first 10-K do not count) - outside StockVal's scope, do not rate it",
+  "reasons": [
+    "seasoning: the last 4 fiscal years come from only 2 of the company's own 10-K filings (3 required; comparative years in a first 10-K do not count)"
+  ]
+}

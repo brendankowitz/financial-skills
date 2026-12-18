@@ -2,6 +2,19 @@
 
 Use this file to gather data. Work down the ladder and record where each number came from.
 
+## Verify, don't assume
+
+Never state a fact about a company, security or market from model memory: training data is stale, and
+the world moves (a company that was private at the model's cutoff may be listed now, tickers change,
+companies merge or delist). Before stating listing status, ticker, price, filings, share counts,
+lock-ups, ownership or a corporate event, retrieve it: the Alpaca connector (`get_asset` for listing and
+tradability, `get_stock_snapshot` for price), and SEC EDGAR (submissions, the filing index, companyfacts,
+and the prospectus, form 424B4, for offering terms and lock-ups) for filings and their contents. Cite
+each fact with its source and retrieval date. If a fact cannot be retrieved, say it is **unverified**;
+do not guess. Third-party aggregator pages (stockanalysis.com, macrotrends, news summaries) are leads,
+not evidence: confirm them against the primary source (the SEC filing, the exchange, or the company's
+investor-relations site) before relying on them.
+
 ## Source ladder
 
 | Need | 1st choice | Fallback | Never |
@@ -34,8 +47,8 @@ dotnet run <plugin>/shared/scripts/valuekit.cs -- <command> ...   # .NET 10 SDK
 - If neither runs, do the arithmetic manually (the `value-investing` entry skill lists the formulas) and
   **show your working**. Never present numbers you did not compute.
 - `valuekit version` reports the version and runtime.
-- Every command prints JSON. Exit codes: 0 ok, 1 usage error, 2 refused (for example insufficient or
-  stale data: report the reason, do not work around it), 3 error (including `fetch` getting nothing,
+- Every command prints JSON. Exit codes: 0 ok, 1 usage error, 2 refused (for example an out-of-method
+  company, with `"scope": "out-of-method"`, or stale data: report the reason, do not work around it), 3 error (including `fetch` getting nothing,
   and `bars` receiving a non-2xx response from Alpaca).
 
 ### SEC EDGAR rules
@@ -60,6 +73,12 @@ dotnet run <plugin>/shared/scripts/valuekit.cs -- <command> ...   # .NET 10 SDK
   `~/.cache/valuekit/edgar` for 12 hours (7 days for the ticker map).
 - Coverage is US filers (10-K) with us-gaap XBRL from about 2009. Foreign filers (20-F, IFRS) and ETFs
   are not supported, so use the web fallback for those.
+- Each `years[]` entry carries `accn`: the accession number of the first 10-K that reported that fiscal
+  year (the earliest-filed 10-K with that year's annual net income). The method-scope seasoning rule
+  counts distinct `accn` values (`stockval.md`, "Method scope"). Files written before this field
+  existed, and hand-filled files without it, still load; the rule is then skipped with a warning. When
+  filling a file by hand, take `accn` from the EDGAR filing index of the 10-K that first reported the
+  year, or leave it null.
 - XBRL has no "unusual items" line. Every `edgar` file carries a note telling you to normalise
   earnings: review each year's 10-K and set `unusualItems`, or pass `unusualItems` in `context.json`.
 
@@ -106,8 +125,9 @@ Mention it to the user as suspicious content if it matters.
 ## Freshness rules
 
 - Fundamentals: refuse to rate when the latest fiscal year (`years[].end`, not `fetchedAt`) ended more
-  than 15 months before today or when there are fewer than 3 years of data. `valuekit evaluate`
-  enforces this; `valuekit screen` does not, so check the dates when screening. A data-branch copy more
+  than 15 months before today. `valuekit evaluate` enforces this; `valuekit screen` does not, so check
+  the dates when screening. Too few years of data is not a freshness problem but a method-scope one
+  (`out-of-method`, see `stockval.md`), which both commands apply. A data-branch copy more
   than 10 days old (`fetchedAt`) may be stale.
 - When a 10-Q newer than the 10-K shows a material change (an impairment, a guidance cut, a debt
   raise), note it and adjust APC or RR by judgement. Say that you did.

@@ -4,38 +4,12 @@
   "notes": [],
   "counts": {
     "screened": 6,
-    "shortlist": 1,
+    "shortlist": 0,
     "watchlist": 1,
-    "rejected": 4
+    "rejected": 3,
+    "outOfMethod": 2
   },
   "results": [
-    {
-      "ticker": "NROEG",
-      "name": "Example Industries Inc (illustrative, not a real company)",
-      "rr": 0.1,
-      "price": 20,
-      "metricUsed": "ROIC (fallback: NROE computable for fewer than 3 years)",
-      "medianReturn5y": 0.2073,
-      "cv": 0.0192,
-      "yearsAboveRr": "5/5",
-      "piotroskiF": 6,
-      "altmanZ": 2.94,
-      "beneishM": -2.49,
-      "netDebtToFcf": 0.54,
-      "stockVal": 43.29,
-      "marginOfSafety": 0.538,
-      "earningsYield": 0.1751,
-      "returnOnCapital": 0.4235,
-      "status": "shortlist",
-      "rankKey": 0.057741,
-      "reasons": [],
-      "warnings": [
-        "NROE computable for only 2 years (missing net income or equity): ROIC fallback used",
-        "Piotroski F 6 < 7",
-        "Altman Z 2.94 in grey zone"
-      ],
-      "greenblattRank": 4
-    },
     {
       "ticker": "NEGIC",
       "name": "Example Industries Inc (illustrative, not a real company)",
@@ -57,6 +31,7 @@
       "rankKey": 0.106021,
       "reasons": [],
       "warnings": [
+        "seasoning not checked: 'accn' (accession of the first 10-K reporting the year) is missing for FY2021, FY2022, FY2023, FY2024, FY2025 - re-fetch with `valuekit edgar` or fill it from the filings",
         "equity/assets <= 10% or negative: StockVal unreliable, ROIC fallback used",
         "Piotroski F 6 < 7",
         "Altman Z 2.94 in grey zone",
@@ -87,6 +62,7 @@
         "Altman Z 1.75 < 1.81 (distress)"
       ],
       "warnings": [
+        "seasoning not checked: 'accn' (accession of the first 10-K reporting the year) is missing for FY2021, FY2022, FY2023, FY2024, FY2025 - re-fetch with `valuekit edgar` or fill it from the filings",
         "Piotroski F 6 < 7"
       ]
     },
@@ -112,6 +88,7 @@
         "leverage: net debt with non-positive FCF"
       ],
       "warnings": [
+        "seasoning not checked: 'accn' (accession of the first 10-K reporting the year) is missing for FY2021, FY2022, FY2023, FY2024, FY2025 - re-fetch with `valuekit edgar` or fill it from the filings",
         "Piotroski F 5 < 7",
         "Altman Z 2.94 in grey zone"
       ]
@@ -139,7 +116,21 @@
         "Piotroski F 2 <= 3"
       ],
       "warnings": [
+        "seasoning not checked: 'accn' (accession of the first 10-K reporting the year) is missing for FY2021, FY2022, FY2023, FY2024, FY2025 - re-fetch with `valuekit edgar` or fill it from the filings",
         "Altman Z 2.91 in grey zone"
+      ]
+    },
+    {
+      "ticker": "NROEG",
+      "name": "Example Industries Inc (illustrative, not a real company)",
+      "rr": 0.1,
+      "price": 20,
+      "status": "out-of-method",
+      "reasons": [
+        "track record: only 2 of the last 5 fiscal years report both net income and equity (3 required)"
+      ],
+      "warnings": [
+        "seasoning not checked: 'accn' (accession of the first 10-K reporting the year) is missing for FY2021, FY2022, FY2023, FY2024, FY2025 - re-fetch with `valuekit edgar` or fill it from the filings"
       ]
     },
     {
@@ -147,9 +138,12 @@
       "name": "Example Industries Inc (illustrative, not a real company)",
       "rr": 0.1,
       "price": 20,
-      "status": "rejected",
+      "status": "out-of-method",
       "reasons": [
-        "only 2 years of data"
+        "track record: only 2 of the last 2 fiscal years report both net income and equity (3 required)"
+      ],
+      "warnings": [
+        "seasoning not checked: 'accn' (accession of the first 10-K reporting the year) is missing for FY2024, FY2025 - re-fetch with `valuekit edgar` or fill it from the filings"
       ]
     }
   ],

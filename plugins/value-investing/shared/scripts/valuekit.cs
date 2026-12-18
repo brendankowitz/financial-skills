@@ -51,7 +51,8 @@ try
 }
 catch (RefusalException ex)
 {
-    Out.Write(new { status = "refused", reason = ex.Message });
+    if (ex.Scope is null) Out.Write(new { status = "refused", reason = ex.Message });
+    else Out.Write(new { status = "refused", scope = ex.Scope, reason = ex.Message, reasons = ex.Reasons });
     return 2;
 }
 catch (UsageException ex)
@@ -67,7 +68,12 @@ catch (Exception ex)
 }
 
 sealed class UsageException(string m) : Exception(m);
-sealed class RefusalException(string m) : Exception(m);
+// With a scope, the refusal also carries "scope" and the individual "reasons" (e.g. "out-of-method": outside StockVal's scope).
+sealed class RefusalException(string m, string? scope = null, IReadOnlyList<string>? reasons = null) : Exception(m)
+{
+    public string? Scope { get; } = scope;
+    public IReadOnlyList<string> Reasons { get; } = reasons ?? [];
+}
 
 static class Cli
 {
@@ -437,6 +443,7 @@ sealed class Year
 {
     public string Fy = "";
     public DateTime? End;
+    public string? Accn; // accession of the company's first 10-K that reported this fiscal year (seasoning rule)
     public readonly Dictionary<string, double?> V = new();
     public double? this[string k] { get => V.TryGetValue(k, out var v) ? v : null; set => V[k] = value; }
 }
@@ -471,7 +478,7 @@ sealed class Fundamentals
         foreach (var y in n["years"]?.AsArray() ?? [])
         {
             if (y is null) continue;
-            var yr = new Year { Fy = y["fy"]?.ToString() ?? "" };
+            var yr = new Year { Fy = y["fy"]?.ToString() ?? "", Accn = y["accn"]?.ToString() };
             if (y["end"]?.ToString() is { } e && DateTime.TryParse(e, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal, out var d)) yr.End = d;
             else if (int.TryParse(yr.Fy, out var fyNum) && fyNum is > 1900 and < 2200)
             {
@@ -507,7 +514,7 @@ sealed class Fundamentals
         ["notes"] = new JsonArray(Notes.Select(x => (JsonNode?)x).ToArray()),
         ["years"] = new JsonArray(Years.Select(y =>
         {
-            var o = new JsonObject { ["fy"] = y.Fy, ["end"] = y.End?.ToString("yyyy-MM-dd") };
+            var o = new JsonObject { ["fy"] = y.Fy, ["end"] = y.End?.ToString("yyyy-MM-dd"), ["accn"] = y.Accn };
             foreach (var k in K.All) o[k] = y[k];
             return (JsonNode?)o;
         }).ToArray()),
@@ -680,12 +687,48 @@ static class Analytics
 
     public static double? SharesForValuation(Fundamentals f) => f.SharesOutstanding is > 0 ? f.SharesOutstanding : f.Years.LastOrDefault()?[K.SharesDiluted];
 
+    public const int ScopeMinYears = 3; // fiscal years with net income and equity, and own 10-K filings, that StockVal needs
+
+    // StockVal's scope, shared by screen and evaluate. Any reason puts the company out-of-method (not rated, not valued).
+    // Missing data fails, a loss does not: signs are the value gates' business.
+    public static (List<string> reasons, string? warning) MethodScope(Fundamentals f)
+    {
+        var window = f.Years.TakeLast(ReviewYears).ToList();
+        var reasons = new List<string>();
+        var reported = window.Count(y => y[K.NetIncome] is not null && y[K.Equity] is not null);
+        if (reported < ScopeMinYears)
+            reasons.Add($"track record: only {reported} of the last {window.Count} fiscal years report both net income and equity ({ScopeMinYears} required)");
+        // Seasoning: a first 10-K carries comparative years, but they are one filing. Count distinct first-10-K accessions.
+        var filings = window.Where(y => !string.IsNullOrEmpty(y.Accn)).Select(y => y.Accn).Distinct(StringComparer.Ordinal).Count();
+        var missing = window.Where(y => string.IsNullOrEmpty(y.Accn)).Select(y => y.Fy).ToList();
+        string? warning = null;
+        if (filings < ScopeMinYears && missing.Count > 0)
+            warning = $"seasoning not checked: 'accn' (accession of the first 10-K reporting the year) is missing for FY{string.Join(", FY", missing)} - "
+                    + "re-fetch with `valuekit edgar` or fill it from the filings";
+        else if (filings < ScopeMinYears && window.Count > 0)
+            reasons.Add($"seasoning: the last {window.Count} fiscal years come from only {filings} of the company's own 10-K filings "
+                      + $"({ScopeMinYears} required; comparative years in a first 10-K do not count)");
+        return (reasons, warning);
+    }
+
+    // The shared ROIC-fallback trigger: the latest equity is reported but too thin for NROE - zero or negative, or for
+    // non-financials 10% of assets or less (banks and insurers run on thin equity by design). Missing equity is not
+    // "too small": too few years with equity is a method-scope question.
+    public static bool RoicMode(Fundamentals f)
+    {
+        if (f.Years.LastOrDefault() is not { } ly || ly[K.Equity] is not { } eq) return false;
+        if (eq <= 0) return true;
+        return !f.IsFinancial && ly[K.TotalAssets] is > 0 and var ta && eq / ta <= 0.10;
+    }
+
     public static double? EquityPerShare(Fundamentals f)
         => f.Years.LastOrDefault()?[K.Equity] is { } eq && SharesForValuation(f) is > 0 and var s ? eq / s : null;
 
     // McNiven StockVal: V = E * [((APC / RR) * RI) + D] / RR, where D = APC * payout (grossed up for franking), RI = APC - D.
     public static double StockVal(double equityPerShare, double apc, double rr, double payout, double grossUp = 1.0)
     {
+        // APC <= 0 is floored to 0: the (APC / RR) * RI term would square a negative sign and turn losses into value.
+        if (apc <= 0) return 0.0;
         var d = apc * payout;
         var ri = apc - d;
         return equityPerShare * ((apc / rr) * ri + d * grossUp) / rr;
@@ -951,7 +994,7 @@ static class Edgar
         ["shortTerm"] = ["ShortTermBorrowings", "CommercialPaper"],
     };
 
-    sealed record Fact(DateTime? Start, DateTime End, double Val, string Form, DateTime Filed);
+    sealed record Fact(DateTime? Start, DateTime End, double Val, string Form, DateTime Filed, string? Accn);
 
     public static async Task Run(Args a)
     {
@@ -1028,7 +1071,7 @@ static class Edgar
                 DateTime? start = x["start"] is { } s ? DateTime.Parse(s.ToString(), CultureInfo.InvariantCulture) : null;
                 if (J.Num(x["val"]) is not { } val) continue;
                 list.Add(new Fact(start, DateTime.Parse(x["end"]!.ToString(), CultureInfo.InvariantCulture),
-                    val, form, DateTime.Parse(x["filed"]!.ToString(), CultureInfo.InvariantCulture)));
+                    val, form, DateTime.Parse(x["filed"]!.ToString(), CultureInfo.InvariantCulture), x["accn"]?.ToString()));
             }
             return list;
         }
@@ -1068,12 +1111,18 @@ static class Edgar
         };
         fund.IsFinancial = fund.Sic is >= 6000 and < 6800;
 
+        // The accession of the earliest-filed 10-K reporting annual net income for this year end: an IPO's first 10-K
+        // carries every comparative year, so its years share one accession (the seasoning rule counts distinct ones).
+        string? First10KAccn(DateTime end) => Flow[K.NetIncome].SelectMany(t => Series(t))
+            .Where(f => f.Form.StartsWith("10-K") && Annual(f) && Math.Abs((f.End - end).TotalDays) <= 10)
+            .OrderBy(f => f.Filed).FirstOrDefault()?.Accn;
+
         foreach (var end in fyEnds)
         {
             var label = (end.Month == 1 && end.Day <= 7 ? end.Year - 1 : end.Year).ToString(CultureInfo.InvariantCulture);
             if (fund.Years.Any(x => x.Fy == label)) label = end.ToString("yyyy-MM");
             labelOf[end] = label;
-            var y = new Year { Fy = label, End = end };
+            var y = new Year { Fy = label, End = end, Accn = First10KAccn(end) };
             foreach (var (k, tags) in Flow) if (k is not ("costOfRevenue" or "pretaxIncome")) y[k] = Pick(tags, end, true, k == K.SharesDiluted ? "shares" : "USD", key: k);
             foreach (var (k, tags) in Instant) if (k is not ("ltdNoncurrent" or "ltdTotal" or "ltdCurrent" or "debtCurrent" or "shortTerm" or "equityInclNci")) y[k] = Pick(tags, end, false, key: k);
             bool hadGp = y[K.GrossProfit] is not null, hadOi = y[K.OperatingIncome] is not null, hadTl = y[K.TotalLiabilities] is not null;
@@ -1173,7 +1222,7 @@ static class StockValCmd
             priceGapPct = price is { } pp && pp > 0 ? Out.R(v / pp - 1) : null,
             impliedReturn = Out.R(irr), impliedReturnNote = note,
             rrSensitivity = sens,
-            rule = apc > rr ? "APC > RR: worth more than book equity" : apc < rr ? "APC < RR: worth less than book equity" : "APC = RR: worth book equity",
+            rule = apc <= 0 ? "APC <= 0: no earnings-based value (StockVal floored at 0)" : apc > rr ? "APC > RR: worth more than book equity" : apc < rr ? "APC < RR: worth less than book equity" : "APC = RR: worth book equity",
         });
     }
 }
@@ -1208,7 +1257,10 @@ static class Evaluate
         var flags = new List<string>();
         ApplyUnusualItems(f, ctx["unusualItems"]);
 
-        if (f.Years.Count < 3) throw new RefusalException($"{f.Ticker}: only {f.Years.Count} fiscal years of data; at least 3 are required (5+ recommended)");
+        var (scopeReasons, scopeWarning) = Analytics.MethodScope(f);
+        if (scopeReasons.Count > 0)
+            throw new RefusalException($"out-of-method: {f.Ticker}: {string.Join("; ", scopeReasons)} - outside StockVal's scope, do not rate it", "out-of-method", scopeReasons);
+        if (scopeWarning is not null) warnings.Add(scopeWarning);
         if (f.Years.Count < Analytics.ReviewYears) warnings.Add($"only {f.Years.Count} years of data; McNiven's review period is {Analytics.ReviewYears}");
         if (f.Years[^1].End is null) throw new RefusalException($"{f.Ticker}: latest fiscal year has no end date, so staleness cannot be checked; add 'end' (yyyy-MM-dd) to each year");
         if (f.Years[^1].End is { } lastEnd && (asOf - lastEnd).TotalDays > 456)
@@ -1224,45 +1276,53 @@ static class Evaluate
         var pm = Analytics.PerYear(f, inclBuybacks);
         var nroeAll = Analytics.Last(pm.Select(m => m.Nroe), 10);
         var nroe5 = Analytics.Last(pm.Select(m => m.Nroe), Analytics.ReviewYears);
-        if (nroe5.Count < 3) throw new RefusalException($"{f.Ticker}: NROE could not be computed for 3+ years (missing net income or equity)");
+        var roicAll = Analytics.Last(pm.Select(m => m.Roic), 10);
+        var roic5 = Analytics.Last(pm.Select(m => m.Roic), Analytics.ReviewYears);
+        var e = Analytics.EquityPerShare(f);
+        var ly = f.Years[^1];
+        bool equityUsable = !Analytics.RoicMode(f);
+        // The returns series behind profitability, persistence, stability, the value test and APC: NROE normally; ROIC when
+        // equity is too thin for NROE (NROE is then inflated, or undefined for negative equity).
+        string metric; List<double> retAll, ret5;
+        if (equityUsable)
+        {
+            (metric, retAll, ret5) = ("NROE", nroeAll, nroe5);
+            if (ret5.Count < 3) throw new RefusalException($"{f.Ticker}: NROE could not be computed for 3+ years (net income missing or average equity not positive)");
+        }
+        else if (roic5.Count >= 3) (metric, retAll, ret5) = ("ROIC", roicAll, roic5);
+        else if (nroe5.Count >= 3) (metric, retAll, ret5) = ("NROE", nroeAll, nroe5); // ROIC not computable: score on NROE, but produce no StockVal
+        else throw new RefusalException($"{f.Ticker}: equity is negative or 10% or less of assets, and neither ROIC nor NROE could be computed for 3+ years");
         var payout5 = Analytics.Last(pm.Select(m => m.Payout), Analytics.ReviewYears);
-        var medNroe = Stat.Median(nroe5)!.Value;
-        var cv = Stat.Cv(nroe5);
-        var sd = Stat.StDev(nroe5);
-        var latest = nroe5[^1];
-        var recent = nroe5.TakeLast(2).Average();
+        var medRet = Stat.Median(ret5)!.Value;
+        var cv = Stat.Cv(ret5);
         var medPayout = Stat.Median(payout5) ?? 0.0;
         if (payout5.Count == 0) warnings.Add("no dividend/buyback data: payout assumed 0, i.e. all earnings treated as reinvested - this RAISES StockVal; supply dividendsPaid/buybacks (0 if truly none)");
-        else if (payout5.Count < nroe5.Count) warnings.Add($"payout known for only {payout5.Count} of {nroe5.Count} review years");
-        var e = Analytics.EquityPerShare(f);
-        var equityRatio = f.Years[^1][K.Equity] is { } eqL && f.Years[^1][K.TotalAssets] is > 0 and var taL ? eqL / taL : (double?)null;
+        else if (payout5.Count < ret5.Count) warnings.Add($"payout known for only {payout5.Count} of {ret5.Count} review years");
 
-        bool equityUsable = e is > 0 && (f.IsFinancial ? equityRatio is > 0 : equityRatio is > 0.10);
-        if (equityUsable && medNroe > 0.60) warnings.Add($"median NROE {medNroe:P0} is inflated by a shrunken equity base (buybacks/intangibles): StockVal likely overstates value; weigh the cross-checks");
+        if (equityUsable && medRet > 0.60) warnings.Add($"median NROE {medRet:P0} is inflated by a shrunken equity base (buybacks/intangibles): StockVal likely overstates value; weigh the cross-checks");
         if (!equityUsable) flags.Add("LOW_OR_NEGATIVE_EQUITY: StockVal is unreliable (buybacks/intangibles shrink book equity); ROIC fallback shown, rely on cross-checks");
 
         // --- StockVal scenarios
         // Normal mode: E = equity/share, APC from the NROE series. ROIC fallback (equity unusable): E = invested capital/share,
         // APC from the ROIC series, and net debt/share is subtracted so the result is still an equity value per share.
         var apcOverride = J.Num(ctx["apcOverride"]);
-        var series10 = nroeAll; var series5 = nroe5; var apcMetric = "NROE"; double? capPs = e, netDebtPs = 0;
+        double? capPs = e, netDebtPs = 0;
         if (!equityUsable)
         {
-            var roicAll = Analytics.Last(pm.Select(m => m.Roic), 10);
-            var roic5 = Analytics.Last(pm.Select(m => m.Roic), Analytics.ReviewYears);
-            var ly = f.Years[^1];
             var sh = Analytics.SharesForValuation(f);
             double? icps = sh is > 0 ? ((ly[K.Equity] ?? 0) + (ly[K.TotalDebt] ?? 0) - (ly[K.Cash] ?? 0)) / sh : null;
-            if (roic5.Count >= 3 && icps is > 0)
+            if (metric == "ROIC" && icps is > 0)
             {
-                series10 = roicAll; series5 = roic5; apcMetric = "ROIC"; capPs = icps;
+                capPs = icps;
                 netDebtPs = ((ly[K.TotalDebt] ?? 0) - (ly[K.Cash] ?? 0)) / sh!.Value;
             }
             else { capPs = null; warnings.Add("ROIC fallback not computable (needs 3+ years of ROIC and positive invested capital): no StockVal scenarios produced"); }
         }
-        double med = Stat.Median(series5)!.Value, sdS = Stat.StDev(series5), lastS = series5[^1], recentS = series5.TakeLast(2).Average();
+        else if (e is null) warnings.Add("equity/share unavailable (latest equity or shares missing): no StockVal scenarios produced");
+        double med = medRet, sdS = Stat.StDev(ret5), lastS = ret5[^1], recentS = ret5.TakeLast(2).Average();
+        // Base APC: the 5y median, haircut halfway toward the latest year when returns are falling.
         var baseApc = apcOverride ?? (lastS < med ? (med + lastS) / 2 : med);
-        var bearApc = Math.Max(0, Math.Min(series10.Min(), med - (double.IsNaN(sdS) ? 0 : sdS)));
+        var bearApc = Math.Max(0, Math.Min(retAll.Min(), med - (double.IsNaN(sdS) ? 0 : sdS)));
         var bullApc = Math.Max(med, recentS);
         double rrBear = rr + 0.02, rrBull = Math.Max(0.04, rr - 0.01);
         double? V(double apc, double r) => capPs is { } c ? Math.Max(0, Analytics.StockVal(c, apc, r, medPayout, grossUp) - netDebtPs!.Value) : null;
@@ -1315,11 +1375,11 @@ static class Evaluate
         double? Rub(string k) => J.Num(q?[k]) is { } v ? Stat.Clamp(v, 0, 5) / 5 * 100 : null;
         static double? Avg(params double?[] xs) { var v = xs.Where(x => x.HasValue).Select(x => x!.Value).ToList(); return v.Count == 0 ? null : v.Average(); }
 
-        var spreadPts = (medNroe - rr) * 100;
+        var spreadPts = (medRet - rr) * 100;
         double? sProfit = Stat.Map(spreadPts, (0, 0), (5, 50), (15, 100)) * (cv is > 0.35 ? Math.Max(0.5, 1 - (cv.Value - 0.35)) : 1);
         double? mos = primaryBase is > 0 ? (primaryBase - price) / primaryBase : null;
         double? sValue = mos is { } mo ? Stat.Map(mo, (-0.15, 0), (0, 40), (0.40, 100)) : 0;
-        double persistence = nroeAll.Count(x => x > rr) / (double)nroeAll.Count * 100;
+        double persistence = retAll.Count(x => x > rr) / (double)retAll.Count * 100;
         double? sQuality = Avg(persistence, Avg(Rub("moat"), Rub("runway")));
         double? ndFcf = null;
         if (!f.IsFinancial && fcf3.Count > 0 && f.Years[^1][K.TotalDebt] is null) warnings.Add("totalDebt missing for the latest year: net debt/FCF not scored");
@@ -1348,9 +1408,9 @@ static class Evaluate
 
         var subs = new (string key, double weight, double? score, string evidence)[]
         {
-            ("profitabilityVsHurdle", 20, sProfit, $"5y median NROE {medNroe:P1} vs RR {rr:P1} (spread {spreadPts:F1} pts), CV {cv?.ToString("F2") ?? "n/a"}"),
+            ("profitabilityVsHurdle", 20, sProfit, $"5y median {metric} {medRet:P1} vs RR {rr:P1} (spread {spreadPts:F1} pts), CV {cv?.ToString("F2") ?? "n/a"}"),
             ("valuationMarginOfSafety", 20, sValue, mos is { } mm2 ? $"base value {primaryBase:F2} vs price {price:F2}: margin of safety {mm2:P1}" : "no positive base value"),
-            ("businessQualityMoat", 15, sQuality, $"NROE > RR in {nroeAll.Count(x => x > rr)}/{nroeAll.Count} years; moat {J.Num(q?["moat"])?.ToString() ?? "n/a"}/5, runway {J.Num(q?["runway"])?.ToString() ?? "n/a"}/5"),
+            ("businessQualityMoat", 15, sQuality, $"{metric} > RR in {retAll.Count(x => x > rr)}/{retAll.Count} years; moat {J.Num(q?["moat"])?.ToString() ?? "n/a"}/5, runway {J.Num(q?["runway"])?.ToString() ?? "n/a"}/5"),
             ("financialStrength", 15, sFin, $"Piotroski {pf.Score?.ToString() ?? "n/a"}/9, Altman {z?.ToString("F2") ?? "n/a"} ({zone}), net debt/FCF {ndFcf?.ToString("F1") ?? "n/a"}"),
             ("growthReinvestment", 10, sGrowth, $"equity/share CAGR {epsCagr?.ToString("P1") ?? "n/a"}, revenue CAGR {revCagr?.ToString("P1") ?? "n/a"}, sustainable growth {baseApc * (1 - medPayout):P1}"),
             ("managementCapitalAllocation", 10, sMgmt, $"share count CAGR {shareCagr?.ToString("P1") ?? "n/a"}; capital allocation {J.Num(q?["capitalAllocation"])?.ToString() ?? "n/a"}/5, management {J.Num(q?["management"])?.ToString() ?? "n/a"}/5"),
@@ -1382,15 +1442,15 @@ static class Evaluate
         var band = confidence >= 75 ? Bands[0] : confidence >= 55 ? Bands[1] : confidence >= 35 ? Bands[2] : Bands[3];
 
         // --- Rating
-        var nroeLast2 = nroe5.TakeLast(2).ToList();
+        var retLast2 = ret5.TakeLast(2).ToList();
         string? criticalGap = payout5.Count == 0 ? "payout is unknown (assumed 0, which inflates value)"
             : !f.IsFinancial && f.Years[^1][K.TotalDebt] is null ? "latest-year totalDebt is unknown" : null;
-        bool valueTestFails = nroeLast2.Count == 2 && nroeLast2.All(x => x < rr);
+        bool valueTestFails = retLast2.Count == 2 && retLast2.All(x => x < rr);
         double? premium = primaryBase is > 0 ? price / primaryBase - 1 : null;
         var reasons = new List<string>();
         string rating;
         if (premium is { } pr && pr >= band.sellPremium) { rating = "SELL"; reasons.Add($"price {pr:P0} above base value (SELL threshold {band.sellPremium:P0} at {band.grade} confidence)"); }
-        else if (valueTestFails) { rating = "SELL"; reasons.Add("NROE below RR for 2 consecutive years: McNiven's value test fails"); }
+        else if (valueTestFails) { rating = "SELL"; reasons.Add($"{metric} below RR for 2 consecutive years: McNiven's value test fails"); }
         else if ((distress || redFlags.Count > 0) && !reviewed) { rating = "SELL"; reasons.Add("distress or red-flag override is active (set overridesReviewed after human review)"); }
         else if (composite >= 70 && mos is { } mo2 && mo2 >= band.buyDiscount && !overrideActive && criticalGap is not null)
         { rating = "HOLD"; reasons.Add($"would qualify for BUY, but {criticalGap} - fill the data and re-run"); }
@@ -1435,13 +1495,14 @@ static class Evaluate
             },
             ["valuation"] = new JsonObject
             {
-                ["method"] = equityUsable ? "StockVal (McNiven)" : capPs is null ? "none (equity unusable and ROIC fallback not computable)" : "ROIC-based StockVal fallback (equity unusable): E = invested capital/share, APC = ROIC, minus net debt/share",
+                ["method"] = equityUsable ? (capPs is null ? "none (equity/share unavailable)" : "StockVal (McNiven)") : capPs is null ? "none (equity unusable and ROIC fallback not computable)" : "ROIC-based StockVal fallback (equity unusable): E = invested capital/share, APC = ROIC, minus net debt/share",
                 ["equityPerShare"] = Out.R(e, 2), ["rr"] = rr, ["payoutMedian"] = Out.R(medPayout), ["payoutIncludesBuybacks"] = inclBuybacks,
-                ["nroeMedian5y"] = Out.R(medNroe), ["nroeLatest"] = Out.R(latest), ["nroeCv"] = Out.R(cv), ["nroeTrendPerYear"] = Out.R(Stat.Slope(nroe5)),
+                ["returnsMetric"] = metric,
+                ["nroeMedian5y"] = Out.R(Stat.Median(nroe5)), ["nroeLatest"] = Out.R(nroe5.Count > 0 ? nroe5[^1] : null), ["nroeCv"] = Out.R(Stat.Cv(nroe5)), ["nroeTrendPerYear"] = Out.R(Stat.Slope(nroe5)),
                 ["scenarios"] = new JsonObject
                 {
                     ["bear"] = new JsonObject { ["apc"] = Out.R(bearApc), ["rr"] = Out.R(rrBear), ["value"] = Out.R(vBear, 2), ["vsPrice"] = Out.R(vBear / price - 1) },
-                    ["base"] = new JsonObject { ["apc"] = Out.R(baseApc), ["rr"] = Out.R(rr), ["value"] = Out.R(vBase, 2), ["vsPrice"] = Out.R(vBase / price - 1), ["apcSource"] = apcOverride is not null ? "user override" : lastS < med ? $"median haircut toward latest (falling {apcMetric})" : $"5y median {apcMetric}" },
+                    ["base"] = new JsonObject { ["apc"] = Out.R(baseApc), ["rr"] = Out.R(rr), ["value"] = Out.R(vBase, 2), ["vsPrice"] = Out.R(vBase / price - 1), ["apcSource"] = apcOverride is not null ? "user override" : lastS < med ? $"median haircut toward latest (falling {metric})" : $"5y median {metric}" },
                     ["bull"] = new JsonObject { ["apc"] = Out.R(bullApc), ["rr"] = Out.R(rrBull), ["value"] = Out.R(vBull, 2), ["vsPrice"] = Out.R(vBull / price - 1) },
                 },
                 ["baseValueUsed"] = Out.R(primaryBase, 2),
@@ -1520,7 +1581,7 @@ static class Screen
         var rocRank = scored.OrderByDescending(r => J.Num(r["returnOnCapital"]) ?? double.MinValue).Select((r, i) => (r, i)).ToDictionary(x => x.r, x => x.i);
         foreach (var r in scored) r["greenblattRank"] = eyRank[r] + rocRank[r] + 2;
         var ordered = rows
-            .OrderBy(r => r["status"]?.ToString() switch { "shortlist" => 0, "watchlist" => 1, "rejected" => 2, _ => 3 })
+            .OrderBy(r => r["status"]?.ToString() switch { "shortlist" => 0, "watchlist" => 1, "rejected" => 2, "out-of-method" => 3, _ => 4 })
             .ThenByDescending(r => J.Num(r["rankKey"]) ?? double.MinValue)
             .ThenBy(r => J.Num(r["greenblattRank"]) ?? double.MaxValue)
             .ThenBy(r => r["ticker"]?.ToString(), StringComparer.Ordinal).ToList();
@@ -1533,6 +1594,7 @@ static class Screen
             {
                 ["screened"] = rows.Count, ["shortlist"] = rows.Count(r => r["status"]?.ToString() == "shortlist"),
                 ["watchlist"] = rows.Count(r => r["status"]?.ToString() == "watchlist"), ["rejected"] = rows.Count(r => r["status"]?.ToString() == "rejected"),
+                ["outOfMethod"] = rows.Count(r => r["status"]?.ToString() == "out-of-method"),
             },
             ["results"] = new JsonArray(ordered.Select(r => (JsonNode?)r).ToArray()),
             ["disclaimer"] = "Screen output is a research shortlist, not a recommendation. Gate thresholds other than NROE > RR are mainstream fallbacks, not McNiven's own rules.",
@@ -1543,28 +1605,30 @@ static class Screen
     {
         var fails = new List<string>(); var warns = new List<string>();
         var row = new JsonObject { ["ticker"] = f.Ticker, ["name"] = f.Name, ["rr"] = rr, ["price"] = price };
-        if (f.Years.Count < 3) { row["status"] = "rejected"; row["reasons"] = new JsonArray($"only {f.Years.Count} years of data"); return row; }
+        var (scopeReasons, scopeWarning) = Analytics.MethodScope(f);
+        if (scopeWarning is not null) warns.Add(scopeWarning);
+        if (scopeReasons.Count > 0)
+        {
+            // Outside StockVal's scope: not a gate failure, so neither rejected nor ranked - and never rated.
+            row["status"] = "out-of-method";
+            row["reasons"] = new JsonArray(scopeReasons.Select(x => (JsonNode?)x).ToArray());
+            row["warnings"] = new JsonArray(warns.Select(x => (JsonNode?)x).ToArray());
+            return row;
+        }
 
         var pm = Analytics.PerYear(f, true);
-        var n5 = Analytics.Last(pm.Select(m => m.Nroe), Analytics.ReviewYears);
-        var r5 = Analytics.Last(pm.Select(m => m.Roic), Analytics.ReviewYears);
+        bool roicMode = Analytics.RoicMode(f);
+        var series = Analytics.Last(pm.Select(m => roicMode ? m.Roic : m.Nroe), Analytics.ReviewYears);
         var ly = f.Years[^1];
-        var eqRatio = ly[K.Equity] is { } eq && ly[K.TotalAssets] is > 0 and var ta ? eq / ta : (double?)null;
-        // Banks/insurers run on thin equity by design: keep NROE for them, only require positive equity.
-        bool equityTooSmall = f.IsFinancial ? !(eqRatio is > 0) : !(eqRatio is > 0.10);
-        bool roicMode = equityTooSmall || (!f.IsFinancial && n5.Count < 3);
-        var series = roicMode ? r5 : n5;
-        row["metricUsed"] = !roicMode ? "NROE"
-            : equityTooSmall ? "ROIC (fallback: equity too small/negative for NROE)" : "ROIC (fallback: NROE computable for fewer than 3 years)";
-        if (series.Count < 3) { row["status"] = "rejected"; row["reasons"] = new JsonArray("cannot compute NROE or ROIC for 3+ years"); return row; }
+        row["metricUsed"] = roicMode ? "ROIC (fallback: equity too small/negative for NROE)" : "NROE";
+        if (series.Count < 3) { row["status"] = "rejected"; row["reasons"] = new JsonArray($"cannot compute {(roicMode ? "ROIC" : "NROE")} for 3+ years"); return row; }
 
         var med = Stat.Median(series)!.Value; var cv = Stat.Cv(series); var above = series.Count(x => x > rr);
         row["medianReturn5y"] = Out.R(med); row["cv"] = Out.R(cv); row["yearsAboveRr"] = $"{above}/{series.Count}";
         if (med <= rr) fails.Add($"value creation: median {med:P1} <= RR {rr:P1}");
         if (above < series.Count - 1) fails.Add($"persistence: above RR in only {above}/{series.Count} years");
         if (cv is > 0.35) fails.Add($"persistence: CV {cv:F2} > 0.35");
-        if (roicMode) warns.Add(equityTooSmall ? "equity/assets <= 10% or negative: StockVal unreliable, ROIC fallback used"
-                                               : $"NROE computable for only {n5.Count} years (missing net income or equity): ROIC fallback used");
+        if (roicMode) warns.Add("equity/assets <= 10% or negative: StockVal unreliable, ROIC fallback used");
         else if (med > 0.60) warns.Add($"median NROE {med:P0} is inflated by a shrunken equity base (buybacks/intangibles): StockVal will overstate value - check ROIC and cross-checks");
 
         var pf = Forensic.F(f);
@@ -1601,7 +1665,7 @@ static class Screen
         double? value = null;
         var shares = Analytics.SharesForValuation(f);
         if (!roicMode && Analytics.EquityPerShare(f) is { } e) value = Analytics.StockVal(e, baseApc, rr, payout);
-        else if (shares is > 0)
+        else if (roicMode && shares is > 0)
         {
             var icps = ((ly[K.Equity] ?? 0) + (ly[K.TotalDebt] ?? 0) - (ly[K.Cash] ?? 0)) / shares.Value;
             if (icps > 0) value = Analytics.StockVal(icps, baseApc, rr, payout) - netDebt / shares.Value;

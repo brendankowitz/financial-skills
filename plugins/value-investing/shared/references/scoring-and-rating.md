@@ -4,6 +4,16 @@
 qualitative inputs. The weights and thresholds are this plugin's design choices (fallback). Only the
 NROE-vs-RR test comes from McNiven.
 
+**Scope first.** Before any scoring, `evaluate` checks method scope (`stockval.md`, "Method scope"): fewer
+than 3 of the last 5 fiscal years with both net income and equity reported, or fewer than 3 of the
+company's own 10-K filings behind them, is a refusal with `"scope": "out-of-method"`. Such a company
+gets no score and no rating. It is the only kind that may be routed to another analysis; a company
+that was scored and failed must not be.
+
+**Returns series.** "NROE" below means the returns series in `valuation.returnsMetric`: NROE normally,
+ROIC in the ROIC fallback (latest equity reported and negative, or 10% of assets or less; financials:
+equity ≤ 0 only). The `valuation.nroe*` fields always report NROE itself (null when it cannot be computed).
+
 ## Composite score (0–100)
 
 | Sub-score | Weight | How it is scaled |
@@ -39,7 +49,7 @@ Score from evidence you found in filings, transcripts or web research, and write
 | Beneish M > −1.78 | Score capped at 49; cannot be BUY until a human reviews it (`overridesReviewed: true`) |
 | Altman Z < 1.81 (non-financials) | Score capped at 49 and rating **SELL** until reviewed |
 | Any `news.redFlags` | Score capped at 49 and rating **SELL** until reviewed |
-| Equity/assets ≤ 10% or negative equity (financials: equity ≤ 0 only) | ROIC fallback valuation for every scenario: E = invested capital/share, APC = ROIC, minus net debt/share. Confidence capped at Low |
+| Latest equity reported and ≤ 10% of assets, or negative (financials: equity ≤ 0 only) | ROIC fallback valuation for every scenario: E = invested capital/share, APC = ROIC, minus net debt/share; ROIC also drives profitability, persistence, stability and the value test. Confidence capped at Low |
 | Payout unknown (no dividend or buyback data), or latest-year `totalDebt` unknown | Cannot be BUY. Rated HOLD until the data is filled in |
 
 ## Confidence (0–100)
@@ -48,7 +58,7 @@ Confidence is the average of four components:
 
 - **Data completeness:** core fields present over the last 5 years, the number of years, and the
   sub-scores available.
-- **NROE stability:** 1 − CV.
+- **NROE stability:** 1 − CV of the returns series (ROIC in the ROIC fallback; the key stays `nroeStability`).
 - **Model agreement:** 1 − CV across StockVal base, the owner-earnings DCF and an optional multiples
   value.
 - **News certainty:** low 0.85, medium 0.60, high 0.30, extreme 0.10.
@@ -87,7 +97,7 @@ These are plugin fallbacks, not McNiven's rules.
 - **BUY:** score ≥ 70, the required discount is met, and no override is active.
 - **SELL:** any of the following:
   - the price is above the premium threshold;
-  - NROE has been below RR for 2 consecutive years (McNiven's value test fails);
+  - NROE (ROIC in the ROIC fallback) has been below RR for 2 consecutive years (McNiven's value test fails);
   - a distress or red-flag override is active.
 - **HOLD:** everything else.
 - `communityBandRating` gives the simpler Strawman ±15% view. Report both when they disagree, and

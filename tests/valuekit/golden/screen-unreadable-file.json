@@ -8,7 +8,8 @@
     "screened": 2,
     "shortlist": 1,
     "watchlist": 0,
-    "rejected": 0
+    "rejected": 0,
+    "outOfMethod": 0
   },
   "results": [
     {
@@ -32,6 +33,7 @@
       "rankKey": 0.077364,
       "reasons": [],
       "warnings": [
+        "seasoning not checked: 'accn' (accession of the first 10-K reporting the year) is missing for FY2021, FY2022, FY2023, FY2024, FY2025 - re-fetch with `valuekit edgar` or fill it from the filings",
         "Piotroski F 6 < 7",
         "Altman Z 2.94 in grey zone"
       ],

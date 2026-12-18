@@ -6,7 +6,8 @@
     "screened": 1,
     "shortlist": 0,
     "watchlist": 0,
-    "rejected": 1
+    "rejected": 1,
+    "outOfMethod": 0
   },
   "results": [
     {
@@ -33,6 +34,7 @@
         "persistence: above RR in only 0/5 years"
       ],
       "warnings": [
+        "seasoning not checked: 'accn' (accession of the first 10-K reporting the year) is missing for FY2021, FY2022, FY2023, FY2024, FY2025 - re-fetch with `valuekit edgar` or fill it from the filings",
         "Piotroski F 6 < 7",
         "Altman Z 2.94 in grey zone"
       ]

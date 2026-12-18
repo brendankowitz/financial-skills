@@ -19,6 +19,7 @@
     {
       "fy": "2020",
       "end": "2020-12-31",
+      "accn": "0009999999-00-000001",
       "revenue": 1000,
       "grossProfit": 400,
       "operatingIncome": 200,
@@ -48,6 +49,7 @@
     {
       "fy": "2021",
       "end": "2021-12-31",
+      "accn": "0009999999-00-000002",
       "revenue": 1100,
       "grossProfit": 460,
       "operatingIncome": 200,
@@ -77,6 +79,7 @@
     {
       "fy": "2022",
       "end": "2023-01-01",
+      "accn": "0009999999-00-000003",
       "revenue": 1200,
       "grossProfit": 500,
       "operatingIncome": 200,
@@ -106,6 +109,7 @@
     {
       "fy": "2024",
       "end": "2024-02-28",
+      "accn": "0009999999-00-000004",
       "revenue": 1300,
       "grossProfit": 540,
       "operatingIncome": 200,
@@ -135,6 +139,7 @@
     {
       "fy": "2025-01",
       "end": "2025-01-04",
+      "accn": "0009999999-00-000005",
       "revenue": 1400,
       "grossProfit": 580,
       "operatingIncome": 200,

@@ -45,8 +45,21 @@ library only, nothing to install).
   `portfolio-diversification-audit` skill, or get explicit confirmation of an exact order. Orders happen only
   on a connector that passed the paper check in `alpaca-connector.md` (live evidence wins; the
   connector name alone is the weakest evidence).
-- **Refuse to rate** when valuekit refuses: fewer than 3 years of data, or fundamentals more than 15
-  months old. Explain why and offer a qualitative note instead.
+- **Refuse to rate** when valuekit refuses (exit 2), for example fundamentals more than 15 months old.
+  Explain why and offer a qualitative note instead.
+- **Out-of-method is not a rating.** A refusal with `"scope": "out-of-method"` (fewer than 3 of the last
+  5 fiscal years with net income and equity, or fewer than 3 of the company's own 10-K filings, as with a
+  recent IPO) means the company is outside StockVal's scope: give no rating, no value and no hand-made
+  StockVal; list the `reasons` and say a different kind of analysis is needed (a future
+  investment-thesis skill). Only out-of-method companies may be routed elsewhere. A company that was
+  rated SELL or HOLD has its answer and is never re-routed as a consolation.
+- **Verify, don't assume.** Never state a fact about a company, security or market from memory:
+  training data is stale (a company that was private at the model's cutoff may be listed now). Retrieve
+  listing status, ticker, price, filings, share counts, lock-ups, ownership and corporate events first
+  (Alpaca `get_asset` / `get_stock_snapshot`; SEC EDGAR submissions, filings, companyfacts, 424B4) and
+  cite each with source and date. If it cannot be retrieved, say it is unverified. Aggregator pages are
+  leads, not evidence: confirm against the primary source. Details: `shared/references/data-sources.md`.
+
 - Never fabricate rubric scores. Missing evidence means leaving the field out, which lowers confidence.
 - Keep provenance labels: McNiven (formula, NROE, review period, RR range), practitioner (±15% bands,
   implied return), and plugin fallback (weights, gates, confidence and rating bands).
@@ -111,14 +124,17 @@ Work in `./value-work/<TICKER>-<date>/`.
 
 7. **Run the evaluation.**
    - Run `VK evaluate <T>.fundamentals.json --price <p> --rr <rr> --context context.json --asof <today>`.
-   - Exit code 2 means a refusal and exit code 3 an error; report it. A HOLD with the reason "would
+   - Exit code 2 means a refusal and exit code 3 an error; report it. A refusal whose `scope` is
+     `out-of-method` ends the evaluation: see the guardrail above. A HOLD with the reason "would
      qualify for BUY, but …" means critical data is missing: fill it and re-run.
    - Read `flags` and `warnings`. When `overridesReviewed` should be set because the user reviewed a
      flag, re-run with it set and say so.
 
 8. **Sanity checks before writing.**
    - If NROE is above 60% or the method is the ROIC fallback, the StockVal value is fragile. Lead
-     with the cross-checks and say so.
+     with the cross-checks and say so. In the ROIC fallback (`valuation.returnsMetric` = `ROIC`, used
+     whenever the latest equity is negative or 10% of assets or less), the profitability and quality
+     evidence and the value test are on ROIC, not NROE.
    - If base and DCF disagree by more than 2×, explain why (usually reinvestment assumptions or
      capex cycles).
    - Look at the RR sensitivity. If the rating would flip within RR ± 2 points, state that plainly.

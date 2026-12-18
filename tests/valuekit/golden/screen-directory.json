@@ -8,7 +8,8 @@
     "screened": 9,
     "shortlist": 1,
     "watchlist": 6,
-    "rejected": 2
+    "rejected": 2,
+    "outOfMethod": 0
   },
   "results": [
     {
@@ -32,6 +33,7 @@
       "rankKey": 0.044782,
       "reasons": [],
       "warnings": [
+        "seasoning not checked: 'accn' (accession of the first 10-K reporting the year) is missing for FY2022, FY2023, FY2024, FY2025, FY2026 - re-fetch with `valuekit edgar` or fill it from the filings",
         "Piotroski F 6 < 7"
       ],
       "greenblattRank": 10
@@ -57,6 +59,7 @@
       "rankKey": 1.614224,
       "reasons": [],
       "warnings": [
+        "seasoning not checked: 'accn' (accession of the first 10-K reporting the year) is missing for FY2022, FY2023, FY2024, FY2025, FY2026 - re-fetch with `valuekit edgar` or fill it from the filings",
         "median NROE 171% is inflated by a shrunken equity base (buybacks/intangibles): StockVal will overstate value - check ROIC and cross-checks",
         "quality passes but price is not 15% below value"
       ],
@@ -83,6 +86,7 @@
       "rankKey": 0.255131,
       "reasons": [],
       "warnings": [
+        "seasoning not checked: 'accn' (accession of the first 10-K reporting the year) is missing for FY2021, FY2022, FY2023, FY2024, FY2025 - re-fetch with `valuekit edgar` or fill it from the filings",
         "quality passes but price is not 15% below value"
       ],
       "greenblattRank": 3
@@ -108,6 +112,7 @@
       "rankKey": 0.20412,
       "reasons": [],
       "warnings": [
+        "seasoning not checked: 'accn' (accession of the first 10-K reporting the year) is missing for FY2021, FY2022, FY2023, FY2024, FY2025 - re-fetch with `valuekit edgar` or fill it from the filings",
         "Piotroski F 4 < 7",
         "quality passes but price is not 15% below value"
       ],
@@ -131,6 +136,7 @@
       "rankKey": 0.131453,
       "reasons": [],
       "warnings": [
+        "seasoning not checked: 'accn' (accession of the first 10-K reporting the year) is missing for FY2021, FY2022, FY2023, FY2024, FY2025 - re-fetch with `valuekit edgar` or fill it from the filings",
         "Piotroski F 6 < 7",
         "no price supplied"
       ],
@@ -156,6 +162,7 @@
       "rankKey": 0.104951,
       "reasons": [],
       "warnings": [
+        "seasoning not checked: 'accn' (accession of the first 10-K reporting the year) is missing for FY2021, FY2022, FY2023, FY2024, FY2025 - re-fetch with `valuekit edgar` or fill it from the filings",
         "leverage gate not tested: FCF unavailable (cfo or capex missing)",
         "quality passes but price is not 15% below value"
       ],
@@ -181,6 +188,7 @@
       "rankKey": 0.061336,
       "reasons": [],
       "warnings": [
+        "seasoning not checked: 'accn' (accession of the first 10-K reporting the year) is missing for FY2021, FY2022, FY2023, FY2024, FY2025 - re-fetch with `valuekit edgar` or fill it from the filings",
         "Piotroski F 3 (not gated: several signals do not apply to financials)",
         "Beneish M not tested: too many missing inputs: DSRI,GMI,AQI,DEPI,SGAI,LVGI",
         "quality passes but price is not 15% below value"
@@ -209,7 +217,9 @@
       "reasons": [
         "leverage: net debt/FCF 6.3 >= 3"
       ],
-      "warnings": []
+      "warnings": [
+        "seasoning not checked: 'accn' (accession of the first 10-K reporting the year) is missing for FY2021, FY2022, FY2023, FY2024, FY2025 - re-fetch with `valuekit edgar` or fill it from the filings"
+      ]
     },
     {
       "ticker": "NUE",
@@ -235,6 +245,7 @@
         "leverage: net debt with non-positive FCF"
       ],
       "warnings": [
+        "seasoning not checked: 'accn' (accession of the first 10-K reporting the year) is missing for FY2021, FY2022, FY2023, FY2024, FY2025 - re-fetch with `valuekit edgar` or fill it from the filings",
         "Piotroski F 6 < 7"
       ]
     }

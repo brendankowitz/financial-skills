@@ -48,7 +48,7 @@ valuekit version
 ```
 
 Input formats are in `shared/templates/*.example.json`. Exit codes: 0 ok, 1 usage error, 2 refused (for example
-fewer than 3 years of data or fundamentals more than 15 months old), 3 error (also `fetch` when no
+an out-of-method company or fundamentals more than 15 months old), 3 error (also `fetch` when no
 ticker succeeded, and `bars` when Alpaca returns a non-2xx response).
 
 ## Attribution: what is McNiven's
@@ -67,6 +67,14 @@ ticker succeeded, and `bars` when Alpaca returns a non-2xx response).
   falling-NROE midpoint haircut and the ROIC fallback), confidence model, and the rating bands (after
   Morningstar's uncertainty logic). It also supplies the diversification and rebalancing defaults
   (DeMiguel et al., Campbell et al., Bessembinder, Daryanani, Vanguard).
+
+**Method scope.** StockVal needs a record to value: a company with fewer than 3 of the last 5 fiscal
+years reporting both net income and equity, or fewer than 3 of its own 10-K filings behind them (an
+IPO's first 10-K is one filing however many comparative years it carries), is **out-of-method**.
+`screen` lists it as `out-of-method` and `evaluate` refuses it; it is never rated or valued here. Only
+out-of-method companies may be routed elsewhere (a future investment-thesis skill; for now, say they are
+outside StockVal's scope). A company that failed a value gate has its answer and is never re-routed as a
+consolation. Details: `shared/references/stockval.md`.
 
 McNiven's own diversification, "wonderful business" thresholds and sell rules are not publicly
 verifiable and are **not** attributed to him. See `shared/references/stockval.md`.
