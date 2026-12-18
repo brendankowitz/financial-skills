@@ -73,7 +73,8 @@ Work in `./value-work/audit-<date>/`.
      `VK bars <all symbols>,SPY --out <work>/bars.json --years 3`.
    - Otherwise call Alpaca `get_stock_bars` with `timeframe: "1Week"`, `adjustment: "all"`,
      `days: 1095` and `limit: 10000`, in batches of about 30 symbols plus `SPY`.
-   - Follow `next_page_token`, and save each raw response as `<work>/bars-<n>.json`.
+   - Save each raw response as `<work>/bars-<n>.json`. The MCP tool takes no page token: if a response
+     has a non-null `next_page_token`, re-request that batch as smaller symbol groups.
    - Names with less than about a year of bars are excluded from the risk model (the report says so). All bar files must use the same timeframe; valuekit infers the bars per year from the timestamps.
 
 4. **Build `portfolio.json`.**
@@ -82,6 +83,8 @@ Work in `./value-work/audit-<date>/`.
 
 5. **Run the audit.**
    - Run `VK portfolio <work>/portfolio.json --bars <work>/bars-1.json [--bars <work>/bars-2.json ...]`.
+   - A refusal (exit code 2) means a holding cannot be sized, for example no market value. Refresh the
+     positions. Ratings other than BUY/HOLD/SELL (e.g. REDUCE) are treated as unrated, with a warning.
    - The output contains: `scorecard` (pass/warn/fail per rule), `concentration`, `risk`,
      `correlation`, `riskContributions`, `valueOverlay`, `proposedTrades`, `after` and `warnings`.
 
@@ -119,12 +122,15 @@ Only after the user explicitly confirms the trade list:
 1. Call `get_clock`. If the market is closed, tell the user that market orders will queue for the
    next open, or offer limit orders.
 2. **Sells first.**
-   - Full exits: `close_position` with the symbol.
+   - Full exits: `close_position` with `symbol_or_asset_id: "<SYM>"` (the trade has `fullExit: true`).
    - Trims: `place_stock_order` with `side: "sell"`, `type: "market"`, `time_in_force: "day"` and
      `qty` (from `approxQty`, rounded down to whole shares unless the asset is fractionable per
      `get_asset`).
-3. **Then buys:** `place_stock_order` with `side: "buy"`, `notional: "<amount>"`, `type: "market"`
-   and `time_in_force: "day"`.
+3. **Then buys:** check `get_asset` first.
+   - If `fractionable` is true: `place_stock_order` with `side: "buy"`, `notional: "<amount>"`,
+     `type: "market"` and `time_in_force: "day"`.
+   - If not: send `qty` = floor(notional ÷ current price) as whole shares, and skip the trade if that
+     is 0.
    - Skip any trade with `deferUntil` unless the user overrides.
 4. Give every order a `client_order_id` of the form `vi-audit-<date>-<symbol>-<side>`, so a retry
    cannot duplicate it.

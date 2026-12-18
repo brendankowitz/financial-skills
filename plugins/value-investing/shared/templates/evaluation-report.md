@@ -6,12 +6,12 @@
 
 **Why this rating:** {ratingReasons, one or two sentences}. {If communityBandRating differs, explain the difference, usually the confidence-based discount.}
 
-## Valuation (StockVal, McNiven)
+## Valuation (StockVal, McNiven) — method: {valuation.method}
 
 | | APC | RR | Value / share | vs price |
 |---|---|---|---|---|
 | Bear | {bear.apc} | {bear.rr} | ${bear.value} | {downsidePct} |
-| **Base** | {base.apc} ({apcSource}) | {rr} | **${base.value}** | {baseGapPct} |
+| **Base** | {base.apc} ({apcSource}) | {rr} | **${baseValueUsed}** | {baseGapPct} |
 | Bull | {bull.apc} | {bull.rr} | ${bull.value} | {upsidePct} |
 
 - Equity per share ${E} · median payout {payoutMedian} ({dividends + net buybacks | dividends only})

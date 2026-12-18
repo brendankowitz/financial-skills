@@ -95,7 +95,7 @@ Work in a scratch directory, `./value-work/screen-<date>/`.
    | Distress | Altman Z < 1.81 rejects (non-financials); 1.81–2.99 warns |
    | Manipulation | Beneish M > −1.78 warns and calls for manual review |
    | Strength | Piotroski F ≤ 3 rejects; 4–6 warns (not gated for financials) |
-   | Leverage | Net debt/FCF ≥ 3 rejects (non-financials) |
+   | Leverage | Net debt/FCF ≥ 3, or net debt with FCF ≤ 0, rejects (non-financials). Not tested, with a warning, when FCF or debt is missing |
    | Price | Shortlist needs price ≤ StockVal × (1 − band) |
 
 6. **News and filing flags.** For shortlist and watchlist names only:
@@ -115,9 +115,11 @@ Work in a scratch directory, `./value-work/screen-<date>/`.
      StockVal × (1 − band).
    - Save `<work>/screen-results.json` (the valuekit output) for the evaluator.
 
-8. **Optional Alpaca watchlist.** Only if the user asks: call `create_watchlist` with
-   `name: "Value shortlist <date>"` and the shortlist symbols, or `update_watchlist_by_id` for an
-   existing one.
+8. **Optional Alpaca watchlist.** Only if the user asks:
+   - **New list:** call `create_watchlist` with `name: "Value shortlist <date>"` and the shortlist
+     symbols.
+   - **Existing list:** use `add_asset_to_watchlist_by_id` for each symbol. `update_watchlist_by_id`
+     **replaces** the whole list, so use it only with the merged list from `get_watchlists`.
 
 ## Interpreting results
 

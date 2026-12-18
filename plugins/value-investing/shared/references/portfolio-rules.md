@@ -42,7 +42,9 @@ not McNiven's rules: his diversification chapter could not be verified.
 | `minTradeNotional` | 25 | Ignore trades smaller than this |
 | `benchmark` | SPY | Beta and tracking error |
 
-The check cadence is **every two weeks**. Monitoring more often only adds churn for single stocks.
+The default check cadence is **every two weeks**, as in Daryanani. Vanguard's daily monitoring was
+studied on asset classes. With single stocks, a wide band matters more than the monitoring frequency:
+more frequent checks are fine as long as trades fire only on band breaches.
 
 ## Metrics
 

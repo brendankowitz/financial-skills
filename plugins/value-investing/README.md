@@ -7,9 +7,9 @@ bars, news, corporate actions, positions, watchlists, paper orders).
 
 | Skill | What it does |
 |---|---|
-| `value-candidate-screener` | Universe → shortlist / watchlist / rejects. Gates: normalised ROE > required return over 5 years (McNiven), persistence, Altman Z, Beneish M, Piotroski F, leverage, and price at least 15% below StockVal value. Can save an Alpaca watchlist |
+| `value-candidate-screener` | Universe → shortlist / watchlist / rejects. Gates: normalised ROE > required return over 5 years (McNiven), persistence, Altman Z distress, Piotroski F ≤ 3, net debt/FCF ≥ 3, and price at least 15% below StockVal value. Beneish M is a warning only. Can save an Alpaca watchlist |
 | `company-value-evaluator` | One company → report with a 0–100 score, bear/base/bull StockVal values, upside and downside, implied return, RR sensitivity, confidence grade and BUY/HOLD/SELL. The required margin of safety widens as confidence falls |
-| `portfolio-diversification-audit` | Alpaca positions → diversification scorecard (holdings count, HHI and effective N, sector and industry caps, Ledoit-Wolf correlation, risk contributions), value overlay, and band-based, wash-sale-aware rebalancing proposals. Paper orders are placed only on explicit confirmation |
+| `portfolio-diversification-audit` | Alpaca positions → diversification scorecard (holdings count, HHI and effective N, sector and industry caps, Ledoit-Wolf-shrunk covariance, sample pairwise correlation, risk contributions), value overlay, and band-based, wash-sale-aware rebalancing proposals. Paper orders are placed only on explicit confirmation |
 
 The skills chain: **screen → evaluate → audit**.
 
@@ -49,8 +49,9 @@ fewer than 3 years of data or fundamentals more than 15 months old.
   - his philosophy on valuation versus speculation, dividend huggers and analyst calls.
 - **Practitioner extensions** (Strawman/Clime): the ±15% bands, the implied return, and the
   RR = deposit rate + premium construction.
-- **This plugin's fallbacks** (labelled in every output): the forensic gates, persistence and
-  leverage rules, score weights, scenario rules, confidence model, and the rating bands (after
+- **This plugin's fallbacks** (labelled in the references and report templates): the forensic gates, persistence and
+  leverage rules, the default RR of 10%, score weights, scenario rules (including the
+  falling-NROE midpoint haircut and the ROIC fallback), confidence model, and the rating bands (after
   Morningstar's uncertainty logic). It also supplies the diversification and rebalancing defaults
   (DeMiguel et al., Campbell et al., Bessembinder, Daryanani, Vanguard).
 

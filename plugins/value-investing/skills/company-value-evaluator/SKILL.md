@@ -75,8 +75,10 @@ Work in `./value-work/<TICKER>-<date>/`.
    - gains or losses on disposals, impairments and write-downs;
    - litigation settlements, restructuring charges, tax-law one-offs, and large mark-to-market items.
 
-   Put them in `context.unusualItems` as `{"FY": amount}`, in the same units as the fundamentals file,
-   after tax, positive = a gain to remove. List each item with its source. If you find none, say "no
+   Put them in `context.unusualItems` as `{"<fy>": amount}`, in the same units as the fundamentals file,
+   after tax, positive = a gain to remove. Each key must equal a `years[].fy` label exactly, for example
+   `"2024"` (or `"yyyy-MM"` where the EDGAR file disambiguated two years). valuekit warns about keys that
+   don't match. List each item with its source. If you find none, say "no
    adjustments" explicitly.
 
 4. **News and filings.**
@@ -100,7 +102,8 @@ Work in `./value-work/<TICKER>-<date>/`.
 
 7. **Run the evaluation.**
    - Run `VK evaluate <T>.fundamentals.json --price <p> --rr <rr> --context context.json --asof <today>`.
-   - Exit code 2 means a refusal; report it.
+   - Exit code 2 means a refusal and exit code 3 an error; report it. A HOLD with the reason "would
+     qualify for BUY, but …" means critical data is missing: fill it and re-run.
    - Read `flags` and `warnings`. When `overridesReviewed` should be set because the user reviewed a
      flag, re-run with it set and say so.
 
@@ -131,8 +134,9 @@ Work in `./value-work/<TICKER>-<date>/`.
 These are the fields that other skills and the user rely on:
 
 - `rating`, `ratingReasons`, `score`, `confidence.grade` and `confidence.value`.
-- `valuation`: `scenarios.{bear,base,bull}.value`, `upsidePct`, `downsidePct`, `baseGapPct`,
-  `impliedReturn`, `rrSensitivity`.
+- `valuation`: `method`, `baseValueUsed` (the value behind the rating), `scenarios.{bear,base,bull}.value`,
+  `upsidePct`, `downsidePct`, `baseGapPct`, `impliedReturn`, `rrSensitivity`. In ROIC-fallback mode, every
+  one of these uses the ROIC basis.
 - `flags` and `warnings`.
 
 ## Common pitfalls

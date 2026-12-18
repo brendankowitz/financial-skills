@@ -59,21 +59,19 @@ With E = $10, APC = 20%, RR = 10% and payout 50%, D = 10% and RI = 10%.
 - **RR 15%:** V = 10 × (1.333 × 0.10 + 0.10) / 0.15 = **$15.56**
 
 A 5-point change in RR roughly halves the value. **Always show RR sensitivity.** Run
-`valuekit stockval --equity 10 --apc 0.20 --rr 0.10 --payout 0.5` to reproduce this.
+`valuekit stockval --equity 10 --apc 0.20 --rr 0.10 --payout 0.5` to reproduce the first value, and add `--rr 0.15` for the second.
 
 ## Practitioner extensions (NOT McNiven's — label them)
 
 - **Strawman community bands.** Buy below 15% under value, hold within ±15%, and reduce above 15%
   over value. These are "illustrative". `valuekit` reports them as `communityBandRating`.
-- **RR construction.** One practitioner uses the term-deposit rate (~5%) plus a 3–5% premium: about
-  10% for steady businesses and 12–15% for cyclicals and small caps. Raise RR when earnings are less
-  predictable. Today, take the risk-free rate from FRED (3-month T-bill or 10-year Treasury) through
-  web research.
+- **RR construction.** One practitioner uses the term-deposit rate (about 5% when written) plus a 3–5%
+  premium: about 10% for steady businesses and 12–15% for cyclicals and small caps. Raise RR when
+  earnings are less predictable. Take the current risk-free rate from FRED (3-month T-bill or 10-year
+  Treasury) through web research.
 - **Implied return.** Solve for the RR that makes V equal the price, then compare it with your hurdle
   (`impliedReturn`).
 - **Haircut APC.** Clime/Montgomery used a "conservative" 33% ROE for a business earning 43%+.
-  `valuekit` applies a milder haircut automatically: when the latest NROE is below the 5-year median,
-  the base APC is set midway between them.
 
 ## This plugin's scenario rules (fallback design)
 
@@ -86,6 +84,16 @@ A 5-point change in RR roughly halves the value. **Always show RR sensitivity.**
 Payout = the median payout over the review period. By default, payout counts **dividends plus net
 buybacks**, because both leave equity. Set `payoutIncludesBuybacks: false` to use dividends only, as
 McNiven's D does.
+
+The falling-NROE haircut is this plugin's rule: when the latest NROE is below the 5-year median, the base APC
+is set midway between them.
+
+**ROIC fallback (plugin rule).** When equity/assets is 10% or less (for financials, when equity is 0 or
+less), all three scenarios use:
+- ROIC = EBIT × (1 − 21%) ÷ (equity + debt − cash);
+- E = invested capital per share;
+- APC drawn from the ROIC series by the same rules as above;
+- value = StockVal(E, APC) − net debt per share.
 
 ## Where StockVal breaks (say so in reports)
 

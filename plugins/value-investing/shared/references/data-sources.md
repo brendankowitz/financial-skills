@@ -26,8 +26,8 @@ from each `SKILL.md`. Run it as follows:
 dotnet run <plugin>/shared/scripts/valuekit.cs -- <command> ...
 ```
 
-- Needs the .NET 10 SDK (`dotnet --version` should report 10.x). The first run compiles, which takes
-  about 5 seconds; later runs are fast.
+- Needs the .NET 10 SDK (`dotnet --version` should report 10.x). The first run compiles it, which takes
+  a few seconds; later runs are fast.
 - If `dotnet` is missing, ask the user whether to install it (https://dot.net). Otherwise do the
   arithmetic manually from the formulas in these references and **show your working**. Never present
   numbers you did not compute.
@@ -55,19 +55,19 @@ name.
 | Tool | Used for | Notes |
 |---|---|---|
 | `get_stock_snapshot` | Latest price for many symbols at once | Save the raw output as `prices.json`; valuekit reads `latestTrade.p` |
-| `get_stock_bars` | Volatility, drawdown, correlations | `timeframe: "1Week"`, `adjustment: "all"`, `days: 1095` (3 years) or `1826` (5 years). `limit` counts data points across **all** symbols (max 10000), so batch about 30 symbols per call for 3 years of weekly bars, and follow `next_page_token` |
+| `get_stock_bars` | Volatility, drawdown, correlations | `timeframe: "1Week"`, `adjustment: "all"`, `days: 1095` (3 years) or `1826` (5 years), `limit: 10000`. `limit` counts data points across **all** symbols, so batch about 30 symbols per call (about 4,700 weekly bars). The MCP tool takes no page token: if the response has a non-null `next_page_token`, split the batch into fewer symbols or `start`/`end` ranges |
 | `get_news` | 90-day news per ticker | `symbols`, `start` (YYYY-MM-DD), `limit` up to 50, `page_token` |
 | `get_corporate_actions` | Splits, spin-offs, special dividends | Data-adjustment flags |
 | `get_asset` | Check the ticker is active and tradable | |
 | `get_all_positions` | Portfolio holdings | `qty`, `market_value`, `cost_basis`, `current_price` |
 | `get_account_info` | Cash and equity | |
 | `get_account_activities_by_type` | Recent fills, for wash-sale windows | `activity_type: "FILL"`, `after` = 31 days ago |
-| `create_watchlist` / `update_watchlist_by_id` | Save screener output | Read-only for the market; safe to use when asked |
+| `create_watchlist` / `add_asset_to_watchlist_by_id` | Save screener output | Safe when the user asks. `update_watchlist_by_id` **replaces** the symbol list, so fetch the current list with `get_watchlists` first and pass the merged list, or add symbols one at a time |
 | `get_clock` | Is the market open? | Before any proposed order |
 | `place_stock_order` | **Only** after the user explicitly confirms each proposed trade list | Paper account only. Pass `client_order_id` for idempotency |
 
-On the free plan, Alpaca's market data is the IEX feed at 200 calls per minute. Historical queries
-exclude the most recent 15 minutes. Alpaca has **no fundamentals**: fundamentals always come from
+At the time of writing (late 2026), Alpaca's free plan gives the IEX feed at 200 calls per minute, and
+historical queries exclude the most recent 15 minutes. Check Alpaca's pricing page for current limits. Alpaca has **no fundamentals**: fundamentals always come from
 EDGAR or web research.
 
 ### Getting tool output into a file
