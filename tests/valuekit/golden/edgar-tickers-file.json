@@ -1,0 +1,44 @@
+[
+  {
+    "ticker": "KO",
+    "status": "ok",
+    "source": "edgar",
+    "file": "out/KO.fundamentals.json",
+    "years": 5,
+    "notes": [
+      "fallback XBRL concept used: totalLiabilities<-assets minus total equity (FY2021, FY2022, FY2023, FY2024, FY2025) - check comparability, e.g. basic vs diluted shares or equity incl. non-controlling interest",
+      "unusualItems is not available from XBRL: review the 10-K (or news) and set after-tax unusual gains (+) / losses (-) per year before trusting NROE.",
+      "totalDebt excludes operating-lease liabilities."
+    ]
+  },
+  {
+    "ticker": "MSFT",
+    "status": "ok",
+    "source": "edgar",
+    "file": "out/MSFT.fundamentals.json",
+    "years": 5,
+    "notes": [
+      "fallback XBRL concept used: depreciation<-Depreciation (FY2022, FY2023, FY2024, FY2025, FY2026) - check comparability, e.g. basic vs diluted shares or equity incl. non-controlling interest",
+      "fallback XBRL concept used: dividendsPaid<-PaymentsOfDividendsCommonStock (FY2022, FY2023, FY2024, FY2025, FY2026) - check comparability, e.g. basic vs diluted shares or equity incl. non-controlling interest",
+      "fallback XBRL concept used: interestExpense<-InterestExpenseNonoperating (FY2025, FY2026) - check comparability, e.g. basic vs diluted shares or equity incl. non-controlling interest",
+      "fallback XBRL concept used: revenue<-RevenueFromContractWithCustomerExcludingAssessedTax (FY2022, FY2023, FY2024, FY2025, FY2026) - check comparability, e.g. basic vs diluted shares or equity incl. non-controlling interest",
+      "unusualItems is not available from XBRL: review the 10-K (or news) and set after-tax unusual gains (+) / losses (-) per year before trusting NROE.",
+      "totalDebt excludes operating-lease liabilities."
+    ]
+  },
+  {
+    "ticker": "SNA",
+    "status": "ok",
+    "source": "edgar",
+    "file": "out/SNA.fundamentals.json",
+    "years": 5,
+    "notes": [
+      "fallback XBRL concept used: interestExpense<-InterestExpenseNonoperating (FY2024, FY2026) - check comparability, e.g. basic vs diluted shares or equity incl. non-controlling interest",
+      "fallback XBRL concept used: ppe<-PropertyPlantAndEquipmentAndFinanceLeaseRightOfUseAssetAfterAccumulatedDepreciationAndAmortization (FY2022, FY2023, FY2024, FY2026) - check comparability, e.g. basic vs diluted shares or equity incl. non-controlling interest",
+      "fallback XBRL concept used: shareIssuance<-ProceedsFromStockOptionsExercised (FY2022, FY2023, FY2024, FY2026) - check comparability, e.g. basic vs diluted shares or equity incl. non-controlling interest",
+      "unusualItems is not available from XBRL: review the 10-K (or news) and set after-tax unusual gains (+) / losses (-) per year before trusting NROE.",
+      "totalDebt excludes operating-lease liabilities.",
+      "missing in at least one of the last 5 years: capex - fill from the filing or a secondary source if material."
+    ]
+  }
+]

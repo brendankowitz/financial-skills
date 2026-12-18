@@ -18,19 +18,19 @@ list with reasons. Shortlisted names go to `company-value-evaluator`.
 **Shared files.** All paths below are relative to the plugin root, two directories above this
 file.
 
-**Setup, if this file was loaded on its own.** If `../../shared/` is not next to this SKILL.md (for
-example, a single SKILL.md loaded in Claude Duet or a Copilot SDK agent), run Step 1 of the
-`value-investing` entry skill first. If you don't have it, fetch
+**Setup, if this file was loaded on its own.** If `../../shared/` is not next to this SKILL.md, run
+Step 1 of the `value-investing` entry skill first. It is at `../value-investing/SKILL.md`, or at
 `https://raw.githubusercontent.com/brendankowitz/financial-skills/main/plugins/value-investing/skills/value-investing/SKILL.md`.
-That step downloads the toolkit to `./value-work/.kit/financial-skills/plugins/value-investing` (use it
-as the plugin root) and a prebuilt calculator to `./value-work/.kit/bin/vk`, which needs no .NET SDK.
+That step finds or downloads the toolkit; use the folder it reports as `ROOT` as the plugin root. It
+also writes the launcher `./value-work/.kit/vk`, which runs `valuekit.py` with Python 3 (standard
+library only, nothing to install).
 
 | File | Use |
 |---|---|
 | `shared/references/stockval.md` | The method, and which parts are McNiven's |
 | `shared/references/data-sources.md` | The source ladder, Alpaca tool names and SEC rules (read before fetching) |
 | `shared/references/news-taxonomy.md` | Classifying news and filings |
-| `shared/scripts/valuekit.cs` | The calculator. Below, `VK` = `./value-work/.kit/bin/vk` once set up (prebuilt binary or `dotnet run`), else `dotnet run <plugin>/shared/scripts/valuekit.cs --` |
+| `shared/scripts/valuekit.py` | The calculator (Python 3.9+, standard library only). Below, `VK` = `./value-work/.kit/vk` once set up, else `python3 <plugin>/shared/scripts/valuekit.py`. `dotnet run <plugin>/shared/scripts/valuekit.cs --` is the equivalent .NET version |
 | `shared/templates/screen-report.md` | The output layout |
 
 ## Guardrails

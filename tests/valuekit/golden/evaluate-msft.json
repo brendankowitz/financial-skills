@@ -1,0 +1,332 @@
+{
+  "ticker": "MSFT",
+  "name": "MICROSOFT CORP",
+  "price": 439.64,
+  "latestFiscalYearEnd": "2026-06-30",
+  "dataSource": "SEC EDGAR companyfacts CIK0000789019",
+  "dataFetchedAt": "2026-12-18T01:56:30Z",
+  "rating": "HOLD",
+  "ratingReasons": [
+    "discount 17% < required 30%"
+  ],
+  "communityBandRating": "BUY",
+  "score": 82.4,
+  "confidence": {
+    "value": 71.7,
+    "grade": "Medium",
+    "requiredDiscountForBuy": 0.3,
+    "premiumForSell": 0.35,
+    "components": {
+      "dataCompleteness": 1,
+      "nroeStability": 0.8543,
+      "modelAgreement": 0.412,
+      "newsCertainty": 0.6
+    },
+    "meaning": "confidence in model inputs, not the probability that the rating is right"
+  },
+  "valuation": {
+    "method": "StockVal (McNiven)",
+    "equityPerShare": 59.57,
+    "rr": 0.1,
+    "payoutMedian": 0.4201,
+    "payoutIncludesBuybacks": true,
+    "nroeMedian5y": 0.3713,
+    "nroeLatest": 0.3404,
+    "nroeCv": 0.1457,
+    "nroeTrendPerYear": -0.0318,
+    "scenarios": {
+      "bear": {
+        "apc": 0.1945,
+        "rr": 0.12,
+        "value": 131.28,
+        "vsPrice": -0.7014
+      },
+      "base": {
+        "apc": 0.3559,
+        "rr": 0.1,
+        "value": 526.54,
+        "vsPrice": 0.1977,
+        "apcSource": "median haircut toward latest (falling NROE)"
+      },
+      "bull": {
+        "apc": 0.3713,
+        "rr": 0.09,
+        "value": 691.35,
+        "vsPrice": 0.5725
+      }
+    },
+    "baseValueUsed": 526.54,
+    "upsidePct": 0.5725,
+    "baseGapPct": 0.1977,
+    "downsidePct": -0.7014,
+    "priceRiskDownsidePct": -0.3027,
+    "marginOfSafety": 0.165,
+    "impliedReturn": 0.1104,
+    "impliedReturnNote": null,
+    "rrSensitivity": [
+      {
+        "rr": 0.08,
+        "value": 794.9
+      },
+      {
+        "rr": 0.1,
+        "value": 526.54
+      },
+      {
+        "rr": 0.12,
+        "value": 378.02
+      }
+    ]
+  },
+  "crossChecks": {
+    "ownerEarningsDcf": 217.26,
+    "dcfStartingGrowth": 0.15,
+    "fcfPerShare": 9.64,
+    "reverseDcfImpliedGrowth": 0.3368,
+    "multiplesValue": null
+  },
+  "subScores": [
+    {
+      "name": "profitabilityVsHurdle",
+      "weight": 20,
+      "score": 100,
+      "evidence": "5y median NROE 37.1% vs RR 10.0% (spread 27.1 pts), CV 0.15"
+    },
+    {
+      "name": "valuationMarginOfSafety",
+      "weight": 20,
+      "score": 64.8,
+      "evidence": "base value 526.54 vs price 439.64: margin of safety 16.5%"
+    },
+    {
+      "name": "businessQualityMoat",
+      "weight": 15,
+      "score": 90,
+      "evidence": "NROE > RR in 10/10 years; moat 4/5, runway 4/5"
+    },
+    {
+      "name": "financialStrength",
+      "weight": 15,
+      "score": 86.5,
+      "evidence": "Piotroski 6/9, Altman 7.98 (safe), net debt/FCF 0.3"
+    },
+    {
+      "name": "growthReinvestment",
+      "weight": 10,
+      "score": 94.6,
+      "evidence": "equity/share CAGR 20.4%, revenue CAGR 14.7%, sustainable growth 20.6%"
+    },
+    {
+      "name": "managementCapitalAllocation",
+      "weight": 10,
+      "score": 69.1,
+      "evidence": "share count CAGR -0.5%; capital allocation 3/5, management 4/5"
+    },
+    {
+      "name": "newsCatalystSentiment",
+      "weight": 5,
+      "score": 55,
+      "evidence": "net classified news score 10"
+    },
+    {
+      "name": "riskForensic",
+      "weight": 5,
+      "score": 78,
+      "evidence": "Beneish M -2.66, max drawdown 30%, volatility 26%"
+    }
+  ],
+  "forensics": {
+    "piotroskiF": 6,
+    "piotroskiSignalsTested": 9,
+    "piotroskiSignals": {
+      "roaPositive": true,
+      "cfoPositive": true,
+      "roaImproving": true,
+      "accruals": true,
+      "leverageFalling": true,
+      "currentRatioRising": false,
+      "noDilution": true,
+      "grossMarginRising": false,
+      "assetTurnoverRising": false
+    },
+    "altmanZ": 7.98,
+    "altmanZone": "safe",
+    "beneishM": -2.66,
+    "beneishParts": {
+      "DSRI": 0.982,
+      "GMI": 1.013,
+      "AQI": 0.87,
+      "SGI": 1.178,
+      "DEPI": 0.982,
+      "SGAI": null,
+      "LVGI": 0.9,
+      "TATA": -0.065
+    }
+  },
+  "priceRisk": {
+    "annualVolatility": 0.2641,
+    "maxDrawdown": 0.3027,
+    "observations": 60,
+    "barsPerYear": 12
+  },
+  "history": [
+    {
+      "fy": "2017",
+      "nroe": 0.2906,
+      "payout": 0.8969,
+      "equityPerShare": 11.2,
+      "roic": 0.1379,
+      "debtToEquity": 0.9827,
+      "interestCover": 13.1,
+      "fcf": 31378000000,
+      "grossMargin": 0.6452,
+      "operatingMargin": 0.3006,
+      "revenue": 96571000000,
+      "netIncome": 25489000000,
+      "unusualItems": null
+    },
+    {
+      "fy": "2018",
+      "nroe": 0.1945,
+      "payout": 1,
+      "equityPerShare": 10.61,
+      "roic": 0.1884,
+      "debtToEquity": 0.9217,
+      "interestCover": 12.8,
+      "fcf": 32252000000,
+      "grossMargin": 0.6525,
+      "operatingMargin": 0.3177,
+      "revenue": 110360000000,
+      "netIncome": 16571000000,
+      "unusualItems": null
+    },
+    {
+      "fy": "2019",
+      "nroe": 0.4241,
+      "payout": 0.8209,
+      "equityPerShare": 13.2,
+      "roic": 0.208,
+      "debtToEquity": 0.7053,
+      "interestCover": 16,
+      "fcf": 38260000000,
+      "grossMargin": 0.659,
+      "operatingMargin": 0.3414,
+      "revenue": 125843000000,
+      "netIncome": 39240000000,
+      "unusualItems": null
+    },
+    {
+      "fy": "2020",
+      "nroe": 0.4014,
+      "payout": 0.8302,
+      "equityPerShare": 15.4,
+      "roic": 0.249,
+      "debtToEquity": 0.5353,
+      "interestCover": 20.4,
+      "fcf": 45234000000,
+      "grossMargin": 0.6778,
+      "operatingMargin": 0.3703,
+      "revenue": 143015000000,
+      "netIncome": 44281000000,
+      "unusualItems": null
+    },
+    {
+      "fy": "2021",
+      "nroe": 0.4708,
+      "payout": 0.689,
+      "equityPerShare": 18.66,
+      "roic": 0.2971,
+      "debtToEquity": 0.4095,
+      "interestCover": 29.8,
+      "fcf": 56118000000,
+      "grossMargin": 0.6893,
+      "operatingMargin": 0.4159,
+      "revenue": 168088000000,
+      "netIncome": 61271000000,
+      "unusualItems": null
+    },
+    {
+      "fy": "2022",
+      "nroe": 0.4715,
+      "payout": 0.6735,
+      "equityPerShare": 22.09,
+      "roic": 0.3255,
+      "debtToEquity": 0.2989,
+      "interestCover": 40.4,
+      "fcf": 65149000000,
+      "grossMargin": 0.684,
+      "operatingMargin": 0.4206,
+      "revenue": 198270000000,
+      "netIncome": 72738000000,
+      "unusualItems": null
+    },
+    {
+      "fy": "2023",
+      "nroe": 0.3882,
+      "payout": 0.5553,
+      "equityPerShare": 27.6,
+      "roic": 0.3197,
+      "debtToEquity": 0.2291,
+      "interestCover": 45,
+      "fcf": 59475000000,
+      "grossMargin": 0.6892,
+      "operatingMargin": 0.4177,
+      "revenue": 211915000000,
+      "netIncome": 72361000000,
+      "unusualItems": null
+    },
+    {
+      "fy": "2024",
+      "nroe": 0.3713,
+      "payout": 0.4201,
+      "equityPerShare": 35.95,
+      "roic": 0.2865,
+      "debtToEquity": 0.1923,
+      "interestCover": 37.3,
+      "fcf": 74071000000,
+      "grossMargin": 0.6976,
+      "operatingMargin": 0.4464,
+      "revenue": 245122000000,
+      "netIncome": 88136000000,
+      "unusualItems": null
+    },
+    {
+      "fy": "2025",
+      "nroe": 0.3328,
+      "payout": 0.3972,
+      "equityPerShare": 46.01,
+      "roic": 0.2849,
+      "debtToEquity": 0.1256,
+      "interestCover": 53.9,
+      "fcf": 71611000000,
+      "grossMargin": 0.6882,
+      "operatingMargin": 0.4562,
+      "revenue": 281724000000,
+      "netIncome": 101832000000,
+      "unusualItems": null
+    },
+    {
+      "fy": "2026",
+      "nroe": 0.3404,
+      "payout": 0.3492,
+      "equityPerShare": 59.36,
+      "roic": 0.2656,
+      "debtToEquity": 0.0911,
+      "interestCover": 50.9,
+      "fcf": 66987000000,
+      "grossMargin": 0.6794,
+      "operatingMargin": 0.4678,
+      "revenue": 331839000000,
+      "netIncome": 133749000000,
+      "unusualItems": null
+    }
+  ],
+  "flags": [],
+  "warnings": [
+    "no unusual-item adjustments supplied: NROE equals reported ROE",
+    "Beneish: neutral values substituted for: SGAI",
+    "unusualItems is not available from XBRL: review the 10-K (or news) and set after-tax unusual gains (+) / losses (-) per year before trusting NROE.",
+    "totalDebt excludes operating-lease liabilities."
+  ],
+  "disclaimer": "Educational model output, not financial advice. Values are conditional on APC and RR assumptions and are highly sensitive to RR."
+}

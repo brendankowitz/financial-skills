@@ -1,0 +1,55 @@
+# Runs the valuekit conformance suite (tests/valuekit) against both implementations:
+#   - valuekit.cs, the reference, which also proves the committed golden files are current;
+#   - valuekit.py, the Python port that agent sandboxes run, on the oldest and newest supported Pythons and on
+#     Windows and macOS.
+# Offline: SEC and the data branch are served from fixtures on localhost.
+name: test-valuekit
+
+on:
+  push:
+    branches: [main]
+    paths: ['plugins/value-investing/shared/scripts/**', 'tests/valuekit/**', 'tools/**', '.github/workflows/test-valuekit.yml']
+  pull_request:
+    paths: ['plugins/value-investing/shared/scripts/**', 'tests/valuekit/**', 'tools/**', '.github/workflows/test-valuekit.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  csharp-reference:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Conformance suite (C#)
+        env:
+          DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+          DOTNET_NOLOGO: '1'
+        run: python tests/valuekit/run_tests.py --impl cs -v
+
+  python-port:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest,  python: '3.9' }
+          - { os: ubuntu-latest,  python: '3.11' }
+          - { os: ubuntu-latest,  python: '3.13' }
+          - { os: windows-latest, python: '3.12' }
+          - { os: macos-latest,   python: '3.12' }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Conformance suite (Python ${{ matrix.python }})
+        run: python tests/valuekit/run_tests.py --impl py -v
+      - name: Skill bundle builds
+        run: python tools/package_skills.py --out dist

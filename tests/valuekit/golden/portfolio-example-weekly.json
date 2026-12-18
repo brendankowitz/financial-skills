@@ -1,0 +1,196 @@
+{
+  "accountType": "taxable",
+  "totals": {
+    "invested": 8109,
+    "cash": 2500,
+    "cashPct": 0.2356
+  },
+  "settings": {
+    "targetN": 50,
+    "targetWeight": 0.02,
+    "cap": 0.04,
+    "band": 0.2,
+    "sectorCap": 0.25,
+    "industryCap": 0.15,
+    "minSectors": 8,
+    "tiltByScore": false
+  },
+  "concentration": {
+    "holdings": 2,
+    "hhi": 0.5036,
+    "effectiveN": 2,
+    "topWeights": [
+      {
+        "symbol": "MSFT",
+        "weight": 0.5422
+      },
+      {
+        "symbol": "KO",
+        "weight": 0.4578
+      }
+    ],
+    "sectors": {
+      "Information Technology": 0.5422,
+      "Consumer Staples": 0.4578
+    },
+    "industries": {
+      "Software": 0.5422,
+      "Beverages": 0.4578
+    }
+  },
+  "risk": {
+    "observations": 155,
+    "barsPerYear": 52,
+    "ledoitWolfShrinkage": 0.5279,
+    "annualVolatilityModel": 0.1401,
+    "annualVolatilityHistorical": 0.1329,
+    "annualReturnHistorical": 0.2968,
+    "maxDrawdown": 0.0934,
+    "sharpe": 1.93,
+    "sortino": 3.6,
+    "coverageWeight": 1,
+    "beta": 0.03,
+    "trackingError": 0.2425,
+    "benchmark": "SPY"
+  },
+  "correlation": {
+    "averagePairwise": -0.1749,
+    "diversificationRatio": 1.47
+  },
+  "riskContributions": [
+    {
+      "symbol": "MSFT",
+      "weight": 0.5422,
+      "riskContributionPct": 0.5738,
+      "ratio": 1.06,
+      "annualVol": 0.2032,
+      "flag": false
+    },
+    {
+      "symbol": "KO",
+      "weight": 0.4578,
+      "riskContributionPct": 0.4262,
+      "ratio": 0.93,
+      "annualVol": 0.2099,
+      "flag": false
+    }
+  ],
+  "valueOverlay": {
+    "weightedScore": 82.4,
+    "weightInSellRated": 0,
+    "unrated": 1
+  },
+  "scorecard": [
+    {
+      "rule": "holdings count",
+      "value": 2,
+      "threshold": ">= 50 (extreme diversification); >= 30 minimum",
+      "status": "fail",
+      "detail": null
+    },
+    {
+      "rule": "effective N (1/HHI)",
+      "value": 1.9859,
+      "threshold": ">= 0.7 x N and >= 30",
+      "status": "fail",
+      "detail": null
+    },
+    {
+      "rule": "position cap",
+      "value": 0.5422,
+      "threshold": "<= 4.0% (2x target)",
+      "status": "fail",
+      "detail": "MSFT 54.2%, KO 45.8%"
+    },
+    {
+      "rule": "position floor",
+      "value": 0.4578,
+      "threshold": ">= 1.00% (0.5x target)",
+      "status": "pass",
+      "detail": null
+    },
+    {
+      "rule": "sector count",
+      "value": 2,
+      "threshold": ">= 8 of 11 GICS sectors",
+      "status": "fail",
+      "detail": null
+    },
+    {
+      "rule": "sector cap",
+      "value": 0.5422,
+      "threshold": "<= 25%",
+      "status": "fail",
+      "detail": "Information Technology 54%, Consumer Staples 46%"
+    },
+    {
+      "rule": "industry cap",
+      "value": 0.5422,
+      "threshold": "<= 15%",
+      "status": "fail",
+      "detail": "Software 54%, Beverages 46%"
+    },
+    {
+      "rule": "average pairwise correlation",
+      "value": -0.1749,
+      "threshold": "<= 0.5",
+      "status": "pass",
+      "detail": null
+    },
+    {
+      "rule": "diversification ratio",
+      "value": 1.4723,
+      "threshold": ">= 1.4 (higher is better)",
+      "status": "pass",
+      "detail": null
+    },
+    {
+      "rule": "risk contribution",
+      "value": 0,
+      "threshold": "no name > 2x its weight share",
+      "status": "pass",
+      "detail": null
+    },
+    {
+      "rule": "weight in SELL-rated names",
+      "value": 0,
+      "threshold": "<= 10%",
+      "status": "pass",
+      "detail": null
+    }
+  ],
+  "proposedTrades": [
+    {
+      "symbol": "KO",
+      "side": "buy",
+      "notional": 1591.9,
+      "approxQty": 17.151,
+      "fullExit": false,
+      "reason": "weight 34.99% below band edge 40.00% (target 50.00%); add to edge; cash routed to underweight (toward target)",
+      "taxNotes": []
+    },
+    {
+      "symbol": "MSFT",
+      "side": "buy",
+      "notional": 908.1,
+      "approxQty": 2.065,
+      "fullExit": false,
+      "reason": "cash routed to underweight (toward target)",
+      "taxNotes": []
+    }
+  ],
+  "after": {
+    "holdings": 2,
+    "hhi": 0.5,
+    "effectiveN": 2,
+    "maxWeight": 0.5,
+    "maxSector": 0.5,
+    "cashAfter": 0
+  },
+  "warnings": [
+    "1 holdings have no company-value-evaluator rating: KO",
+    "with 2 names equal weight is 50.0%, above the 4.0% cap - add names (run value-candidate-screener) rather than forcing sales to cash"
+  ],
+  "status": "PROPOSAL - NOT EXECUTED",
+  "disclaimer": "Educational output, not financial or tax advice. Trades are proposals for a paper account; nothing was executed."
+}

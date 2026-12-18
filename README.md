@@ -9,7 +9,7 @@ with thin per-platform manifests.
 
 | Plugin | Contents | License |
 |---|---|---|
-| `value-investing` | Brian McNiven's **StockVal** method turned into an entry skill (`value-investing`: setup and routing, which works even when loaded as a single SKILL.md) and three workflow skills: `value-candidate-screener`, `company-value-evaluator` (score, upside/downside, confidence, BUY/HOLD/SELL) and `portfolio-diversification-audit` (MPT diversification scorecard plus band-based, wash-sale-aware rebalancing). Uses SEC EDGAR and web research for fundamentals, and the **Alpaca paper-trading MCP** for prices, news, positions, watchlists and (on explicit confirmation) paper orders. Calculations live in a .NET 10 file-based app (`valuekit.cs`), which is also published as self-contained binaries, so no SDK is needed. See [plugins/value-investing/README.md](plugins/value-investing/README.md). | MIT |
+| `value-investing` | Brian McNiven's **StockVal** method turned into an entry skill (`value-investing`: setup and routing, which works even when loaded as a single SKILL.md) and three workflow skills: `value-candidate-screener`, `company-value-evaluator` (score, upside/downside, confidence, BUY/HOLD/SELL) and `portfolio-diversification-audit` (MPT diversification scorecard plus band-based, wash-sale-aware rebalancing). Uses SEC EDGAR and web research for fundamentals, and the **Alpaca paper-trading MCP** for prices, news, positions, watchlists and (on explicit confirmation) paper orders. Calculations live in `valuekit.py`, a Python 3 standard-library script that runs in agent sandboxes with no install step. An equivalent .NET 10 file-based app, `valuekit.cs`, is kept identical by a shared test suite. See [plugins/value-investing/README.md](plugins/value-investing/README.md). | MIT |
 
 Skills auto-apply by description and can be invoked with a slash command (`/value-investing`, `/value-candidate-screener`,
 `/company-value-evaluator`, `/portfolio-diversification-audit`).
@@ -38,17 +38,22 @@ claude plugin install value-investing@financial-skills
 
 Then run `/reload`.
 
-### Claude Duet, Copilot SDK agents (grokbot) and sandboxes
+### Claude Duet, Claude.ai, Copilot SDK agents, Grok and other sandboxes
 
-Load `plugins/value-investing/skills/value-investing/SKILL.md` on its own; it bootstraps the rest. For
-the Copilot SDK, point `SkillDirectories` at `plugins/value-investing/skills`. Network hosts, Alpaca tool
-name mapping and maintainer steps (releases, the nightly `data` branch) are in
+- **Claude.ai and Claude Duet** (which inherits the account's skills): upload `value-investing.zip` as a
+  custom skill. It is a self-contained bundle: get it from a release, or build it with
+  `python3 tools/package_skills.py`.
+- **Copilot SDK:** point `SkillDirectories` at `plugins/value-investing/skills`.
+- **Grok Build:** copy the skills into `~/.grok/skills/`.
+- **Anything else:** the entry `SKILL.md` alone bootstraps the rest when the shell can reach GitHub.
+
+Research notes, Alpaca tool-name mapping, network hosts and maintainer steps are in
 [docs/agent-compatibility.md](docs/agent-compatibility.md).
 
 ### Prerequisites
 
-- valuekit: the prebuilt binary that the skills download from GitHub Releases, **or** the
-  [.NET 10 SDK](https://dot.net).
+- Python 3.9+ for `valuekit.py` (standard library only; nothing to install). The
+  [.NET 10 SDK](https://dot.net) can run the equivalent `valuekit.cs` instead.
 - An Alpaca MCP server connected to a **paper** account.
 - Fundamentals come from this repo's nightly `data` branch (`raw.githubusercontent.com`), with SEC
   EDGAR (`data.sec.gov`, `www.sec.gov`) as the fallback. EDGAR needs a contact (name and email). The
@@ -67,10 +72,13 @@ plugins/<plugin>/
   .kimi-plugin/plugin.json             Kimi manifest
   skills/<skill>/SKILL.md              Skills (name + description frontmatter only, for portability)
   shared/{references,scripts,templates}  Material shared by the plugin's skills, linked by relative path
-.github/workflows/release-valuekit.yml   Tag valuekit-v* -> self-contained valuekit binaries + SHA256SUMS in a Release
+.github/workflows/test-valuekit.yml      Conformance suite: valuekit.cs (reference) and valuekit.py (3.9-3.13, Linux/Windows/macOS)
+.github/workflows/package-skills.yml     Builds the self-contained skill bundle (dist/value-investing.zip); attaches it to v* releases
+tests/valuekit/                         Cases, fixtures (incl. trimmed SEC responses) and golden outputs; run_tests.py
+tools/package_skills.py                 Builds the skill bundle
 .github/workflows/refresh-fundamentals.yml  Nightly SEC EDGAR fetch for data/tickers.txt -> `data` branch
 data/tickers.txt                       Tickers kept fresh on the `data` branch
-docs/agent-compatibility.md            Claude Duet, Copilot SDK (grokbot) and sandbox notes
+docs/agent-compatibility.md            Claude Duet, Claude API, Copilot SDK and Grok research, decisions and setup
 ```
 
 When you add a plugin, list it in all three marketplace files and in `kimi.plugin.json`.

@@ -21,8 +21,8 @@
 //   dotnet run valuekit.cs -- bars AAPL,MSFT,SPY --out bars.json [--years 3] [--timeframe 1Week]   (optional: direct Alpaca REST
 //                              when APCA_API_KEY_ID/APCA_API_SECRET_KEY are set; otherwise save MCP get_stock_bars output)
 //
-// The same file publishes as a self-contained single-file binary (see .github/workflows/release-valuekit.yml), so
-// `valuekit <cmd>` and `dotnet run valuekit.cs -- <cmd>` behave identically.
+// valuekit.py next to this file is a Python 3 standard-library port for sandboxes without the .NET SDK. Both must
+// produce the same JSON: tests/valuekit/run_tests.py checks them against shared golden files (generated from this file).
 //
 // Formulas and their provenance are documented in ../references/*.md. Educational use only - not financial advice.
 
@@ -141,6 +141,9 @@ static class Kit
 {
     public const string Version = "0.2.0";
     public const string DefaultDataUrl = "https://raw.githubusercontent.com/brendankowitz/financial-skills/data";
+    // VALUEKIT_SEC_URL replaces both SEC hosts (used by the offline tests); VALUEKIT_CACHE_DIR moves the EDGAR cache.
+    public static string SecWww => Environment.GetEnvironmentVariable("VALUEKIT_SEC_URL")?.TrimEnd('/') is { Length: > 0 } u ? u : "https://www.sec.gov";
+    public static string SecData => Environment.GetEnvironmentVariable("VALUEKIT_SEC_URL")?.TrimEnd('/') is { Length: > 0 } u ? u : "https://data.sec.gov";
     public static readonly JsonSerializerOptions FileJson = new() { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     public static string GlobalConfigPath =>
@@ -388,7 +391,7 @@ sealed class Fundamentals
         var n = JsonNode.Parse(File.ReadAllText(path)) ?? throw new UsageException($"{path}: empty JSON");
         var f = new Fundamentals
         {
-            Ticker = n["ticker"]?.GetValue<string>() ?? Path.GetFileNameWithoutExtension(path).ToUpperInvariant(),
+            Ticker = n["ticker"]?.GetValue<string>() ?? TickerFromFileName(path),
             Name = n["name"]?.GetValue<string>() ?? "",
             Cik = n["cik"]?.ToString(),
             Currency = n["currency"]?.GetValue<string>() ?? "USD",
@@ -420,6 +423,15 @@ sealed class Fundamentals
         }
         f.Years = f.Years.OrderBy(y => y.End ?? DateTime.MinValue).ThenBy(y => y.Fy).ToList();
         return f;
+    }
+
+    // "AAPL.fundamentals.json" -> "AAPL" (the naming used by fetch/edgar); any other file loses only its extension.
+    static string TickerFromFileName(string path)
+    {
+        const string suffix = ".fundamentals.json";
+        var name = Path.GetFileName(path);
+        var stem = name.EndsWith(suffix, StringComparison.OrdinalIgnoreCase) ? name[..^suffix.Length] : Path.GetFileNameWithoutExtension(name);
+        return stem.ToUpperInvariant();
     }
 
     public JsonObject ToJson() => new()
@@ -477,6 +489,10 @@ static class J
 
     public static int? Int(JsonNode? n) => Num(n) is { } d ? (int)d : null;
     public static string? Str(JsonNode? n) => n is JsonValue v && v.TryGetValue<string>(out var s) ? s : n?.ToString();
+
+    // Dates supplied by the caller are UTC: a "Z"/offset is converted to UTC and a bare date stays as written, so results
+    // never depend on the machine's time zone.
+    public static DateTime UtcDate(string s) => DateTime.Parse(s, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal);
 
     public static JsonNode? LoadOpt(string? path) => path is null ? null : JsonNode.Parse(File.ReadAllText(path));
 
@@ -889,7 +905,7 @@ static class Edgar
         using var http = new HttpClient();
         http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", ua);
         http.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
-        var map = await GetJson(http, "https://www.sec.gov/files/company_tickers.json", TimeSpan.FromDays(7));
+        var map = await GetJson(http, $"{Kit.SecWww}/files/company_tickers.json", TimeSpan.FromDays(7));
         var cikByTicker = new Dictionary<string, (string cik, string title)>(StringComparer.OrdinalIgnoreCase);
         foreach (var kv in map!.AsObject())
         {
@@ -929,8 +945,8 @@ static class Edgar
 
     static async Task<Fundamentals> Build(HttpClient http, string ticker, string cik, string title, int years)
     {
-        var (facts, factsAt) = await GetJsonAt(http, $"https://data.sec.gov/api/xbrl/companyfacts/CIK{cik}.json", TimeSpan.FromHours(12));
-        var subs = await GetJson(http, $"https://data.sec.gov/submissions/CIK{cik}.json", TimeSpan.FromHours(12));
+        var (facts, factsAt) = await GetJsonAt(http, $"{Kit.SecData}/api/xbrl/companyfacts/CIK{cik}.json", TimeSpan.FromHours(12));
+        var subs = await GetJson(http, $"{Kit.SecData}/submissions/CIK{cik}.json", TimeSpan.FromHours(12));
         var gaap = facts?["facts"]?["us-gaap"] as JsonObject
             ?? throw new InvalidOperationException("no us-gaap facts (IFRS/foreign filer?) - use the web-research fallback");
 
@@ -1038,7 +1054,8 @@ static class Edgar
 
     static async Task<(JsonNode? node, DateTime fetchedAt)> GetJsonAt(HttpClient http, string url, TimeSpan maxAge)
     {
-        var cacheDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".cache", "valuekit", "edgar");
+        var cacheDir = Environment.GetEnvironmentVariable("VALUEKIT_CACHE_DIR") is { Length: > 0 } cd ? cd
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".cache", "valuekit", "edgar");
         Directory.CreateDirectory(cacheDir);
         var cache = Path.Combine(cacheDir, Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(System.Text.Encoding.UTF8.GetBytes(url))) + ".json");
         if (File.Exists(cache) && DateTime.UtcNow - File.GetLastWriteTimeUtc(cache) < maxAge)
@@ -1052,7 +1069,7 @@ static class Edgar
             using var resp = await http.GetAsync(url);
             if (((int)resp.StatusCode == 429 || (int)resp.StatusCode >= 500) && attempt < 3) { await Task.Delay(1000 * (attempt + 1)); continue; }
             if ((int)resp.StatusCode == 403) throw new HttpRequestException("SEC returned 403: the User-Agent lacks real contact details, or SEC is throttling or blocking this network (common for cloud and sandbox IPs) - use `valuekit fetch` (data branch) or retry later");
-            resp.EnsureSuccessStatusCode();
+            if (!resp.IsSuccessStatusCode) throw new HttpRequestException($"SEC returned HTTP {(int)resp.StatusCode} for {url}");
             var body = await resp.Content.ReadAsStringAsync();
             var node = JsonNode.Parse(body); // validate before caching
             await File.WriteAllTextAsync(cache, body);
@@ -1105,7 +1122,7 @@ static class Evaluate
         var ctx = J.LoadOpt(a.Str("context")) ?? new JsonObject();
         var price = a.Num("price") ?? J.Num(ctx["price"]) ?? throw new UsageException("--price required (use Alpaca get_stock_snapshot)");
         var rrGiven = a.Num("rr") ?? J.Num(ctx["rr"]);
-        var asOf = a.Str("asof") is { } s ? DateTime.Parse(s, CultureInfo.InvariantCulture) : DateTime.UtcNow.Date;
+        var asOf = a.Str("asof") is { } s ? J.UtcDate(s) : DateTime.UtcNow.Date;
         var res = Compute(f, ctx, price, rrGiven ?? 0.10, asOf);
         if (rrGiven is null) res["warnings"]!.AsArray().Insert(0, "rr not supplied: defaulted to 10% (plugin fallback, below McNiven's 12-16% range) - choose RR deliberately");
         Out.Write(res);
@@ -1154,7 +1171,7 @@ static class Evaluate
         // Normal mode: E = equity/share, APC from the NROE series. ROIC fallback (equity unusable): E = invested capital/share,
         // APC from the ROIC series, and net debt/share is subtracted so the result is still an equity value per share.
         var apcOverride = J.Num(ctx["apcOverride"]);
-        var series10 = nroeAll; var series5 = nroe5; double? capPs = e, netDebtPs = 0;
+        var series10 = nroeAll; var series5 = nroe5; var apcMetric = "NROE"; double? capPs = e, netDebtPs = 0;
         if (!equityUsable)
         {
             var roicAll = Analytics.Last(pm.Select(m => m.Roic), 10);
@@ -1164,7 +1181,7 @@ static class Evaluate
             double? icps = sh is > 0 ? ((ly[K.Equity] ?? 0) + (ly[K.TotalDebt] ?? 0) - (ly[K.Cash] ?? 0)) / sh : null;
             if (roic5.Count >= 3 && icps is > 0)
             {
-                series10 = roicAll; series5 = roic5; capPs = icps;
+                series10 = roicAll; series5 = roic5; apcMetric = "ROIC"; capPs = icps;
                 netDebtPs = ((ly[K.TotalDebt] ?? 0) - (ly[K.Cash] ?? 0)) / sh!.Value;
             }
             else { capPs = null; warnings.Add("ROIC fallback not computable (needs 3+ years of ROIC and positive invested capital): no StockVal scenarios produced"); }
@@ -1350,7 +1367,7 @@ static class Evaluate
                 ["scenarios"] = new JsonObject
                 {
                     ["bear"] = new JsonObject { ["apc"] = Out.R(bearApc), ["rr"] = Out.R(rrBear), ["value"] = Out.R(vBear, 2), ["vsPrice"] = Out.R(vBear / price - 1) },
-                    ["base"] = new JsonObject { ["apc"] = Out.R(baseApc), ["rr"] = Out.R(rr), ["value"] = Out.R(vBase, 2), ["vsPrice"] = Out.R(vBase / price - 1), ["apcSource"] = apcOverride is not null ? "user override" : latest < medNroe ? "median haircut toward latest (falling NROE)" : "5y median NROE" },
+                    ["base"] = new JsonObject { ["apc"] = Out.R(baseApc), ["rr"] = Out.R(rr), ["value"] = Out.R(vBase, 2), ["vsPrice"] = Out.R(vBase / price - 1), ["apcSource"] = apcOverride is not null ? "user override" : lastS < med ? $"median haircut toward latest (falling {apcMetric})" : $"5y median {apcMetric}" },
                     ["bull"] = new JsonObject { ["apc"] = Out.R(bullApc), ["rr"] = Out.R(rrBull), ["value"] = Out.R(vBull, 2), ["vsPrice"] = Out.R(vBull / price - 1) },
                 },
                 ["baseValueUsed"] = Out.R(primaryBase, 2),
@@ -1563,7 +1580,7 @@ static class Portfolio
         bool tilt = J.Bool(st?["tiltByScore"], "tiltByScore") ?? false;
         string benchmark = J.Str(st?["benchmark"]) ?? "SPY";
         string account = (J.Str(doc["accountType"]) ?? "taxable").ToLowerInvariant();
-        var asOf = J.Str(doc["asOf"]) is { } ao ? DateTime.Parse(ao, CultureInfo.InvariantCulture) : DateTime.UtcNow.Date;
+        var asOf = J.Str(doc["asOf"]) is { } ao ? J.UtcDate(ao) : DateTime.UtcNow.Date;
         var inputWarnings = new List<string>();
         double cash = J.Num(doc["cash"]) ?? 0;
         if (J.Num(doc["cash"]) is null) inputWarnings.Add("cash not supplied: assumed 0");
@@ -1713,10 +1730,16 @@ static class Portfolio
         if (keep.Count > 0 && 1.0 / keep.Count > cap)
             warnings.Add($"with {keep.Count} names equal weight is {1.0 / keep.Count:P1}, above the {cap:P1} cap - add names (run value-candidate-screener) rather than forcing sales to cash");
 
-        var lossSales = (doc["lossSales"] as JsonArray)?.Select(x => (sym: J.Str(x!["symbol"])!.ToUpperInvariant(), date: DateTime.Parse(J.Str(x["date"])!, CultureInfo.InvariantCulture))).ToList() ?? [];
-        var recentBuys = (doc["recentBuys"] as JsonArray)?.Select(x => (sym: J.Str(x!["symbol"])!.ToUpperInvariant(), date: DateTime.Parse(J.Str(x["date"])!, CultureInfo.InvariantCulture))).ToList() ?? [];
+        var lossSales = (doc["lossSales"] as JsonArray)?.Select(x => (sym: J.Str(x!["symbol"])!.ToUpperInvariant(), date: J.UtcDate(J.Str(x["date"])!))).ToList() ?? [];
+        var recentBuys = (doc["recentBuys"] as JsonArray)?.Select(x => (sym: J.Str(x!["symbol"])!.ToUpperInvariant(), date: J.UtcDate(J.Str(x["date"])!))).ToList() ?? [];
         double cashAvail = cash - total * cashReserve;
         var hBy = holdings.ToDictionary(h => h.Symbol);
+
+        // Wash-sale window (IRS): a loss sale is disallowed if the same security is bought within 30 days before or after it.
+        // Selling at a loss today: purchases in the 30 days up to asOf are a risk (later purchases are covered by the
+        // "do not repurchase for 31 days" note). Buying today: loss sales in the 30 days up to asOf are a risk.
+        // Entries dated after asOf have not happened yet and are ignored.
+        bool InLast30Days(DateTime d) => (asOf - d).TotalDays is >= 0 and <= 30;
 
         JsonObject Trade(Holding h, string side, double notional, string reason)
         {
@@ -1733,11 +1756,11 @@ static class Portfolio
                 var gainOnSale = (h.Mv - cb) * notional / h.Mv;
                 t["estRealizedGain"] = Math.Round(gainOnSale, 2);
                 if (account == "taxable" && gainOnSale > 0) notes.Add("realizes a gain: in a taxable account prefer high-basis / long-term lots, or widen the band for this name");
-                if (gainOnSale < 0 && recentBuys.Any(b => b.sym == h.Symbol && Math.Abs((asOf - b.date).TotalDays) <= 30))
+                if (gainOnSale < 0 && recentBuys.Any(b => b.sym == h.Symbol && InLast30Days(b.date)))
                     notes.Add("WASH SALE RISK: loss sale within 30 days of a purchase of the same security - loss may be disallowed");
                 if (gainOnSale < 0) notes.Add("loss sale: do not repurchase (any account, incl. IRA) for 31 days");
             }
-            if (side == "buy" && lossSales.FirstOrDefault(s => s.sym == h.Symbol && (asOf - s.date).TotalDays <= 30) is { sym: not null } ls)
+            if (side == "buy" && lossSales.FirstOrDefault(s => s.sym == h.Symbol && InLast30Days(s.date)) is { sym: not null } ls)
                 { notes.Add($"WASH SALE RISK: sold at a loss on {ls.date:yyyy-MM-dd}; defer buy until {ls.date.AddDays(31):yyyy-MM-dd}"); t["deferUntil"] = ls.date.AddDays(31).ToString("yyyy-MM-dd"); }
             t["taxNotes"] = new JsonArray(notes.Select(x => (JsonNode?)x).ToArray());
             return t;

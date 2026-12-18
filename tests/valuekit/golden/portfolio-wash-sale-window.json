@@ -1,0 +1,187 @@
+{
+  "accountType": "taxable",
+  "totals": {
+    "invested": 2200,
+    "cash": 10000,
+    "cashPct": 0.8197
+  },
+  "settings": {
+    "targetN": 4,
+    "targetWeight": 0.25,
+    "cap": 0.5,
+    "band": 0.2,
+    "sectorCap": 0.25,
+    "industryCap": 0.15,
+    "minSectors": 8,
+    "tiltByScore": false
+  },
+  "concentration": {
+    "holdings": 4,
+    "hhi": 0.4174,
+    "effectiveN": 2.4,
+    "topWeights": [
+      {
+        "symbol": "AAA",
+        "weight": 0.4545
+      },
+      {
+        "symbol": "BBB",
+        "weight": 0.4545
+      },
+      {
+        "symbol": "CCC",
+        "weight": 0.0455
+      },
+      {
+        "symbol": "DDD",
+        "weight": 0.0455
+      }
+    ],
+    "sectors": {
+      "Industrials": 0.4545,
+      "Energy": 0.4545,
+      "Utilities": 0.0455,
+      "Materials": 0.0455
+    },
+    "industries": {
+      "Machinery": 0.4545,
+      "Oil": 0.4545,
+      "Power": 0.0455,
+      "Chemicals": 0.0455
+    }
+  },
+  "risk": {},
+  "correlation": {
+    "averagePairwise": null,
+    "diversificationRatio": null
+  },
+  "riskContributions": [],
+  "valueOverlay": {
+    "weightedScore": null,
+    "weightInSellRated": 0.9091,
+    "unrated": 0
+  },
+  "scorecard": [
+    {
+      "rule": "holdings count",
+      "value": 4,
+      "threshold": ">= 4 (extreme diversification); >= 30 minimum",
+      "status": "pass",
+      "detail": null
+    },
+    {
+      "rule": "effective N (1/HHI)",
+      "value": 2.396,
+      "threshold": ">= 0.7 x N and >= 30",
+      "status": "fail",
+      "detail": null
+    },
+    {
+      "rule": "position cap",
+      "value": 0.4545,
+      "threshold": "<= 50.0% (2x target)",
+      "status": "pass",
+      "detail": null
+    },
+    {
+      "rule": "position floor",
+      "value": 0.0455,
+      "threshold": ">= 12.50% (0.5x target)",
+      "status": "warn",
+      "detail": "CCC, DDD"
+    },
+    {
+      "rule": "sector count",
+      "value": 4,
+      "threshold": ">= 8 of 11 GICS sectors",
+      "status": "fail",
+      "detail": null
+    },
+    {
+      "rule": "sector cap",
+      "value": 0.4545,
+      "threshold": "<= 25%",
+      "status": "fail",
+      "detail": "Industrials 45%, Energy 45%"
+    },
+    {
+      "rule": "industry cap",
+      "value": 0.4545,
+      "threshold": "<= 15%",
+      "status": "fail",
+      "detail": "Machinery 45%, Oil 45%"
+    },
+    {
+      "rule": "weight in SELL-rated names",
+      "value": 0.9091,
+      "threshold": "<= 10%",
+      "status": "fail",
+      "detail": null
+    }
+  ],
+  "proposedTrades": [
+    {
+      "symbol": "AAA",
+      "side": "sell",
+      "notional": 1000,
+      "approxQty": 10,
+      "fullExit": true,
+      "reason": "rated SELL by company-value-evaluator",
+      "estRealizedGain": -1000,
+      "taxNotes": [
+        "loss sale: do not repurchase (any account, incl. IRA) for 31 days"
+      ]
+    },
+    {
+      "symbol": "BBB",
+      "side": "sell",
+      "notional": 1000,
+      "approxQty": 10,
+      "fullExit": true,
+      "reason": "rated SELL by company-value-evaluator",
+      "estRealizedGain": -1000,
+      "taxNotes": [
+        "WASH SALE RISK: loss sale within 30 days of a purchase of the same security - loss may be disallowed",
+        "loss sale: do not repurchase (any account, incl. IRA) for 31 days"
+      ]
+    },
+    {
+      "symbol": "CCC",
+      "side": "buy",
+      "notional": 6000,
+      "approxQty": 60,
+      "fullExit": false,
+      "reason": "weight 0.82% below band edge 40.00% (target 50.00%); add to edge; cash routed to underweight (toward target)",
+      "taxNotes": []
+    },
+    {
+      "symbol": "DDD",
+      "side": "buy",
+      "notional": 6000,
+      "approxQty": 60,
+      "fullExit": false,
+      "reason": "weight 0.82% below band edge 40.00% (target 50.00%); add to edge; cash routed to underweight (toward target)",
+      "deferUntil": "2027-01-01",
+      "taxNotes": [
+        "WASH SALE RISK: sold at a loss on 2026-12-01; defer buy until 2027-01-01"
+      ]
+    }
+  ],
+  "after": {
+    "holdings": 2,
+    "hhi": 0.5,
+    "effectiveN": 2,
+    "maxWeight": 0.5,
+    "maxSector": 0.5,
+    "cashAfter": 0
+  },
+  "warnings": [
+    "AAA: less than ~1 year of bars - excluded from risk model",
+    "BBB: less than ~1 year of bars - excluded from risk model",
+    "CCC: less than ~1 year of bars - excluded from risk model",
+    "DDD: less than ~1 year of bars - excluded from risk model",
+    "risk model needs weekly bars for at least 2 holdings"
+  ],
+  "status": "PROPOSAL - NOT EXECUTED",
+  "disclaimer": "Educational output, not financial or tax advice. Trades are proposals for a paper account; nothing was executed."
+}

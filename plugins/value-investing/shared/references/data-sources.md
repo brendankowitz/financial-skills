@@ -19,21 +19,21 @@ Use this file to gather data. Work down the ladder and record where each number 
 
 ## valuekit
 
-The source is at `shared/scripts/valuekit.cs`, relative to the plugin root (two directories up from each
-`SKILL.md`). There are two ways to run it, and they behave identically:
+The calculator comes in two versions that give the same output, checked by the same test suite
+(`tests/valuekit` in the repository). Both live in `shared/scripts/`, relative to the plugin root (two
+directories up from each `SKILL.md`):
 
 ```bash
-bash <plugin>/shared/scripts/get-valuekit.sh      # prints ./value-work/.kit/bin/vk (or "none")
-./value-work/.kit/bin/vk <command> ...            # prebuilt binary, or dotnet run as fallback
-dotnet run <plugin>/shared/scripts/valuekit.cs -- <command> ...   # with the .NET 10 SDK
+python3 <plugin>/shared/scripts/valuekit.py <command> ...         # Python 3.9+, standard library only
+dotnet run <plugin>/shared/scripts/valuekit.cs -- <command> ...   # .NET 10 SDK
 ```
 
-- `get-valuekit.sh` (`get-valuekit.ps1` on Windows) downloads the self-contained binary for the platform
-  from the latest `valuekit-v*` GitHub Release and checks it against `SHA256SUMS`. If that fails it uses
-  `dotnet run` when a .NET 10 SDK is installed. No SDK is needed for the binary.
-- If neither works, do the arithmetic manually (the `value-investing` entry skill lists the formulas)
-  and **show your working**. Never present numbers you did not compute.
-- `valuekit version` reports the version and platform.
+- Prefer the Python version. Agent sandboxes (Claude's code execution, Claude Duet, Copilot SDK hosts)
+  have Python 3 but usually not the .NET SDK, and often cannot install packages. The entry skill's setup
+  writes the launcher `./value-work/.kit/vk` for it.
+- If neither runs, do the arithmetic manually (the `value-investing` entry skill lists the formulas) and
+  **show your working**. Never present numbers you did not compute.
+- `valuekit version` reports the version and runtime.
 - Every command prints JSON. Exit code 2 means the command refused, for example because of
   insufficient or stale data. Report the reason; do not work around it.
 

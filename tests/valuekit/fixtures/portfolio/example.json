@@ -1,0 +1,26 @@
+{
+  "asOf": "2026-12-18",
+  "accountType": "taxable",
+  "cash": 2500.00,
+  "settings": {
+    "targetN": 50,
+    "capMultiple": 2,
+    "band": 0.20,
+    "sectorCap": 0.25,
+    "industryCap": 0.15,
+    "minSectors": 8,
+    "maxAvgCorrelation": 0.5,
+    "sellRatedMax": 0.10,
+    "tiltByScore": false,
+    "riskFreeRate": 0.04,
+    "cashReservePct": 0.0,
+    "minTradeNotional": 25,
+    "benchmark": "SPY"
+  },
+  "holdings": [
+    { "symbol": "MSFT", "qty": 10, "marketValue": 4396.40, "costBasis": 3900.00, "sector": "Information Technology", "industry": "Software", "rating": "HOLD", "score": 82.4 },
+    { "symbol": "KO", "qty": 40, "marketValue": 3712.60, "costBasis": 3800.00, "sector": "Consumer Staples", "industry": "Beverages", "rating": null, "score": null }
+  ],
+  "lossSales": [ { "symbol": "XYZ", "date": "2026-12-05" } ],
+  "recentBuys": [ { "symbol": "KO", "date": "2026-12-10" } ]
+}

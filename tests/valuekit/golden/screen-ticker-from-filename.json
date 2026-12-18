@@ -1,0 +1,42 @@
+{
+  "rrDefault": 0.1,
+  "priceBand": 0.15,
+  "notes": [
+    "rr not supplied: defaulted to 10% (plugin fallback, below McNiven's 12-16% range)"
+  ],
+  "counts": {
+    "screened": 1,
+    "shortlist": 1,
+    "watchlist": 0,
+    "rejected": 0
+  },
+  "results": [
+    {
+      "ticker": "NOTICKER",
+      "name": "Example Industries Inc (illustrative, not a real company)",
+      "rr": 0.1,
+      "price": 20,
+      "metricUsed": "NROE",
+      "medianReturn5y": 0.2315,
+      "cv": 0.0294,
+      "yearsAboveRr": "5/5",
+      "piotroskiF": 6,
+      "altmanZ": 2.94,
+      "beneishM": -2.49,
+      "netDebtToFcf": 0.54,
+      "stockVal": 48.61,
+      "marginOfSafety": 0.5885,
+      "earningsYield": 0.1751,
+      "returnOnCapital": 0.4235,
+      "status": "shortlist",
+      "rankKey": 0.077364,
+      "reasons": [],
+      "warnings": [
+        "Piotroski F 6 < 7",
+        "Altman Z 2.94 in grey zone"
+      ],
+      "greenblattRank": 2
+    }
+  ],
+  "disclaimer": "Screen output is a research shortlist, not a recommendation. Gate thresholds other than NROE > RR are mainstream fallbacks, not McNiven's own rules."
+}

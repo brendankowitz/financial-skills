@@ -427,3 +427,6 @@ FodyWeavers.xsd
 
 # value-investing skill working files (fundamentals, bars, reports)
 value-work/
+
+# skill bundles built by tools/package_skills.py
+dist/

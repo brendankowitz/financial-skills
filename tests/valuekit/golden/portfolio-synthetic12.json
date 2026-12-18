@@ -1,0 +1,416 @@
+{
+  "accountType": "taxable",
+  "totals": {
+    "invested": 96500,
+    "cash": 5000,
+    "cashPct": 0.0493
+  },
+  "settings": {
+    "targetN": 50,
+    "targetWeight": 0.02,
+    "cap": 0.04,
+    "band": 0.2,
+    "sectorCap": 0.25,
+    "industryCap": 0.15,
+    "minSectors": 8,
+    "tiltByScore": false
+  },
+  "concentration": {
+    "holdings": 12,
+    "hhi": 0.145,
+    "effectiveN": 6.9,
+    "topWeights": [
+      {
+        "symbol": "AAA",
+        "weight": 0.3109
+      },
+      {
+        "symbol": "BBB",
+        "weight": 0.0933
+      },
+      {
+        "symbol": "CCC",
+        "weight": 0.0829
+      },
+      {
+        "symbol": "DDD",
+        "weight": 0.0829
+      },
+      {
+        "symbol": "LLL",
+        "weight": 0.0829
+      },
+      {
+        "symbol": "EEE",
+        "weight": 0.0725
+      },
+      {
+        "symbol": "FFF",
+        "weight": 0.0622
+      },
+      {
+        "symbol": "GGG",
+        "weight": 0.0622
+      },
+      {
+        "symbol": "HHH",
+        "weight": 0.0518
+      },
+      {
+        "symbol": "III",
+        "weight": 0.0415
+      }
+    ],
+    "sectors": {
+      "Tech": 0.5699,
+      "Health": 0.1554,
+      "Financials": 0.1244,
+      "Energy": 0.0518,
+      "Industrials": 0.0415,
+      "Staples": 0.0311,
+      "Utilities": 0.0259
+    },
+    "industries": {
+      "Tech ind": 0.5699,
+      "Health ind": 0.1554,
+      "Financials ind": 0.1244,
+      "Energy ind": 0.0518,
+      "Industrials ind": 0.0415,
+      "Staples ind": 0.0311,
+      "Utilities ind": 0.0259
+    }
+  },
+  "risk": {
+    "observations": 156,
+    "barsPerYear": 52,
+    "ledoitWolfShrinkage": 0.0865,
+    "annualVolatilityModel": 0.1551,
+    "annualVolatilityHistorical": 0.16,
+    "annualReturnHistorical": 0.339,
+    "maxDrawdown": 0.139,
+    "sharpe": 1.87,
+    "sortino": 3.58,
+    "coverageWeight": 1,
+    "beta": 1,
+    "trackingError": 0.0811,
+    "benchmark": "SPY"
+  },
+  "correlation": {
+    "averagePairwise": 0.2931,
+    "diversificationRatio": 1.62
+  },
+  "riskContributions": [
+    {
+      "symbol": "AAA",
+      "weight": 0.3109,
+      "riskContributionPct": 0.3985,
+      "ratio": 1.28,
+      "annualVol": 0.2445,
+      "flag": false
+    },
+    {
+      "symbol": "BBB",
+      "weight": 0.0933,
+      "riskContributionPct": 0.0934,
+      "ratio": 1,
+      "annualVol": 0.2645,
+      "flag": false
+    },
+    {
+      "symbol": "CCC",
+      "weight": 0.0829,
+      "riskContributionPct": 0.0794,
+      "ratio": 0.96,
+      "annualVol": 0.2697,
+      "flag": false
+    },
+    {
+      "symbol": "DDD",
+      "weight": 0.0829,
+      "riskContributionPct": 0.077,
+      "ratio": 0.93,
+      "annualVol": 0.2473,
+      "flag": false
+    },
+    {
+      "symbol": "LLL",
+      "weight": 0.0829,
+      "riskContributionPct": 0.0716,
+      "ratio": 0.86,
+      "annualVol": 0.2411,
+      "flag": false
+    },
+    {
+      "symbol": "EEE",
+      "weight": 0.0725,
+      "riskContributionPct": 0.0651,
+      "ratio": 0.9,
+      "annualVol": 0.2591,
+      "flag": false
+    },
+    {
+      "symbol": "FFF",
+      "weight": 0.0622,
+      "riskContributionPct": 0.0511,
+      "ratio": 0.82,
+      "annualVol": 0.2522,
+      "flag": false
+    },
+    {
+      "symbol": "GGG",
+      "weight": 0.0622,
+      "riskContributionPct": 0.0462,
+      "ratio": 0.74,
+      "annualVol": 0.2526,
+      "flag": false
+    },
+    {
+      "symbol": "HHH",
+      "weight": 0.0518,
+      "riskContributionPct": 0.0385,
+      "ratio": 0.74,
+      "annualVol": 0.2316,
+      "flag": false
+    },
+    {
+      "symbol": "III",
+      "weight": 0.0415,
+      "riskContributionPct": 0.0357,
+      "ratio": 0.86,
+      "annualVol": 0.2612,
+      "flag": false
+    },
+    {
+      "symbol": "JJJ",
+      "weight": 0.0311,
+      "riskContributionPct": 0.023,
+      "ratio": 0.74,
+      "annualVol": 0.2628,
+      "flag": false
+    },
+    {
+      "symbol": "KKK",
+      "weight": 0.0259,
+      "riskContributionPct": 0.0207,
+      "ratio": 0.8,
+      "annualVol": 0.2652,
+      "flag": false
+    }
+  ],
+  "valueOverlay": {
+    "weightedScore": 63.6,
+    "weightInSellRated": 0.0622,
+    "unrated": 0
+  },
+  "scorecard": [
+    {
+      "rule": "holdings count",
+      "value": 12,
+      "threshold": ">= 50 (extreme diversification); >= 30 minimum",
+      "status": "fail",
+      "detail": null
+    },
+    {
+      "rule": "effective N (1/HHI)",
+      "value": 6.8967,
+      "threshold": ">= 0.7 x N and >= 30",
+      "status": "fail",
+      "detail": null
+    },
+    {
+      "rule": "position cap",
+      "value": 0.3109,
+      "threshold": "<= 4.0% (2x target)",
+      "status": "fail",
+      "detail": "AAA 31.1%, BBB 9.3%, CCC 8.3%, DDD 8.3%, EEE 7.3%, FFF 6.2%, GGG 6.2%, HHH 5.2%, III 4.1%, LLL 8.3%"
+    },
+    {
+      "rule": "position floor",
+      "value": 0.0259,
+      "threshold": ">= 1.00% (0.5x target)",
+      "status": "pass",
+      "detail": null
+    },
+    {
+      "rule": "sector count",
+      "value": 7,
+      "threshold": ">= 8 of 11 GICS sectors",
+      "status": "fail",
+      "detail": null
+    },
+    {
+      "rule": "sector cap",
+      "value": 0.5699,
+      "threshold": "<= 25%",
+      "status": "fail",
+      "detail": "Tech 57%"
+    },
+    {
+      "rule": "industry cap",
+      "value": 0.5699,
+      "threshold": "<= 15%",
+      "status": "fail",
+      "detail": "Tech ind 57%, Health ind 16%"
+    },
+    {
+      "rule": "average pairwise correlation",
+      "value": 0.2931,
+      "threshold": "<= 0.5",
+      "status": "pass",
+      "detail": null
+    },
+    {
+      "rule": "diversification ratio",
+      "value": 1.6218,
+      "threshold": ">= 1.4 (higher is better)",
+      "status": "pass",
+      "detail": null
+    },
+    {
+      "rule": "risk contribution",
+      "value": 0,
+      "threshold": "no name > 2x its weight share",
+      "status": "pass",
+      "detail": null
+    },
+    {
+      "rule": "weight in SELL-rated names",
+      "value": 0.0622,
+      "threshold": "<= 10%",
+      "status": "pass",
+      "detail": null
+    }
+  ],
+  "proposedTrades": [
+    {
+      "symbol": "AAA",
+      "side": "sell",
+      "notional": 20772.73,
+      "approxQty": 60.272,
+      "fullExit": false,
+      "reason": "weight 29.56% above band edge 9.09% (target 9.09%); trim to edge",
+      "estRealizedGain": 6231.82,
+      "taxNotes": [
+        "realizes a gain: in a taxable account prefer high-basis / long-term lots, or widen the band for this name"
+      ]
+    },
+    {
+      "symbol": "FFF",
+      "side": "sell",
+      "notional": 6000,
+      "approxQty": 26.562329578959154,
+      "fullExit": true,
+      "reason": "rated SELL by company-value-evaluator",
+      "estRealizedGain": 300,
+      "taxNotes": [
+        "realizes a gain: in a taxable account prefer high-basis / long-term lots, or widen the band for this name"
+      ]
+    },
+    {
+      "symbol": "KKK",
+      "side": "buy",
+      "notional": 6727.27,
+      "approxQty": 28.1,
+      "fullExit": false,
+      "reason": "weight 2.46% below band edge 7.27% (target 9.09%); add to edge; cash routed to underweight (toward target)",
+      "deferUntil": "2027-01-05",
+      "taxNotes": [
+        "WASH SALE RISK: sold at a loss on 2026-12-05; defer buy until 2027-01-05"
+      ]
+    },
+    {
+      "symbol": "JJJ",
+      "side": "buy",
+      "notional": 6227.27,
+      "approxQty": 46.919,
+      "fullExit": false,
+      "reason": "weight 2.96% below band edge 7.27% (target 9.09%); add to edge; cash routed to underweight (toward target)",
+      "taxNotes": []
+    },
+    {
+      "symbol": "III",
+      "side": "buy",
+      "notional": 5227.27,
+      "approxQty": 27.185,
+      "fullExit": false,
+      "reason": "weight 3.94% below band edge 7.27% (target 9.09%); add to edge; cash routed to underweight (toward target)",
+      "taxNotes": []
+    },
+    {
+      "symbol": "HHH",
+      "side": "buy",
+      "notional": 4227.27,
+      "approxQty": 13.658,
+      "fullExit": false,
+      "reason": "weight 4.93% below band edge 7.27% (target 9.09%); add to edge; cash routed to underweight (toward target)",
+      "taxNotes": []
+    },
+    {
+      "symbol": "GGG",
+      "side": "buy",
+      "notional": 3227.27,
+      "approxQty": 14.62,
+      "fullExit": false,
+      "reason": "weight 5.91% below band edge 7.27% (target 9.09%); add to edge; cash routed to underweight (toward target)",
+      "taxNotes": []
+    },
+    {
+      "symbol": "EEE",
+      "side": "buy",
+      "notional": 2227.27,
+      "approxQty": 10.051,
+      "fullExit": false,
+      "reason": "weight 6.90% below band edge 7.27% (target 9.09%); add to edge; cash routed to underweight (toward target)",
+      "taxNotes": []
+    },
+    {
+      "symbol": "CCC",
+      "side": "buy",
+      "notional": 1227.27,
+      "approxQty": 10.368,
+      "fullExit": false,
+      "reason": "cash routed to underweight (toward target)",
+      "taxNotes": []
+    },
+    {
+      "symbol": "DDD",
+      "side": "buy",
+      "notional": 1227.27,
+      "approxQty": 8.184,
+      "fullExit": false,
+      "reason": "cash routed to underweight (toward target)",
+      "taxNotes": []
+    },
+    {
+      "symbol": "LLL",
+      "side": "buy",
+      "notional": 1227.27,
+      "approxQty": 5.806,
+      "fullExit": false,
+      "reason": "cash routed to underweight (toward target)",
+      "taxNotes": []
+    },
+    {
+      "symbol": "BBB",
+      "side": "buy",
+      "notional": 227.27,
+      "approxQty": 1.377,
+      "fullExit": false,
+      "reason": "cash routed to underweight (toward target)",
+      "taxNotes": []
+    }
+  ],
+  "after": {
+    "holdings": 11,
+    "hhi": 0.0909,
+    "effectiveN": 11,
+    "maxWeight": 0.0909,
+    "maxSector": 0.3636,
+    "cashAfter": 0.03
+  },
+  "warnings": [
+    "with 11 names equal weight is 9.1%, above the 4.0% cap - add names (run value-candidate-screener) rather than forcing sales to cash"
+  ],
+  "status": "PROPOSAL - NOT EXECUTED",
+  "disclaimer": "Educational output, not financial or tax advice. Trades are proposals for a paper account; nothing was executed."
+}

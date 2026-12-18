@@ -1,0 +1,68 @@
+{
+ "about": "Regression fixture for the wash-sale window and UTC date parsing: entries dated after asOf (AAA buy, CCC loss sale) must be ignored; BBB buy and DDD loss sale fall in the 30 days before asOf. asOf carries a Z so a local-time parse would move it to 2026-12-19 in UTC+14.",
+ "asOf": "2026-12-18T20:00:00Z",
+ "accountType": "taxable",
+ "cash": 10000,
+ "settings": {
+  "targetN": 4,
+  "minTradeNotional": 1
+ },
+ "holdings": [
+  {
+   "symbol": "AAA",
+   "qty": 10,
+   "marketValue": 1000,
+   "costBasis": 2000,
+   "sector": "Industrials",
+   "industry": "Machinery",
+   "rating": "SELL"
+  },
+  {
+   "symbol": "BBB",
+   "qty": 10,
+   "marketValue": 1000,
+   "costBasis": 2000,
+   "sector": "Energy",
+   "industry": "Oil",
+   "rating": "SELL"
+  },
+  {
+   "symbol": "CCC",
+   "qty": 1,
+   "marketValue": 100,
+   "costBasis": 150,
+   "sector": "Utilities",
+   "industry": "Power",
+   "rating": "HOLD"
+  },
+  {
+   "symbol": "DDD",
+   "qty": 1,
+   "marketValue": 100,
+   "costBasis": 150,
+   "sector": "Materials",
+   "industry": "Chemicals",
+   "rating": "BUY"
+  }
+ ],
+ "lossSales": [
+  {
+   "symbol": "CCC",
+   "date": "2026-12-25"
+  },
+  {
+   "symbol": "DDD",
+   "date": "2026-12-01"
+  }
+ ],
+ "recentBuys": [
+  {
+   "symbol": "AAA",
+   "date": "2026-12-25"
+  },
+  {
+   "symbol": "BBB",
+   "date": "2026-12-10"
+  }
+ ]
+}

@@ -1,0 +1,140 @@
+{
+  "rrDefault": 0.1,
+  "priceBand": 0.15,
+  "notes": [],
+  "counts": {
+    "screened": 5,
+    "shortlist": 1,
+    "watchlist": 3,
+    "rejected": 1
+  },
+  "results": [
+    {
+      "ticker": "MSFT",
+      "name": "MICROSOFT CORP",
+      "rr": 0.1,
+      "price": 439.64,
+      "metricUsed": "NROE",
+      "medianReturn5y": 0.3713,
+      "cv": 0.1457,
+      "yearsAboveRr": "5/5",
+      "piotroskiF": 6,
+      "altmanZ": 7.98,
+      "beneishM": -2.66,
+      "netDebtToFcf": 0.29,
+      "stockVal": 526.54,
+      "marginOfSafety": 0.165,
+      "earningsYield": 0.0473,
+      "returnOnCapital": 0.469,
+      "status": "shortlist",
+      "rankKey": 0.044782,
+      "reasons": [],
+      "warnings": [
+        "Piotroski F 6 < 7"
+      ],
+      "greenblattRank": 7
+    },
+    {
+      "ticker": "AAPL",
+      "name": "Apple Inc.",
+      "rr": 0.1,
+      "price": 328.29,
+      "metricUsed": "NROE",
+      "medianReturn5y": 1.7142,
+      "cv": 0.0845,
+      "yearsAboveRr": "5/5",
+      "piotroskiF": 9,
+      "altmanZ": 12.32,
+      "beneishM": -2.52,
+      "netDebtToFcf": 0.32,
+      "stockVal": 201.93,
+      "marginOfSafety": -0.6258,
+      "earningsYield": 0.0328,
+      "returnOnCapital": 3.0348,
+      "status": "watchlist",
+      "rankKey": 1.614224,
+      "reasons": [],
+      "warnings": [
+        "median NROE 171% is inflated by a shrunken equity base (buybacks/intangibles): StockVal will overstate value - check ROIC and cross-checks",
+        "quality passes but price is not 15% below value"
+      ],
+      "greenblattRank": 5
+    },
+    {
+      "ticker": "JNJ",
+      "name": "JOHNSON & JOHNSON",
+      "rr": 0.1,
+      "price": 252.99,
+      "metricUsed": "NROE",
+      "medianReturn5y": 0.3041,
+      "cv": 0.3498,
+      "yearsAboveRr": "5/5",
+      "piotroskiF": 4,
+      "altmanZ": 5.33,
+      "beneishM": -2.26,
+      "netDebtToFcf": 1.53,
+      "stockVal": 167.37,
+      "marginOfSafety": -0.5115,
+      "earningsYield": 0.0525,
+      "returnOnCapital": 1.4481,
+      "status": "watchlist",
+      "rankKey": 0.20412,
+      "reasons": [],
+      "warnings": [
+        "Piotroski F 4 < 7",
+        "quality passes but price is not 15% below value"
+      ],
+      "greenblattRank": 4
+    },
+    {
+      "ticker": "SNA",
+      "name": "Snap-on Inc",
+      "rr": 0.1,
+      "price": 339.18,
+      "metricUsed": "NROE",
+      "medianReturn5y": 0.205,
+      "cv": 0.0648,
+      "yearsAboveRr": "5/5",
+      "piotroskiF": 7,
+      "altmanZ": 7.26,
+      "beneishM": -2.43,
+      "stockVal": 307.04,
+      "marginOfSafety": -0.1047,
+      "earningsYield": 0.0778,
+      "returnOnCapital": 0.5504,
+      "status": "watchlist",
+      "rankKey": 0.104951,
+      "reasons": [],
+      "warnings": [
+        "leverage gate not tested: FCF unavailable (cfo or capex missing)",
+        "quality passes but price is not 15% below value"
+      ],
+      "greenblattRank": 4
+    },
+    {
+      "ticker": "KO",
+      "name": "COCA COLA CO",
+      "rr": 0.1,
+      "price": 92.815,
+      "metricUsed": "NROE",
+      "medianReturn5y": 0.4282,
+      "cv": 0.058,
+      "yearsAboveRr": "5/5",
+      "piotroskiF": 7,
+      "altmanZ": 5.47,
+      "beneishM": -2.35,
+      "netDebtToFcf": 6.3,
+      "stockVal": 46.83,
+      "marginOfSafety": -0.982,
+      "earningsYield": 0.0318,
+      "returnOnCapital": 1.4316,
+      "status": "rejected",
+      "rankKey": 0,
+      "reasons": [
+        "leverage: net debt/FCF 6.3 >= 3"
+      ],
+      "warnings": []
+    }
+  ],
+  "disclaimer": "Screen output is a research shortlist, not a recommendation. Gate thresholds other than NROE > RR are mainstream fallbacks, not McNiven's own rules."
+}

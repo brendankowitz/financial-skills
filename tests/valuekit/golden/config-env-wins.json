@@ -1,0 +1,9 @@
+{
+  "status": "ok",
+  "version": "0.2.0",
+  "secUserAgent": "Env Person env@localhost.invalid",
+  "secUserAgentSource": "SEC_USER_AGENT",
+  "localConfig": "{tmp}/value-work/.kit/config.json",
+  "globalConfig": "{tmp}/config.json",
+  "dataUrl": "https://raw.githubusercontent.com/brendankowitz/financial-skills/data"
+}

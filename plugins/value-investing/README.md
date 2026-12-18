@@ -16,10 +16,10 @@ The skills chain: **screen → evaluate → audit**.
 
 ## Requirements
 
-- **valuekit**, the calculator in `shared/scripts/valuekit.cs`. Either use the self-contained binary from
-  GitHub Releases (`bash shared/scripts/get-valuekit.sh`, or `get-valuekit.ps1`, writes
-  `./value-work/.kit/bin/vk`; no SDK needed), or run it with the **.NET 10 SDK** via
-  `dotnet run valuekit.cs -- <command>`. All arithmetic (StockVal, F/Z/M scores, scoring, covariance, trade proposals) happens in this
+- **valuekit**, the calculator: `python3 shared/scripts/valuekit.py <command>` (Python 3.9+, standard
+  library only, so it runs in agent sandboxes with no install step). The equivalent .NET version is
+  `dotnet run shared/scripts/valuekit.cs -- <command>`. The two are kept identical by the conformance
+  suite in `tests/valuekit` (`python3 tests/valuekit/run_tests.py --impl both`). All arithmetic (StockVal, F/Z/M scores, scoring, covariance, trade proposals) happens in this
   deterministic script, which emits JSON, so the model reports numbers rather than computing them.
 - **Alpaca MCP server** connected to a **paper** account.
 - **Fundamentals:** `valuekit fetch` reads the repo's nightly `data` branch (from
