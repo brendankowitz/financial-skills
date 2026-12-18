@@ -67,11 +67,7 @@ Step 1 first and come back) and:
    learnings) and any `<root>/fundamentals/<T>.amendments.json` for the tickers in play. Say what is
    stale. When an adopted learning changes a decision or an input this session, say so explicitly;
    learnings never loosen a safety rule.
-3. Run `valuekit retro <root>/predictions --bars <bars.json> --fundamentals <root>/fundamentals` (bars for
-   the tickers and SPY from Alpaca `get_stock_bars`, saved under `<root>/market/`). For every prediction with
-   `reviewStatus` `due` or `overdue` the retrospective is **mandatory** (`workspace.md` section 7): write it
-   this session unless the user declines, and log a decline as a ledger `note`. In manual mode, find them
-   by their `reviewBy` dates.
+3. Predictions due for review are checked in Step 1e, once `VK` and the Alpaca connector are ready.
 4. Use `<root>/fundamentals/`, `<root>/market/` and `<root>/reports/` for everything valuekit reads and
    writes (pass `--out-dir <root>/fundamentals`; the default `value-work/fundamentals` is scratch). Never store keys, the SEC contact or account numbers there.
 
@@ -247,6 +243,21 @@ or a sandbox that blocks `sec.gov`; there, use the agent's web tools and build m
 3. Note which tools are missing (servers can be limited to some toolsets).
 4. No Alpaca tools at all: tell the user once and use the fallbacks in that file (user-supplied or
    cited web prices; no orders or watchlists).
+
+**1e. Predictions due for review.** If `<root>/predictions/` has any files:
+
+1. Save Alpaca `get_stock_bars` (daily or weekly, from the oldest `madeAt` to today) for their tickers and
+   SPY to `<root>/market/<yyyy-MM-dd>-bars.json`, then run
+   `VK retro <root>/predictions --bars <root>/market/<yyyy-MM-dd>-bars.json --fundamentals <root>/fundamentals`.
+   If `VK retro` exits 1 naming a prediction file (one malformed file stops the whole run), fix that
+   file if the fix is clear, otherwise move it to `<root>/predictions/invalid/` (which the directory
+   run does not read), append a ledger `note` saying which file and why, and run `VK retro` again (skip
+   it if no `*.json` is left directly in `<root>/predictions/`: an empty directory is also exit 1).
+2. For every prediction with `reviewStatus` `due` or `overdue` the retrospective is **mandatory**
+   (`workspace.md` section 7): write it this session unless the user declines, and log a decline as a
+   ledger `note`.
+3. In manual mode (no `VK`), find those predictions by their `reviewBy` dates and test the claims by hand
+   from the bars. With no Alpaca tools, use the fallback prices and say so.
 
 ## Step 2: route the request
 

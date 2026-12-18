@@ -73,16 +73,21 @@ At the start, after finding the workspace:
 
 1. Read `INDEX.md`, the last 20 lines of `ledger.jsonl`, and `learnings.md`. Note the **adopted**
    learnings. When an adopted learning changes a decision or an input this session, say so explicitly.
-2. Run `valuekit retro <root>/predictions --bars <bars.json> --fundamentals <root>/fundamentals` (bars from
-   Alpaca `get_stock_bars` for the tickers and SPY, saved under `market/`). For every prediction with
-   `reviewStatus` `due` or `overdue`, the retrospective is **mandatory** (section 7): write it this session
-   unless the user declines, and log the decline in the ledger as a `note`. Without valuekit, find those
-   predictions by reading their `reviewBy` dates.
-3. For the tickers in play, read any `fundamentals/<T>.amendments.json` and the newest
+2. For the tickers in play, read any `fundamentals/<T>.amendments.json` and the newest
    `research/<T>/` notes.
-4. Say what is stale: fundamentals with `fetchedAt` more than 10 days old, a latest fiscal year more than
+3. Say what is stale: fundamentals with `fetchedAt` more than 10 days old, a latest fiscal year more than
    15 months old, prices that are not from this trading day, news older than 90 days, open theses past
    their review-by date.
+4. Once valuekit (`VK`) and the Alpaca connector are set up (entry skill, Step 1e), save Alpaca
+   `get_stock_bars` for the predictions' tickers and SPY under `market/` and run
+   `VK retro <root>/predictions --bars <bars.json> --fundamentals <root>/fundamentals`. For every
+   prediction with `reviewStatus` `due` or `overdue`, the retrospective is **mandatory** (section 7):
+   write it this session unless the user declines, and log the decline in the ledger as a `note`.
+   Without valuekit, find those predictions by reading their `reviewBy` dates.
+   One malformed prediction file stops the whole run (exit 1, the message names the file). Fix it if
+   the fix is clear, otherwise move it to `predictions/invalid/` (not read by the directory run), append a
+   ledger `note` naming the file and the reason, and run `VK retro` again (skip it when no `*.json` is
+   left directly in `predictions/`: an empty directory is also exit 1).
 
 At the end: update `INDEX.md`, append to `ledger.jsonl` and `learnings.md` as needed, then follow
 section 8 for getting results out.
@@ -149,7 +154,10 @@ text-only claim that the agent judges, citing evidence.
 valuekit retro <prediction.json|dir...> --bars bars.json [--bars more.json ...] [--fundamentals dir] [--asof yyyy-MM-dd] [--rr 0.10] [--amendments file|dir | --no-amendments]
 ```
 
-Arguments are prediction files or directories (every `*.json` directly inside, e.g. `<root>/predictions`).
+Arguments are prediction files or directories (every `*.json` directly inside, e.g. `<root>/predictions`;
+subfolders such as `predictions/invalid/` are not read). Any malformed file is a usage error (exit 1)
+that names the file and stops the run: fix it or move it to `predictions/invalid/`, log a ledger `note`,
+and re-run (section 4).
 Tickers and benchmarks are upper-cased on load. `--fundamentals` is the folder holding
 `<T>.fundamentals.json` (amendments apply as in `evaluate`); a fundamentals claim without it is
 INCONCLUSIVE. `--rr` is the target for an `nroe` claim with no `target`.
@@ -158,9 +166,14 @@ INCONCLUSIVE. `--rr` is the target for an `nroe` claim with no `target`.
 
 - `touch` (default for `price` with `ge`/`gt`): met at any close in the window. SUPPORTED at the first
   such close; REJECTED once `by` has passed without one; PENDING before.
-- `at` (default for `totalReturn`, `excessReturn`, and every `le`/`lt` claim): the value at the last close
-  on or before `by`. SUPPORTED or REJECTED only once `by` has passed; before that PENDING, with the latest
-  close as evidence. A mid-horizon spike does not count. With no `by` and no `reviewBy` it stays PENDING.
+- `at` (the default otherwise: `totalReturn`, `excessReturn`, every `le`/`lt` claim, and `price` `eq`):
+  the value at the last close on or before `by`. SUPPORTED or REJECTED only once `by` has passed; before
+  that PENDING, with the latest close as evidence. A mid-horizon spike does not count. With no `by` and
+  no `reviewBy` it stays PENDING.
+- Stale bars: when the close that would decide a claim after `by` has passed (the `at` close, or the last
+  close on or before `by` for a `touch` claim that was never met) is more than 7 calendar days before `by`,
+  the claim is INCONCLUSIVE ("latest close <date> is more than 7 days before <by>: bars too old to
+  decide"), with that close as evidence. Fetch bars that reach the deadline and re-run.
 - Fundamentals claims (`nroe`, fundamentals fields) take the latest fiscal year ending after `madeAt` and
   on or before `by`, by **fiscal-year end, not filing date**: a FY ending before `by` but filed after it
   still counts once the newer file has it. Met → SUPPORTED; not met after `by` → REJECTED; otherwise

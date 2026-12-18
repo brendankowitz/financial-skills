@@ -2926,6 +2926,7 @@ RETRO_OPS = ["ge", "gt", "le", "lt", "eq"]
 RETRO_PRICE_METRICS = ["price", "totalReturn", "excessReturn"]
 RETRO_VERDICTS = ["SUPPORTED", "REJECTED", "PENDING", "INCONCLUSIVE", "JUDGE"]
 RETRO_TESTS = ["touch", "at"]
+RETRO_MAX_STALE_DAYS = 7  # a deciding close older than this before the deadline cannot decide (weekly bars stay within it)
 
 RetroClaim = namedtuple("RetroClaim", "id text metric op target by test")
 RetroPrediction = namedtuple("RetroPrediction", "file id ticker action kind made_at review_by price_at_call benchmark benchmark_at_call claims")
@@ -3114,8 +3115,8 @@ def _retro_price_claim(p, metric, op, target, test, by, as_of, series, bench):
         if not passed:
             return RetroVerdict("PENDING", shown(v), x[0], "at-deadline test: latest close; decided at the last close on or before %s" % ymd(by)
                                 if by is not None else "at-deadline test with no by and no reviewBy: stays PENDING")
-        return RetroVerdict("SUPPORTED" if _retro_met(v, op, target) else "REJECTED", shown(v), x[0],
-                            "at-deadline test: value at the last close on or before %s" % ymd(by))
+        return _retro_stale(shown(v), x[0], by) or RetroVerdict("SUPPORTED" if _retro_met(v, op, target) else "REJECTED", shown(v), x[0],
+                                                                "at-deadline test: value at the last close on or before %s" % ymd(by))
 
     last_seen = None
     for t, c in series:
@@ -3129,9 +3130,18 @@ def _retro_price_claim(p, metric, op, target, test, by, as_of, series, bench):
         last_seen = (shown(v), t)
     if passed:
         if last_seen is not None:
-            return RetroVerdict("REJECTED", last_seen[0], last_seen[1], "touch test: never met by %s; value at the last close on or before it" % ymd(by))
+            return _retro_stale(last_seen[0], last_seen[1], by) or RetroVerdict(
+                "REJECTED", last_seen[0], last_seen[1], "touch test: never met by %s; value at the last close on or before it" % ymd(by))
         return RetroVerdict("INCONCLUSIVE", None, None, "no bars for %s between madeAt and %s" % (p.ticker, ymd(by)))
     return RetroVerdict("PENDING", None if last_seen is None else last_seen[0], None if last_seen is None else last_seen[1], "touch test: not met yet; latest close")
+
+
+def _retro_stale(value, t, decided):
+    """INCONCLUSIVE when the close that would decide a claim is too old for the decision date (bars that end early)."""
+    if (decided.date() - t.date()).days > RETRO_MAX_STALE_DAYS:
+        return RetroVerdict("INCONCLUSIVE", value, t, "latest close %s is more than %d days before %s: bars too old to decide"
+                            % (ymd(t), RETRO_MAX_STALE_DAYS, ymd(decided)))
+    return None
 
 
 def _retro_fundamentals_claim(p, metric, op, target, by, as_of, fund_dir, amend, funds, notes):

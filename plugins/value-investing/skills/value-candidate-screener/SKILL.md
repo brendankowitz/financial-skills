@@ -80,8 +80,8 @@ companies" page) and confirm the list size with the user before fetching more th
 ## Workflow
 
 Do Step 0 of the entry skill first (establish the workspace, `<root>`; read `INDEX.md`, the ledger tail,
-adopted learnings and any amendments; write the mandatory retrospectives for predictions that are `due` or
-`overdue`). Files go in `<root>/fundamentals/`, `<root>/market/`,
+adopted learnings and any amendments) and, after setup, Step 1e (the mandatory retrospectives for
+predictions that are `due` or `overdue`). Files go in `<root>/fundamentals/`, `<root>/market/`,
 `<root>/research/<T>/` and `<root>/reports/`. If an adopted learning changes a screening input, apply it
 visibly and say so.
 

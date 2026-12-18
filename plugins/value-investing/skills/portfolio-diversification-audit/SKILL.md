@@ -68,8 +68,8 @@ library only, nothing to install).
 
 ## Workflow
 
-Do Step 0 of the entry skill first (establish the workspace, `<root>`, and write the mandatory
-retrospectives for predictions whose `reviewStatus` is `due` or `overdue`). Read `INDEX.md`, the tail of
+Do Step 0 of the entry skill first (establish the workspace, `<root>`) and, after setup, Step 1e (write
+the mandatory retrospectives for predictions whose `reviewStatus` is `due` or `overdue`). Read `INDEX.md`, the tail of
 `<root>/ledger.jsonl` (earlier audits, trades proposed and confirmed, review-by dates) and the adopted
 learnings; state when one changes a decision. Write to `<root>/reports/audit-<date>/` (called `<work>`
 below) and `<root>/market/`.

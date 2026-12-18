@@ -1940,6 +1940,7 @@ static class Retro
     static readonly string[] PriceMetrics = ["price", "totalReturn", "excessReturn"];
     static readonly string[] Verdicts = ["SUPPORTED", "REJECTED", "PENDING", "INCONCLUSIVE", "JUDGE"];
     static readonly string[] Tests = ["touch", "at"];
+    const int MaxStaleDays = 7; // a deciding close older than this before the deadline cannot decide (weekly bars stay within it)
 
     /// <param name="Test">touch or at for price, totalReturn and excessReturn; null for fundamentals and text claims.</param>
     sealed record Claim(string Id, string Text, string? Metric, string? Op, double? Target, DateTime? By, string? Test)
@@ -2106,7 +2107,8 @@ static class Retro
             if (!passed)
                 return new("PENDING", Shown(av), x.t, by is { } b1 ? $"at-deadline test: latest close; decided at the last close on or before {b1:yyyy-MM-dd}"
                     : "at-deadline test with no by and no reviewBy: stays PENDING");
-            return new(Met(av, op, target) ? "SUPPORTED" : "REJECTED", Shown(av), x.t, $"at-deadline test: value at the last close on or before {by:yyyy-MM-dd}");
+            return Stale(Shown(av), x.t, by!.Value)
+                ?? new(Met(av, op, target) ? "SUPPORTED" : "REJECTED", Shown(av), x.t, $"at-deadline test: value at the last close on or before {by:yyyy-MM-dd}");
         }
 
         (double v, DateTime t)? lastSeen = null;
@@ -2118,10 +2120,16 @@ static class Retro
             lastSeen = (Shown(val), t);
         }
         if (passed)
-            return lastSeen is { } ls ? new("REJECTED", ls.v, ls.t, $"touch test: never met by {by:yyyy-MM-dd}; value at the last close on or before it")
+            return lastSeen is { } ls ? Stale(ls.v, ls.t, by!.Value) ?? new("REJECTED", ls.v, ls.t, $"touch test: never met by {by:yyyy-MM-dd}; value at the last close on or before it")
                 : new("INCONCLUSIVE", null, null, $"no bars for {p.Ticker} between madeAt and {by:yyyy-MM-dd}");
         return new("PENDING", lastSeen?.v, lastSeen?.t, "touch test: not met yet; latest close");
     }
+
+    // INCONCLUSIVE when the close that would decide a claim is too old for the decision date (bars that end early).
+    static Verdict? Stale(double value, DateTime t, DateTime decided) =>
+        (decided.Date - t.Date).TotalDays > MaxStaleDays
+            ? new("INCONCLUSIVE", value, t, $"latest close {t:yyyy-MM-dd} is more than {MaxStaleDays} days before {decided:yyyy-MM-dd}: bars too old to decide")
+            : null;
 
     // Fundamentals field or nroe: the latest fiscal year ending after madeAt (and by `by`) in --fundamentals/<T>.fundamentals.json.
     // Point in time by fiscal-year end (not filing date), so the touch/at test does not apply.

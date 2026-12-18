@@ -51,13 +51,13 @@
           "metric": "price",
           "op": "ge",
           "target": 80,
-          "by": "2026-06-30",
+          "by": "2026-06-05",
           "test": "touch",
           "verdict": "REJECTED",
           "evidence": {
             "value": 72,
             "date": "2026-06-01",
-            "note": "touch test: never met by 2026-06-30; value at the last close on or before it"
+            "note": "touch test: never met by 2026-06-05; value at the last close on or before it"
           }
         },
         {

@@ -32,26 +32,26 @@
       "claims": [
         {
           "id": "e1",
-          "text": "Beats SPY by more than 8 points at 2026-07-15",
+          "text": "Beats SPY by more than 8 points at 2026-07-05",
           "metric": "excessReturn",
           "op": "gt",
           "target": 0.08,
-          "by": "2026-07-15",
+          "by": "2026-07-05",
           "test": "at",
           "verdict": "REJECTED",
           "evidence": {
             "value": 0.05,
             "date": "2026-07-01",
-            "note": "at-deadline test: value at the last close on or before 2026-07-15"
+            "note": "at-deadline test: value at the last close on or before 2026-07-05"
           }
         },
         {
           "id": "e2",
-          "text": "Beats SPY by more than 8 points at some close by 2026-07-15",
+          "text": "Beats SPY by more than 8 points at some close by 2026-07-05",
           "metric": "excessReturn",
           "op": "gt",
           "target": 0.08,
-          "by": "2026-07-15",
+          "by": "2026-07-05",
           "test": "touch",
           "verdict": "SUPPORTED",
           "evidence": {
@@ -62,26 +62,26 @@
         },
         {
           "id": "l1",
-          "text": "Below 58 at 2026-04-15",
+          "text": "Below 58 at 2026-04-05",
           "metric": "price",
           "op": "lt",
           "target": 58,
-          "by": "2026-04-15",
+          "by": "2026-04-05",
           "test": "at",
           "verdict": "REJECTED",
           "evidence": {
             "value": 63,
             "date": "2026-04-01",
-            "note": "at-deadline test: value at the last close on or before 2026-04-15"
+            "note": "at-deadline test: value at the last close on or before 2026-04-05"
           }
         },
         {
           "id": "l2",
-          "text": "Dips below 58 by 2026-04-15",
+          "text": "Dips below 58 by 2026-04-05",
           "metric": "price",
           "op": "lt",
           "target": 58,
-          "by": "2026-04-15",
+          "by": "2026-04-05",
           "test": "touch",
           "verdict": "SUPPORTED",
           "evidence": {

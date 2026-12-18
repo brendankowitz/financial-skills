@@ -51,13 +51,13 @@
           "metric": "price",
           "op": "ge",
           "target": 80,
-          "by": "2026-06-30",
+          "by": "2026-06-05",
           "test": "touch",
           "verdict": "REJECTED",
           "evidence": {
             "value": 72,
             "date": "2026-06-01",
-            "note": "touch test: never met by 2026-06-30; value at the last close on or before it"
+            "note": "touch test: never met by 2026-06-05; value at the last close on or before it"
           }
         },
         {
@@ -68,11 +68,11 @@
           "target": 0.3,
           "by": "2026-12-31",
           "test": "at",
-          "verdict": "REJECTED",
+          "verdict": "INCONCLUSIVE",
           "evidence": {
             "value": 0.25,
             "date": "2026-08-03",
-            "note": "at-deadline test: value at the last close on or before 2026-12-31"
+            "note": "latest close 2026-08-03 is more than 7 days before 2026-12-31: bars too old to decide"
           }
         },
         {
@@ -83,11 +83,11 @@
           "target": 0.08,
           "by": "2026-12-31",
           "test": "at",
-          "verdict": "SUPPORTED",
+          "verdict": "INCONCLUSIVE",
           "evidence": {
             "value": 0.13,
             "date": "2026-08-03",
-            "note": "at-deadline test: value at the last close on or before 2026-12-31"
+            "note": "latest close 2026-08-03 is more than 7 days before 2026-12-31: bars too old to decide"
           }
         },
         {
@@ -122,10 +122,10 @@
         }
       ],
       "summary": {
-        "supported": 3,
-        "rejected": 2,
+        "supported": 2,
+        "rejected": 1,
         "pending": 0,
-        "inconclusive": 0,
+        "inconclusive": 2,
         "judge": 1
       }
     },
@@ -247,21 +247,21 @@
   ],
   "totals": {
     "predictions": 3,
-    "supported": 3,
-    "rejected": 3,
+    "supported": 2,
+    "rejected": 2,
     "pending": 0,
-    "inconclusive": 2,
+    "inconclusive": 4,
     "judge": 1,
     "hitRate": 0.5,
     "byAction": {
       "BUY": {
         "predictions": 1,
-        "supported": 3,
-        "rejected": 2,
+        "supported": 2,
+        "rejected": 1,
         "pending": 0,
-        "inconclusive": 0,
+        "inconclusive": 2,
         "judge": 1,
-        "hitRate": 0.6
+        "hitRate": 0.6667
       },
       "SELL": {
         "predictions": 1,

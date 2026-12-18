@@ -80,9 +80,9 @@ library only, nothing to install).
 ## Workflow
 
 Do Step 0 of the entry skill first (establish the workspace, `<root>`; read `INDEX.md`, the ledger tail,
-adopted learnings, and any `<T>.amendments.json` and `research/<T>/` notes; run `valuekit retro` on
-`<root>/predictions` and write the mandatory retrospective for every prediction whose `reviewStatus` is
-`due` or `overdue`, unless the user declines). Work files go in
+adopted learnings, and any `<T>.amendments.json` and `research/<T>/` notes) and, after setup, Step 1e
+(`VK retro` on `<root>/predictions`, and the mandatory retrospective for every prediction whose
+`reviewStatus` is `due` or `overdue`, unless the user declines). Work files go in
 `<root>/fundamentals/` and `<root>/market/`; the report and valuekit JSON go in `<root>/reports/`. If an
 adopted learning changes an input (for example a higher RR for a sector), apply it visibly and say so.
 
@@ -189,7 +189,7 @@ adopted learning changes an input (for example a higher RR for a sector), apply 
     Every rating gets one, including HOLD and SELL. Then append an `evaluate` entry to
     `<root>/ledger.jsonl`, update `INDEX.md` with the review-by date, and follow `workspace.md`
     section 8 to get the files out. A prediction past its `reviewBy` (`reviewStatus` `due` or
-    `overdue`) gets a mandatory retrospective at the next session start (Step 0, `workspace.md`
+    `overdue`) gets a mandatory retrospective at the next session start (entry Step 1e, `workspace.md`
     section 7) unless the user declines.
 
 ## Output contract (`<T>-evaluation.json`)
