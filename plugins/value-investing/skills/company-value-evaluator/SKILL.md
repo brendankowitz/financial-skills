@@ -32,6 +32,7 @@ library only, nothing to install).
 | `shared/references/scoring-and-rating.md` | Sub-scores, rubric, overrides, confidence and the rating table |
 | `shared/references/news-taxonomy.md` | Building the `news` block |
 | `shared/references/data-sources.md` | The source ladder, Alpaca tool names, SEC rules and freshness |
+| `shared/references/alpaca-connector.md` | Finding the user's Alpaca connector, missing tools, fallbacks when there is none |
 | `shared/templates/context.example.json` | The judgement inputs you prepare |
 | `shared/templates/evaluation-report.md` | The report layout |
 | `shared/scripts/valuekit.py` | The calculator (Python 3.9+, standard library only). Below, `VK` = `./value-work/.kit/vk` once set up, else `python3 <plugin>/shared/scripts/valuekit.py`. `dotnet run <plugin>/shared/scripts/valuekit.cs --` is the equivalent .NET version |

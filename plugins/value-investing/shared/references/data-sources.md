@@ -63,9 +63,10 @@ dotnet run <plugin>/shared/scripts/valuekit.cs -- <command> ...   # .NET 10 SDK
 
 ## Alpaca MCP tools used by these skills
 
-Tool names depend on how the server was installed: `mcp__alpaca__get_stock_bars`,
-`mcp__Alpaca_Paper_Trading__get_stock_bars`, or `alpaca-get_stock_bars` in Copilot. Match the bare
-name.
+The skills rely on the connector the user already set up; they never install one. How to find it
+(names differ by agent: `mcp__Alpaca_Paper_Trading__get_stock_bars`, `alpaca-get_stock_bars`, ...),
+which toolsets each step needs, the paper check, and fallbacks when there is no connector are in
+`alpaca-connector.md`. Match the bare name.
 
 | Tool | Used for | Notes |
 |---|---|---|
@@ -79,7 +80,7 @@ name.
 | `get_account_activities_by_type` | Recent fills, for wash-sale windows | `activity_type: "FILL"`, `after` = 31 days ago |
 | `create_watchlist` / `add_asset_to_watchlist_by_id` | Save screener output | Safe when the user asks. `update_watchlist_by_id` **replaces** the symbol list, so fetch the current list with `get_watchlists` first and pass the merged list, or add symbols one at a time |
 | `get_clock` | Is the market open? | Before any proposed order |
-| `place_stock_order` | **Only** after the user explicitly confirms each proposed trade list | Paper account only. Pass `client_order_id` for idempotency |
+| `place_stock_order` | **Only** after the user explicitly confirms each proposed trade list | Only on a connector that passed the paper check in `alpaca-connector.md`. Pass `client_order_id` for idempotency |
 
 At the time of writing (late 2026), Alpaca's free plan gives the IEX feed at 200 calls per minute, and
 historical queries exclude the most recent 15 minutes. Check Alpaca's pricing page for current limits. Alpaca has **no fundamentals**: fundamentals always come from

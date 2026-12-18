@@ -29,6 +29,7 @@ library only, nothing to install).
 |---|---|
 | `shared/references/stockval.md` | The method, and which parts are McNiven's |
 | `shared/references/data-sources.md` | The source ladder, Alpaca tool names and SEC rules (read before fetching) |
+| `shared/references/alpaca-connector.md` | Finding the user's Alpaca connector, missing tools, fallbacks when there is none |
 | `shared/references/news-taxonomy.md` | Classifying news and filings |
 | `shared/scripts/valuekit.py` | The calculator (Python 3.9+, standard library only). Below, `VK` = `./value-work/.kit/vk` once set up, else `python3 <plugin>/shared/scripts/valuekit.py`. `dotnet run <plugin>/shared/scripts/valuekit.cs --` is the equivalent .NET version |
 | `shared/templates/screen-report.md` | The output layout |
@@ -124,7 +125,8 @@ Work in a scratch directory, `./value-work/screen-<date>/`.
      StockVal × (1 − band).
    - Save `<work>/screen-results.json` (the valuekit output) for the evaluator.
 
-8. **Optional Alpaca watchlist.** Only if the user asks:
+8. **Optional Alpaca watchlist.** Only if the user asks, the connector has the watchlist tools, and it
+   passed the paper check in `alpaca-connector.md`:
    - **New list:** call `create_watchlist` with `name: "Value shortlist <date>"` and the shortlist
      symbols.
    - **Existing list:** use `add_asset_to_watchlist_by_id` for each symbol. `update_watchlist_by_id`

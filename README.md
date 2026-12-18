@@ -54,7 +54,10 @@ Research notes, Alpaca tool-name mapping, network hosts and maintainer steps are
 
 - Python 3.9+ for `valuekit.py` (standard library only; nothing to install). The
   [.NET 10 SDK](https://dot.net) can run the equivalent `valuekit.cs` instead.
-- An Alpaca MCP server connected to a **paper** account.
+- An **Alpaca connector already set up in the agent**, pointing at a **paper** account (for example
+  `https://paper-api.alpaca.markets/mcp`, or the local server with paper keys). The skills find and check
+  it but never install it; without it they still screen and evaluate, with prices from you or cited web
+  research. Per-agent notes are in [docs/agent-compatibility.md](docs/agent-compatibility.md).
 - Fundamentals come from this repo's nightly `data` branch (`raw.githubusercontent.com`), with SEC
   EDGAR (`data.sec.gov`, `www.sec.gov`) as the fallback. EDGAR needs a contact (name and email). The
   skills ask for it once and store it with `valuekit config`.

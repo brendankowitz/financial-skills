@@ -54,94 +54,90 @@ setup and the Grok products, and the Copilot SDK setup applies to any agent buil
      to the `data` branch.
    - `valuekit fetch` reads `raw.githubusercontent.com/.../data/...` first and SEC EDGAR second.
    - In a no-network sandbox, the agent fetches the same URL with its own web-fetch tool and saves it.
-5. **The SEC contact is stored once.** `valuekit config --sec-user-agent "Name email"` saves it, so it is
+5. **The Alpaca connector is the user's, set up beforehand.** The skills find it by tool name, check it
+   is paper before any write, adapt to missing toolsets, and still work without it (see below).
+6. **The SEC contact is stored once.** `valuekit config --sec-user-agent "Name email"` saves it, so it is
    not asked for in every session. Tickers on the data branch need no contact at all.
 
-## Setup by agent
+## The Alpaca connector is a prerequisite
 
-### Claude Duet (and Claude.ai)
+The skills **rely on the agent already having an Alpaca connector**; they never install or configure
+one. What that requirement means, per agent, as documented in December 2026:
 
-1. Download `value-investing.zip`, from the latest release or the `package-skills` workflow artifact.
-   Or build it yourself with `python3 tools/package_skills.py`.
-2. In Claude.ai, upload it as a custom skill (Settings → Capabilities → Skills). Duet inherits the
-   account's skills.
-3. Connect the Alpaca MCP server to a **paper** account as a connector.
-4. Ask, for example: "Screen AAPL, KO, MSFT, JNJ and SNA for value." The skill finds `./shared/` next to
-   itself, so nothing is downloaded. It writes the launcher `./value-work/.kit/vk`, then fetches
-   fundamentals, gets prices with `get_stock_snapshot`, and runs `vk screen`.
+**What Alpaca offers** (MCP server V2, [docs](https://docs.alpaca.markets/us/docs/agentic),
+[README](https://github.com/alpacahq/alpaca-mcp-server)):
 
-**Without the bundle,** the plain SKILL.md
-(`https://raw.githubusercontent.com/brendankowitz/financial-skills/main/plugins/value-investing/skills/value-investing/SKILL.md`)
-also works where the shell can reach GitHub: Step 1 downloads the toolkit as text.
+| Option | Paper | Live | Auth |
+|---|---|---|---|
+| Hosted | `https://paper-api.alpaca.markets/mcp` | `https://api.alpaca.markets/mcp` | Sign in with Alpaca (OAuth); no API-key option documented |
+| Local (`uvx alpaca-mcp-server`, stdio) | Default (`ALPACA_PAPER_TRADE=true`) | `ALPACA_PAPER_TRADE=false` + live keys | API key and secret in the server's environment |
 
-### Claude API (Skills plus code execution)
+Alpaca's officially supported hosted clients are **Claude Code, Codex and Grok Build** (via its
+`alpaca-plugins` marketplace); any other client uses the URL by hand. `ALPACA_TOOLSETS` can limit a
+server to some tool groups. The tool names the skills use (`get_stock_snapshot`, `get_stock_bars`,
+`get_news`, `get_asset`, `get_all_positions`, `place_stock_order`, ...) are all valid V2 names; V1
+(before April 2026) differed in names and parameters.
 
-Upload the same zip through the Skills API. The container has no network:
-- the skill's calculator works offline;
-- fundamentals have to arrive through a tool, for example a web-fetch tool fetching the data-branch URL,
-  with the result saved into the container;
-- Alpaca data comes through the MCP connector.
+**Per agent:**
 
-### GitHub Copilot SDK agents
+| Agent | How the user provides the connector | Tool names the skills will see | Status |
+|---|---|---|---|
+| **Claude.ai / Claude Duet** | Settings → Connectors → Add custom connector with the paper URL, then sign in with Alpaca. Duet uses the account's connectors | `mcp__<connector name>__get_stock_snapshot` | Claude documents OAuth custom connectors ([help](https://support.claude.com/en/articles/11175166-get-started-with-custom-connectors-using-remote-mcp)); Alpaca does not list Claude.ai as a hosted client, so the OAuth sign-in is **unverified**. Fallback: the user runs the local server and exposes it as a connector, or uses Claude Code |
+| **Claude Code** | `alpaca-plugins` marketplace → install `alpaca-trading` → `/mcp` to sign in. The plugin includes `alpaca-trading` (live) and `alpaca-trading-paper` | `mcp__alpaca-trading-paper__...` (and a live set) | Officially supported. With both present, the skills use the paper one only |
+| **Claude API** (Skills + code execution) | The developer adds an MCP connector to the request (remote URL with a token) | Defined by the request | The hosted server needs OAuth, so the developer must obtain a token or host the local server remotely |
+| **Copilot SDK agents** (e.g. "grokbot") | The host application configures `McpServers`: a local stdio server with **paper** API keys, or the hosted URL with an `Authorization` header | `<server-key>-get_stock_snapshot` | The SDK documents static headers but no OAuth flow ([docs](https://docs.github.com/en/copilot/how-tos/copilot-sdk/features/mcp)), so the local server with paper keys is the reliable option |
+| **Grok (grok.com)** | grok.com/connectors → New Connector → Custom → paper URL → complete the auth flow ([xAI docs](https://docs.x.ai/grok/connectors)) | Prefixed per connector | Custom connectors need a paid plan; OAuth with Alpaca unverified |
+| **Grok Build** | Alpaca's plugin (officially supported) or `grok mcp add` | Plugin-defined | Officially supported |
+| **Grok Bot** | Settings → Plugins, or a custom server URL (third-party guide only) | Unknown | Unverified |
 
-Clone the repo (or unzip the bundle) next to the agent. Point `SkillDirectories` at the folder that
-contains the skill folders: `plugins/value-investing/skills`, or the unzipped bundle's parent folder.
+For the Copilot SDK, the host passes the server the same way as any MCP server:
 
 ```csharp
-using GitHub.Copilot;
-
-var repo = "/opt/financial-skills"; // git clone --depth 1 https://github.com/brendankowitz/financial-skills
-await using var client = new CopilotClient();
-await using var session = await client.CreateSessionAsync(new SessionConfig
+McpServers = new Dictionary<string, McpServerConfig>
 {
-    SkillDirectories = new List<string> { Path.Combine(repo, "plugins/value-investing/skills") },
-    McpServers = new Dictionary<string, McpServerConfig>
+    // Key "alpaca": tools surface as alpaca-get_stock_snapshot, ...
+    ["alpaca"] = new McpStdioServerConfig
     {
-        // Key "alpaca": tools surface as alpaca-get_stock_snapshot, alpaca-get_asset, ...
-        ["alpaca"] = new McpStdioServerConfig
-        {
-            Command = "<command that starts your Alpaca MCP server>",
-            Args = new List<string> { /* its arguments */ },
-            // Pass Alpaca PAPER keys through the server's env, never in the prompt.
-            Tools = new List<string> { "*" },
-        },
+        Command = "uvx",
+        Args = new List<string> { "alpaca-mcp-server" },
+        // Paper keys and ALPACA_PAPER_TRADE=true go in the server's environment, never in a prompt.
+        Tools = new List<string> { "*" },
     },
-});
+},
 ```
 
-A remote MCP server uses `type: "http"` with `url`, `headers` and `tools`. In Node the options are
-`skillDirectories` and `mcpServers`; in Python they are `skill_directories` and `mcp_servers`. The host
-needs `python3` on PATH for valuekit.
+For a read-only deployment, leave `place_stock_order`, `close_position`, `close_all_positions` and
+`cancel_all_orders` out of `Tools` (or set `ALPACA_TOOLSETS` without `trading`); the audit then only
+proposes trades.
 
-**Tool names.** The SDK exposes MCP tools as `<server-key>-<tool-name>`, and filters use
-`mcp:<server-key>-<tool-name>`. With the key `alpaca`:
+**What the skills do with it** (`plugins/value-investing/shared/references/alpaca-connector.md`):
 
-| Name in the skills | Name in the Copilot SDK |
-|---|---|
-| `get_asset`, `get_all_assets` | `alpaca-get_asset`, `alpaca-get_all_assets` |
-| `get_stock_snapshot`, `get_stock_bars` | `alpaca-get_stock_snapshot`, `alpaca-get_stock_bars` |
-| `get_news`, `get_corporate_actions` | `alpaca-get_news`, `alpaca-get_corporate_actions` |
-| `get_account_info`, `get_all_positions` | `alpaca-get_account_info`, `alpaca-get_all_positions` |
-| `get_watchlists`, `create_watchlist`, `add_asset_to_watchlist_by_id` | `alpaca-get_watchlists`, `alpaca-create_watchlist`, `alpaca-add_asset_to_watchlist_by_id` |
-| `place_stock_order` (audit only, after confirmation) | `alpaca-place_stock_order` |
+1. **Find it** by the bare tool name (`...get_stock_snapshot`), whatever the prefix.
+2. **Paper check:** the connector, server key or URL names `paper`, or `get_account_info` returns an
+   `account_number` starting with `PA`. The account details tool in at least one connector (tested
+   here) does not return the account number, so the name is the practical signal: **name the
+   connector with "Paper"** (Alpaca's own plugin already does). Unknown counts as live: read-only, no
+   watchlists or orders.
+3. **Check toolsets:** steps whose tools are missing are skipped or replaced, and the report says so.
+4. **No connector:** the skills still run. Prices come from the user or cited web research,
+   holdings from a CSV, and there are no orders or watchlists.
 
-For a read-only deployment, keep these out of `Tools`; the audit then only proposes trades:
-- `alpaca-place_stock_order`
-- `alpaca-close_position`
-- `alpaca-close_all_positions`
-- `alpaca-cancel_all_orders`
+## Loading the skills, by agent
 
-### Grok Build
-
-Copy or link `plugins/value-investing/skills/*` (or the unzipped bundle's `value-investing/` folder) into
-`~/.grok/skills/` or a project's `.grok/skills/`. Add the Alpaca MCP server with `grok mcp add`. Python 3
-on the machine runs valuekit.
-
-### Grok Bot
-
-The public sources disagree on whether it loads SKILL.md folders. If it does, upload the bundle as you
-would for Claude.ai. If it only keeps its own saved skills, paste the entry SKILL.md's Steps 3 and 4 as
-the skill text. With no shell, it runs in manual mode.
+- **Claude.ai and Claude Duet:** upload `value-investing.zip` as a custom skill (Settings →
+  Capabilities → Skills); Duet inherits the account's skills. Get the zip from a release or the
+  `package-skills` workflow artifact, or run `python3 tools/package_skills.py`. The plain SKILL.md
+  (`https://raw.githubusercontent.com/brendankowitz/financial-skills/main/plugins/value-investing/skills/value-investing/SKILL.md`)
+  also works where the shell can reach GitHub.
+- **Claude API:** upload the same zip through the Skills API. The container has no network: the
+  calculator works offline, and fundamentals have to arrive through a tool (for example web fetch of the
+  data-branch URL, saved into the container).
+- **Copilot SDK:** point `SkillDirectories` at `plugins/value-investing/skills` (the SDK searches it
+  recursively). In Node the option is `skillDirectories`, in Python `skill_directories`. The host needs
+  `python3` on PATH.
+- **Grok Build:** copy the skills (or the unzipped bundle) into `~/.grok/skills/` or `.grok/skills/`.
+- **Grok Bot:** if it loads SKILL.md folders, upload the bundle; otherwise paste the entry skill's Steps
+  3–4 as the skill text. Without a shell it runs in manual mode.
 
 ## Network hosts
 
@@ -150,7 +146,7 @@ the skill text. With no shell, it runs in manual mode.
 | `raw.githubusercontent.com` | The data branch, and the entry SKILL.md | Fundamentals, unless the shell can reach SEC |
 | `github.com`, `codeload.github.com` | Downloading the toolkit | Only when the bundle or the plugin is not installed |
 | `data.sec.gov`, `www.sec.gov` | EDGAR fallback | Tickers missing from the data branch |
-| Your Alpaca MCP server | Prices, bars, news, assets, watchlists, paper orders | Always |
+| The user's Alpaca connector (`paper-api.alpaca.markets` when hosted) | Prices, bars, news, assets, watchlists, paper orders | Reached by the agent platform, not the skill's shell |
 
 ## Maintainer checklist
 
