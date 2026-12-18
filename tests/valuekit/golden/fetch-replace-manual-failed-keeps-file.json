@@ -1,0 +1,15 @@
+{
+  "status": "failed",
+  "outDir": "work",
+  "ok": 0,
+  "requested": 1,
+  "results": [
+    {
+      "ticker": "KO",
+      "status": "needs-sec-contact",
+      "dataBranch": "not on data branch (404)",
+      "reason": "not on the data branch and no SEC contact stored: ask the user for name + email, then `valuekit config --sec-user-agent \"Name email\"`",
+      "previousFile": "kept work/KO.fundamentals.json: manual fundamentals file, not renamed"
+    }
+  ]
+}

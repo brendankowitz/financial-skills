@@ -1,0 +1,148 @@
+{
+  "asOf": "2026-08-10",
+  "predictions": [
+    {
+      "id": "KO-AT-1",
+      "ticker": "KO",
+      "action": "BUY",
+      "kind": null,
+      "file": "p.json",
+      "madeAt": "2026-01-05",
+      "reviewBy": "2026-09-30",
+      "reviewStatus": "not-yet",
+      "daysElapsed": 217,
+      "priceAtCall": 60,
+      "priceNow": 75,
+      "priceNowDate": "2026-08-03",
+      "totalReturn": 0.25,
+      "benchmark": "SPY",
+      "benchmarkAtCall": 500,
+      "benchmarkNow": 560,
+      "benchmarkReturn": 0.12,
+      "excessReturn": 0.13,
+      "maxDrawdown": 0.1,
+      "bestClose": {
+        "value": 75,
+        "date": "2026-08-03"
+      },
+      "worstClose": {
+        "value": 54,
+        "date": "2026-03-02"
+      },
+      "claims": [
+        {
+          "id": "e1",
+          "text": "Beats SPY by more than 8 points at 2026-07-05",
+          "metric": "excessReturn",
+          "op": "gt",
+          "target": 0.08,
+          "by": "2026-07-05",
+          "test": "at",
+          "verdict": "REJECTED",
+          "evidence": {
+            "value": 0.05,
+            "date": "2026-07-01",
+            "note": "at-deadline test: value at the last close on or before 2026-07-05"
+          }
+        },
+        {
+          "id": "e2",
+          "text": "Beats SPY by more than 8 points at some close by 2026-07-05",
+          "metric": "excessReturn",
+          "op": "gt",
+          "target": 0.08,
+          "by": "2026-07-05",
+          "test": "touch",
+          "verdict": "SUPPORTED",
+          "evidence": {
+            "value": 0.12,
+            "date": "2026-06-01",
+            "note": "touch test: first close meeting excessReturn gt 0.08"
+          }
+        },
+        {
+          "id": "l1",
+          "text": "Below 58 at 2026-04-05",
+          "metric": "price",
+          "op": "lt",
+          "target": 58,
+          "by": "2026-04-05",
+          "test": "at",
+          "verdict": "REJECTED",
+          "evidence": {
+            "value": 63,
+            "date": "2026-04-01",
+            "note": "at-deadline test: value at the last close on or before 2026-04-05"
+          }
+        },
+        {
+          "id": "l2",
+          "text": "Dips below 58 by 2026-04-05",
+          "metric": "price",
+          "op": "lt",
+          "target": 58,
+          "by": "2026-04-05",
+          "test": "touch",
+          "verdict": "SUPPORTED",
+          "evidence": {
+            "value": 57,
+            "date": "2026-02-02",
+            "note": "touch test: first close meeting price lt 58"
+          }
+        },
+        {
+          "id": "r1",
+          "text": "Total return of at least 10% at reviewBy",
+          "metric": "totalReturn",
+          "op": "ge",
+          "target": 0.1,
+          "by": "2026-09-30",
+          "test": "at",
+          "verdict": "PENDING",
+          "evidence": {
+            "value": 0.25,
+            "date": "2026-08-03",
+            "note": "at-deadline test: latest close; decided at the last close on or before 2026-09-30"
+          }
+        }
+      ],
+      "summary": {
+        "supported": 2,
+        "rejected": 2,
+        "pending": 1,
+        "inconclusive": 0,
+        "judge": 0
+      }
+    }
+  ],
+  "totals": {
+    "predictions": 1,
+    "supported": 2,
+    "rejected": 2,
+    "pending": 1,
+    "inconclusive": 0,
+    "judge": 0,
+    "hitRate": 0.5,
+    "byAction": {
+      "BUY": {
+        "predictions": 1,
+        "supported": 2,
+        "rejected": 2,
+        "pending": 1,
+        "inconclusive": 0,
+        "judge": 0,
+        "hitRate": 0.5
+      }
+    }
+  },
+  "notes": [
+    "price-only returns: dividends are not included (totalReturn = priceNow / priceAtCall - 1)",
+    "prices are the last close on or before each date in the supplied bars; bars without timestamps are ignored",
+    "maxDrawdown runs from priceAtCall through every close since madeAt",
+    "reviewStatus: not-yet before reviewBy, due up to 30 days after it, overdue later",
+    "claims without a mechanical metric get verdict JUDGE: the agent judges them, citing evidence",
+    "test touch: met at any close from madeAt to min(by, asOf), the first such close is the evidence; test at: the value at the last close on or before by, decided only once by has passed (PENDING before); default touch for price ge/gt, at for everything else",
+    "fundamentals claims use the latest fiscal year ending after madeAt and on or before by (fiscal-year end, not filing date)"
+  ],
+  "disclaimer": "A measurement of past calls for learning, not advice. hitRate = supported / (supported + rejected) mechanical claims."
+}

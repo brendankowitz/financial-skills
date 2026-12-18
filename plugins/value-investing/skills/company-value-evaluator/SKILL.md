@@ -33,7 +33,10 @@ library only, nothing to install).
 | `shared/references/news-taxonomy.md` | Building the `news` block |
 | `shared/references/data-sources.md` | The source ladder, Alpaca tool names, SEC rules and freshness |
 | `shared/references/alpaca-connector.md` | Finding the user's Alpaca connector, missing tools, fallbacks when there is none |
+| `shared/references/workspace.md` | Where reports, research, amendments, the ledger, predictions, retros and learnings are kept |
+| `shared/templates/prediction.example.json` | The prediction record written at decision time |
 | `shared/templates/context.example.json` | The judgement inputs you prepare |
+| `shared/templates/amendments.example.json` | The format for researched or hand-entered data |
 | `shared/templates/evaluation-report.md` | The report layout |
 | `shared/scripts/valuekit.py` | The calculator (Python 3.9+, standard library only). Below, `VK` = `./value-work/.kit/vk` once set up, else `python3 <plugin>/shared/scripts/valuekit.py`. `dotnet run <plugin>/shared/scripts/valuekit.cs --` is the equivalent .NET version |
 
@@ -77,21 +80,36 @@ library only, nothing to install).
 | Ticker | Required |
 | RR | Ask, or propose one: the risk-free rate (FRED 10-year from web research) plus a premium. That is about 10% for steady large caps and 12–16% for cyclicals, small caps or uncertain names. Raise it by 2–4 points for red flags |
 | APC override | Optional, for when the user has a forward view. Otherwise valuekit derives it from NROE |
-| Fundamentals | A `screen` run's file if fresh, else `VK fetch <T> --out-dir <work>` (data branch first, then SEC EDGAR; on `needs-sec-contact`, ask the user and run `VK config --sec-user-agent`) |
+| Fundamentals | A file already in `<root>/fundamentals/` if fresh (`fetchedAt` within 10 days, latest fiscal year within 15 months), else `VK fetch <T> --out-dir <root>/fundamentals` (SEC EDGAR; on `needs-sec-contact`, ask the user for their own contact and run `VK config --sec-user-agent`, only where SEC is reachable). Without valuekit or SEC access, build a manual file (see Workflow step 1) |
 
 ## Workflow
 
-Work in `./value-work/<TICKER>-<date>/`.
+Do Step 0 of the entry skill first (establish the workspace, `<root>`; read `INDEX.md`, the ledger tail,
+adopted learnings, and any `<T>.amendments.json` and `research/<T>/` notes) and, after setup, Step 1e
+(`VK retro` on `<root>/predictions`, and the mandatory retrospective for every prediction whose
+`reviewStatus` is `due` or `overdue`, unless the user declines). Work files go in
+`<root>/fundamentals/` and `<root>/market/`; the report and valuekit JSON go in `<root>/reports/`. If an
+adopted learning changes an input (for example a higher RR for a sector), apply it visibly and say so.
 
 1. **Fundamentals.**
-   - Fetch or reuse `<T>.fundamentals.json`.
-   - Read its `notes`. When EDGAR fails or fields are missing, fill gaps from the 10-K, the investor
-     relations site or reputable aggregators, and cite them.
+   - Fetch or reuse `<T>.fundamentals.json` (never hand-edit it; a later fetch would replace the edit).
+   - Read its `notes`. When EDGAR fails or fields are missing, research the gap in the 10-K or the
+     investor relations site, and record it in `<root>/fundamentals/<T>.amendments.json`, one entry per
+     value with `source` (a URL or filing reference) and `date` (see `shared/templates/amendments.example.json`).
+     Aggregators are leads: confirm against the primary source before recording. `evaluate` loads the
+     amendments file next to the fundamentals file automatically and lists what it applied.
+   - A non-SEC filer, or no SEC access from valuekit, has no fetched file: build `<T>.fundamentals.json`
+     by hand from `shared/templates/fundamentals.example.json` (companyfacts JSON read through your web
+     tool, a 10-K, or an IR page), with top-level `"source": "manual"`, in the folder above (never edit
+     the template), and record per-figure provenance in `<T>.amendments.json`. Keep one unit for money and
+     shares. `fetch` then leaves the file alone. Add or correct values later through amendments.
    - Check `isFinancial`. For banks and insurers, Altman Z and debt/FCF are skipped automatically, so
      mention that.
 
 2. **Price and history (Alpaca MCP).**
-   - Call `get_stock_snapshot` with `symbols: "<T>"` and record `latestTrade.p` and its timestamp.
+   - Call `get_stock_snapshot` with `symbols: "<T>"` and record `latestTrade.p` and its timestamp. A price
+     is *fresh* only if taken this session on the current trading day; otherwise refetch. Save the response
+     to `<root>/market/<yyyy-MM-dd>-prices.json`.
    - Call `get_stock_bars` with `symbols: "<T>"`, `timeframe: "1Week"`, `adjustment: "all"` and
      `days: 1826`. Use `1Month` if output size is a concern; valuekit infers the frequency. Put the
      raw response under `priceHistory` in context.json.
@@ -102,18 +120,20 @@ Work in `./value-work/<TICKER>-<date>/`.
    - gains or losses on disposals, impairments and write-downs;
    - litigation settlements, restructuring charges, tax-law one-offs, and large mark-to-market items.
 
-   Put them in `context.unusualItems` as `{"<fy>": amount}`, in the same units as the fundamentals file,
-   after tax, positive = a gain to remove. Each key must equal a `years[].fy` label exactly, for example
-   `"2024"` (or `"yyyy-MM"` where the EDGAR file disambiguated two years). valuekit warns about keys that
-   don't match. List each item with its source. If you find none, say "no
-   adjustments" explicitly.
+   Record them as amendments in `<root>/fundamentals/<T>.amendments.json`: `field: "unusualItems"`, `fy`
+   equal to a `years[].fy` label exactly (for example `"2024"`; `"yyyy-MM"` where the EDGAR file
+   disambiguated two years), `value` in the same unit as the fundamentals file, after tax, positive = a gain
+   to remove, plus `source` and `date`. Amendments are the one way to do this.
+   `context.unusualItems` still works but is deprecated. If you find none, say "no adjustments"
+   explicitly. Mention the "N amended values (not SEC data)" warning in the report.
 
 4. **News and filings.**
-   - Call Alpaca `get_news` with `symbols: "<T>"`, `start` 90 days ago and `limit: 50`, and page
-     if needed.
+   - Call Alpaca `get_news` with `symbols: "<T>"`, `start` 90 days ago (*recent* news means the last
+     90 days) and `limit: 50`, and page if needed.
    - Web-search the last 12 months for 8-K items, guidance, management changes, insider Form 4
      clusters, investigations and restatements.
-   - Build the `news` block using `news-taxonomy.md`.
+   - Build the `news` block using `news-taxonomy.md`. Save cited, dated notes (source URL, retrieval date)
+     to `<root>/research/<T>/<yyyy-MM-dd>-news.md`.
    - Red flags raise RR (state the new value) and trigger the override. Write each as
      `{ "text": ..., "source": ..., "date": ... }`; valuekit warns about a flag with no source or date.
      Plain strings still work.
@@ -130,13 +150,18 @@ Work in `./value-work/<TICKER>-<date>/`.
    model agreement.
 
 7. **Run the evaluation.**
-   - Run `VK evaluate <T>.fundamentals.json --price <p> --rr <rr> --context context.json --asof <today>`.
-   - If an earlier `investment-thesis` run left `<T>-thesis-context.json`, copy its `rr`, `apcOverride`
-     and `news.redFlags` into `context.json` first, after checking each is still current. They can only
-     make the result more conservative (`scoring-and-rating.md`, "Context contract").
+   - Run `VK evaluate <root>/fundamentals/<T>.fundamentals.json --price <p> --rr <rr> --context <root>/reports/<T>-context.json --asof <today>`
+     (amendments next to the fundamentals file are applied automatically; `--amendments <file|dir>` points
+     elsewhere, `--no-amendments` ignores them).
+   - If an earlier `investment-thesis` run left `<root>/theses/<T>-<yyyy-MM-dd>.context.json`, copy its `rr`,
+     `apcOverride` and `news.redFlags` into `<root>/reports/<T>-context.json` first, after checking each is
+     still current. They can only make the result more conservative (`scoring-and-rating.md`, "Context
+     contract"). Per-year figures that thesis research found (unusual items, for example) belong in
+     `<T>.amendments.json` with their source and date, not in the context file.
    - Exit code 2 means a refusal and exit code 3 an error; report it. A refusal whose `scope` is
      `out-of-method` ends the evaluation: see the guardrail above. A HOLD with the reason "would
-     qualify for BUY, but …" means critical data is missing: fill it and re-run.
+     qualify for BUY, but …" means critical data is missing: research it, record it as an amendment with
+     its source and date, and re-run.
    - Read `flags` and `warnings`. When `overridesReviewed` should be set because the user reviewed a
      flag, re-run with it set and say so.
 
@@ -161,8 +186,23 @@ Work in `./value-work/<TICKER>-<date>/`.
    - Assumptions and sources.
    - Disclaimer.
 
-   Save the report as `<work>/<T>-evaluation.md` and the valuekit JSON as `<T>-evaluation.json`. The
-   portfolio audit reads `rating` and `score` from it.
+   Save the report as `<root>/reports/<T>-evaluation-<yyyy-MM-dd>.md` and the valuekit JSON as
+   `<T>-evaluation-<yyyy-MM-dd>.json` next to it. The portfolio audit reads `rating` and `score` from it.
+
+10. **Record the prediction and the decision.** At decision time, write a prediction record (`workspace.md` section 7: `<root>/predictions/<T>-<yyyy-MM-dd>-<id>.json`, from `shared/templates/prediction.example.json`, plus a ledger `prediction` entry): the rating as
+    `action`, `priceAtCall`, the benchmark (SPY) and its level, a horizon (default 365 days) and
+    `reviewBy` (always set it: a claim with no deadline can never be REJECTED), and testable claims with a
+    metric, operator, target, date and, for price metrics, the test: for example "price reaches the base
+    value at some close by `reviewBy`" (`price` `ge`, `test` `touch`), "beats SPY at `reviewBy`"
+    (`excessReturn` `gt` 0, `test` `at`), "NROE is above RR in the latest fiscal year ending by
+    2027-03-31" (`nroe`; judged by fiscal-year end, not filing date). Defaults: `touch` for `price`
+    `ge`/`gt`, `at` otherwise (`workspace.md` section 7). Add `inputs` (StockVal, APC,
+    RR, rating, score, confidence, count of amendments used), `rationale`, `risks` and `killCriteria`.
+    Every rating gets one, including HOLD and SELL. Then append an `evaluate` entry to
+    `<root>/ledger.jsonl`, update `INDEX.md` with the review-by date, and follow `workspace.md`
+    section 8 to get the files out. A prediction past its `reviewBy` (`reviewStatus` `due` or
+    `overdue`) gets a mandatory retrospective at the next session start (entry Step 1e, `workspace.md`
+    section 7) unless the user declines.
 
 ## Output contract (`<T>-evaluation.json`)
 
@@ -176,8 +216,9 @@ These are the fields that other skills and the user rely on:
 
 ## Common pitfalls
 
-- **Units.** The EDGAR files use raw USD and raw share counts. A hand-filled file must use the same
-  unit for money and the same unit for shares; the per-share maths depends on it.
+- **Units.** Any unit is fine if it is consistent within a file (shares and money in the same scale).
+  EDGAR files use raw USD and raw share counts. Amendments must use the file's unit; the per-share maths
+  depends on it.
 - **Buyback-heavy companies.** Payout includes net buybacks by default. Set
   `payoutIncludesBuybacks: false` only if the user wants McNiven's dividends-only D, and explain the
   effect.

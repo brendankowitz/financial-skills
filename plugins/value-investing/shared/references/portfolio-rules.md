@@ -102,6 +102,8 @@ A holding joins the sleeve with `"sleeve": "speculative"` in `portfolio.json`. v
 - **Trims.** Above the ceiling, each sleeve name's overweight is its market value above an equal share
   of the ceiling; the largest is trimmed first until the sleeve is back at the ceiling. A trim smaller
   than `minTradeNotional` is skipped with a warning. Trim trades carry `"sleeve": "speculative"`.
+  A confirmed sleeve trim or exit, like every confirmed sell, is followed by the mandatory retrospective
+  (`workspace.md` section 7) on the name's thesis and sleeve-buy prediction records.
 - **Missing cost basis.** The at-cost caps then use market value for that holding, with a warning.
 - **Unknown label.** A `sleeve` value other than `speculative` (or `core`) is treated as core, with a
   warning.

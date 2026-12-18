@@ -5,5 +5,5 @@
   "secUserAgentSource": "{tmp}/config.json",
   "localConfig": "{tmp}/value-work/.kit/config.json",
   "globalConfig": "{tmp}/config.json",
-  "dataUrl": "https://raw.githubusercontent.com/brendankowitz/financial-skills/data"
+  "dataUrl": null
 }

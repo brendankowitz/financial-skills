@@ -5,6 +5,8 @@ Conflict of interest: {this analysis was written by {model}, developed by {devel
 > **SPECULATIVE · not a valuation · no rating.** This company is outside StockVal's scope: {methodScope reasons}.
 >
 > Written {asOf} · **Expires {expiry date}** ({next 10-Q/10-K expected {date} | 90 days}, whichever is first) · Price ${price} ({source, timestamp}) · Listing: {exchange, status} ({Alpaca `get_asset`, date})
+>
+> Prediction record: `predictions/{TICKER}-{asOf}-t1.json` (`reviewBy` {expiry date}) · Research notes: `research/{TICKER}/`
 
 **In one paragraph:** {what the price requires, the scenario that has to happen for it, the probability range of permanent loss, and the first kill criterion to watch}
 
@@ -74,24 +76,25 @@ Working: {scenario enterprise value = EV × scenario FCF ÷ required FCF; + net 
 
 ## Signposts (what would show a scenario is unfolding)
 
-| By | Metric and threshold | Source to check | Points to scenario |
-|---|---|---|---|
+| Claim | By | Metric and threshold | Source to check | Points to scenario |
+|---|---|---|---|---|
 
 ## Kill criteria (any one ends this thesis)
 
-| By | Metric and threshold | Source to check |
-|---|---|---|
+| Claim | By | Metric and threshold (the claim is that this is **not** met) | Source to check |
+|---|---|---|---|
 
 ## Sizing and next steps
 
 - This report does not size a position and proposes no trade. A position, if any, belongs to the
   **speculation sleeve**: at most {speculationNameCap} of the portfolio at cost per name and
   {speculationCap} for the whole sleeve (`portfolio-diversification-audit`; sleeve capacity now: {capacityAtCost | "run the audit"}).
-- Re-check on {next signpost date}. Rewrite, do not extend, after **{expiry date}** or when a kill criterion is met.
+- Re-check on {next signpost date}. On **{expiry date}**, or when a kill criterion is met, a retrospective
+  is due (`retros/{date}-{TICKER}.md`); then rewrite from fresh sources. Do not extend.
 
 ## Sources
 
-| # | Document | Date of document | Retrieved | Used for |
-|---|---|---|---|---|
+| # | Document | Date of document | Retrieved | Research note | Used for |
+|---|---|---|---|---|---|
 
 *SPECULATIVE analysis for education, not financial advice, not a valuation and not a recommendation to buy or sell. Brian McNiven's StockVal method cannot value this company, and by his rule capital deployed without a calculated value is speculation. Thesis expires {expiry date}.*

@@ -31,6 +31,9 @@ library only, nothing to install).
 | `shared/references/portfolio-rules.md` | Evidence, defaults, metrics and tax handling (read first) |
 | `shared/references/alpaca-connector.md` | Finding the Alpaca connector, which tools each step needs, the paper check (read first) |
 | `shared/references/data-sources.md` | Alpaca tool usage and how to save tool output to files |
+| `shared/references/workspace.md` | Where the portfolio snapshot, evaluations, ledger, predictions, retros and learnings are kept |
+| `shared/templates/prediction.example.json` | The prediction record written at decision time |
+| `shared/templates/retro-report.md` | The retrospective (postmortem) layout |
 | `shared/templates/portfolio.example.json` | The input you build |
 | `shared/templates/audit-report.md` | The report layout |
 | `shared/scripts/valuekit.py` | The calculator (Python 3.9+, standard library only). Below, `VK` = `./value-work/.kit/vk` once set up, else `python3 <plugin>/shared/scripts/valuekit.py`. `dotnet run <plugin>/shared/scripts/valuekit.cs --` is the equivalent .NET version |
@@ -66,7 +69,11 @@ library only, nothing to install).
 
 ## Workflow
 
-Work in `./value-work/audit-<date>/`.
+Do Step 0 of the entry skill first (establish the workspace, `<root>`) and, after setup, Step 1e (write
+the mandatory retrospectives for predictions whose `reviewStatus` is `due` or `overdue`). Read `INDEX.md`, the tail of
+`<root>/ledger.jsonl` (earlier audits, trades proposed and confirmed, review-by dates) and the adopted
+learnings; state when one changes a decision. Write to `<root>/reports/audit-<date>/` (called `<work>`
+below) and `<root>/market/`.
 
 1. **Account and positions (Alpaca MCP).**
    - Call `get_account_info` for cash, equity and the account status.
@@ -78,11 +85,16 @@ Work in `./value-work/audit-<date>/`.
      - `lossSales`: sells where the fill price was below the average cost. This is approximate, so
        say so.
    - Call `get_clock` and note whether the market is open.
+   - Save the raw positions and account responses to `<root>/market/<yyyy-MM-dd>-positions.json`
+     (record the account number only as its `PA...` prefix).
 
 2. **Classify holdings.**
    - For each symbol, find the GICS sector and industry by web research, or reuse a known mapping
      from earlier in the session.
-   - Add `rating` and `score` from any recent `company-value-evaluator` output (`<T>-evaluation.json`).
+   - Add `rating` and `score` from a recent `company-value-evaluator` output. Find it through
+     `<root>/INDEX.md` and `<root>/ledger.jsonl` (`evaluate` entries, files under `<root>/reports/`).
+     *Recent* means evaluated within the last 90 days, with fundamentals whose latest fiscal year is
+     within 15 months; give the evaluation date next to each rating. Older or missing: leave it unrated.
    - Leave unrated names as `null`, then offer to evaluate them. Unrated names are never treated as
      SELL. A holding the evaluator refused as `out-of-method` stays unrated: say it is outside
      StockVal's scope rather than offering to evaluate it again.
@@ -156,6 +168,14 @@ Work in `./value-work/audit-<date>/`.
    - gaps the trades cannot fix;
    - disclaimer.
 
+   Save the report and `portfolio.json` to `<work>`. At decision time write a prediction record for each
+   proposed SELL, TRIM or BUY and for the rebalance as a whole (`workspace.md` section 7, from
+   `shared/templates/prediction.example.json`; always set `reviewBy`; claims such as "the trimmed name
+   does not beat SPY at `reviewBy`" (`excessReturn` `le` 0, test `at`), "risk concentration falls below
+   the cap" (text, judged). Append an `audit` entry (and the
+   predictions) to `<root>/ledger.jsonl`, update `INDEX.md` with the next audit date, and get the files out
+   per `workspace.md` section 8.
+
 ## Executing confirmed trades (paper only)
 
 Only after the user explicitly confirms the trade list, and only if the connector passed the paper
@@ -178,6 +198,8 @@ proposals only):
 4. Give every order a `client_order_id` of the form `vi-audit-<date>-<symbol>-<side>`, so a retry
    cannot duplicate it.
 5. Afterwards, call `get_orders` to report each order's status. Do not assume a fill.
+6. Append a `trade-confirmed` entry to `<root>/ledger.jsonl` (order ids, symbols, sides, statuses; `PA...`
+   prefix only); earlier lines are never rewritten.
 
 **Speculation-sleeve trades** follow the same rule with nothing relaxed: paper account only (the same
 paper check), and only after the user explicitly confirms the exact list in this conversation.
@@ -186,8 +208,43 @@ paper check), and only after the user explicitly confirms the exact list in this
 - A sleeve **buy** is never in `proposedTrades`. Place one only when the user names the symbol and
   the amount themselves, the amount fits `speculation.capacityAtCost` from an audit run on today's
   positions, the name's total cost after the buy stays within the per-name cap (`maxNewNameAtCost` for
-  a new name), and a current `investment-thesis` report exists for the name. State
+  a new name), and a current `investment-thesis` report (`<root>/theses/<T>-<yyyy-MM-dd>.md`, not
+  past its expiry, no kill criterion met) exists for the name. State
   those three checks, label the order SPECULATIVE, and ask for confirmation of that exact order. If any
   check fails, say which and do not place it.
 - After a sleeve buy, add the holding to `portfolio.json` with `"sleeve": "speculative"` and re-run the
-  audit.
+  audit. Write a prediction record for the buy (`kind` `audit`, `action` `BUY`, `reviewBy` = the thesis
+  expiry) whose claims repeat the thesis's kill criteria, and list the thesis prediction id in `inputs`.
+
+## Retrospective after every confirmed SELL, TRIM or rebalance (mandatory)
+
+After the orders above are confirmed and reported, run a retrospective before ending the session. This
+includes every speculation-sleeve trim or exit (a ceiling trim, a kill criterion met, the user's own
+sell): its predictions are the sleeve buy's record and the name's thesis record
+(`<root>/predictions/<T>-<date>-<id>.json`, `kind` `thesis`), and the retro also asks whether the thesis's
+signposts and kill criteria gave the warning in time. Do not skip it, and do not run it for proposals that
+were not executed:
+
+1. Gather the predictions behind the trades (`<root>/predictions/`) and the data to test them: Alpaca
+   bars or snapshots since the call, newer fundamentals if a 10-K has landed, and news. Use the fill
+   prices from `get_orders` (`filled_avg_price`) for the executed trades; if an order is not filled yet,
+   say so in the retro and use the quote taken at confirmation time instead. For mechanical claims run
+   (when this valuekit version has `retro`):
+
+   ```
+   VK retro <prediction.json|dir...> --bars bars.json [--bars more.json ...] [--fundamentals dir] [--asof yyyy-MM-dd] [--rr 0.10] [--amendments file|dir | --no-amendments]
+   ```
+
+   It returns, per claim, SUPPORTED, REJECTED, PENDING or INCONCLUSIVE with the `test` used (`touch`: met
+   at any close by the deadline; `at`: the value at the last close on or before it) and the evidence, and
+   JUDGE for text-only claims: judge those yourself, citing evidence. Output keys and test rules:
+   `workspace.md` section 7.
+2. Write `<root>/retros/<yyyy-MM-dd>-<T or portfolio>.md` from `shared/templates/retro-report.md`: what
+   was predicted and what happened, a verdict per claim, attribution (value gap closed, fundamentals,
+   market or sector, news) separating decision quality from outcome quality, what worked and what did not,
+   and candidate learnings. Check for hindsight, survivorship (include names we passed on), small samples
+   and recency bias.
+3. Update `<root>/learnings.md` (hypothesis; adopted after at least 3 independent supporting retros;
+   retired when contradicted), append a `retro` entry to `<root>/ledger.jsonl`, and update `INDEX.md`
+   (adopted learnings, predictions due for review). A learning never loosens a safety rule (paper-only,
+   explicit confirmation, method scope).

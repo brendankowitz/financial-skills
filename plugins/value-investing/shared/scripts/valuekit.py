@@ -8,8 +8,9 @@
 # reads Alpaca market data (read-only) directly.
 #
 #   python3 valuekit.py edgar AAPL[,MSFT,...] [--tickers-file f] [--years 10] [--user-agent "Name email@x"] [--out-dir dir]
+#                              [--replace-manual]
 #   python3 valuekit.py fetch AAPL[,MSFT,...] [--tickers-file f] [--out-dir dir] [--source auto|data|edgar] [--max-age-days 10]
-#                              [--years 10] [--user-agent "Name email@x"]
+#                              [--years 10] [--user-agent "Name email@x"] [--replace-manual]
 #   python3 valuekit.py config [--sec-user-agent "Name email@x"] [--local] [--clear]
 #   python3 valuekit.py version
 #   python3 valuekit.py stockval --equity 10 --apc 0.20 --rr 0.10 --payout 0.5 [--price 25]
@@ -18,13 +19,23 @@
 #                              [--years 10] [--fcf F] [--revenue R [--margin-target 0.25] [--revenue-growth 0.30]]   (reverse DCF: what the
 #                              price requires you to believe; never a fair value)
 #   python3 valuekit.py evaluate fundamentals.json --price 123.45 [--rr 0.10] [--context ctx.json] [--asof 2026-12-18]
+#                              [--amendments file|dir | --no-amendments]
 #   python3 valuekit.py screen f1.json|dir ... --prices prices.json [--rr 0.10] [--band 0.15] [--rr-overrides f.json]
+#                              [--asof 2026-12-18] [--amendments file|dir | --no-amendments]
 #   python3 valuekit.py portfolio portfolio.json --bars bars.json [--bars more-bars.json]
+#   python3 valuekit.py retro predictions/ --bars bars.json [--fundamentals dir] [--asof 2027-12-18] [--rr 0.10]
+#                              (checks recorded predictions: price/return/fundamentals claims get SUPPORTED, REJECTED, PENDING
+#                              or INCONCLUSIVE; text claims JUDGE)
 #   python3 valuekit.py bars AAPL,MSFT,SPY --out bars.json [--years 3] [--timeframe 1Week] [--feed iex]   (optional: direct
 #                              Alpaca REST when APCA_API_KEY_ID/APCA_API_SECRET_KEY are set; otherwise save MCP get_stock_bars output)
 #
+# Fundamentals: `fetch`/`edgar` write <T>.fundamentals.json, which is never hand-edited. Hand-entered or researched values go
+# in <T>.amendments.json beside it ({"ticker", "amendments": [{fy, field, value, source, date, note?, by?}]}); `evaluate` and
+# `screen` apply it at run time and list every amended value. `fetch` never touches *.amendments.json and keeps a
+# fundamentals file whose top-level "source" is "manual" (status kept-manual) unless --replace-manual is given.
+#
 # Environment: SEC_USER_AGENT (SEC contact), VALUEKIT_CONFIG (global config file), VALUEKIT_CACHE_DIR (EDGAR cache),
-# VALUEKIT_DATA_URL (data branch base URL), VALUEKIT_SEC_URL (replaces both SEC hosts), APCA_API_KEY_ID,
+# VALUEKIT_DATA_URL (base URL of a data-branch mirror; unset by default, so `fetch` uses SEC EDGAR), VALUEKIT_SEC_URL (replaces both SEC hosts), APCA_API_KEY_ID,
 # APCA_API_SECRET_KEY, APCA_DATA_URL (Alpaca market-data base URL), VALUEKIT_RETRY_SCALE (multiplies SEC/Alpaca retry
 # back-off; default 1, tests use 0).
 #
@@ -632,17 +643,19 @@ def file_json(node):
 # =============================================================================================
 
 USAGE = """usage:
-  valuekit fetch <TICKER[,TICKER...]> [--tickers-file f] [--out-dir value-work/fundamentals] [--source auto|data|edgar] [--max-age-days 10] [--years 10] [--user-agent "Name email"]
-  valuekit edgar <TICKER[,TICKER...]> [--tickers-file f] [--years 10] [--user-agent "Name email"] [--out-dir dir]
+  valuekit fetch <TICKER[,TICKER...]> [--tickers-file f] [--out-dir value-work/fundamentals] [--source auto|data|edgar] [--max-age-days 10] [--years 10] [--user-agent "Name email"] [--replace-manual]
+  valuekit edgar <TICKER[,TICKER...]> [--tickers-file f] [--years 10] [--user-agent "Name email"] [--out-dir dir] [--replace-manual]
   valuekit stockval --equity E --apc A --rr R --payout P [--price P] [--gross-up 1.0]
   valuekit facts <TICKER|fundamentals.json> [--user-agent "Name email"] [--out facts.json]   (description only - not a valuation)
   valuekit implied --price P --shares N [--net-cash C] [--rr 0.10] [--terminal-multiple 15 | --terminal-growth 0.03] [--years 10] [--fcf F] [--revenue R [--margin-target m] [--revenue-growth g]]   (what the price requires you to believe - not a valuation)
-  valuekit evaluate <fundamentals.json> --price P [--rr 0.10] [--context ctx.json] [--asof yyyy-MM-dd]
-  valuekit screen <fundamentals.json|dir...> --prices prices.json [--rr 0.10] [--band 0.15] [--rr-overrides f.json]
+  valuekit evaluate <fundamentals.json> --price P [--rr 0.10] [--context ctx.json] [--asof yyyy-MM-dd] [--amendments file|dir | --no-amendments]
+  valuekit screen <fundamentals.json|dir...> --prices prices.json [--rr 0.10] [--band 0.15] [--rr-overrides f.json] [--asof yyyy-MM-dd] [--amendments file|dir | --no-amendments]
   valuekit portfolio <portfolio.json> --bars bars.json [--bars more.json ...]
+  valuekit retro <prediction.json|dir...> --bars bars.json [--bars more.json ...] [--fundamentals dir] [--asof yyyy-MM-dd] [--rr 0.10] [--amendments file|dir | --no-amendments]
   valuekit bars <SYM[,SYM...]> --out bars.json [--years 3] [--timeframe 1Week] [--feed iex]   (needs APCA_API_KEY_ID / APCA_API_SECRET_KEY)
   valuekit config [--sec-user-agent "Name email"] [--local] [--clear]
   valuekit version
+fetch --source data needs VALUEKIT_DATA_URL (a data-branch mirror); --source auto uses it when set, otherwise SEC EDGAR
 exit codes: 0 ok, 1 usage, 2 refused, 3 error / fetch got nothing"""
 
 
@@ -662,7 +675,7 @@ def run(argv):
     if cmd in ("version", "--version"):
         out_write({"name": "valuekit", "version": VERSION, "runtime": "Python " + platform.python_version(), "rid": _rid()})
         return 0
-    commands = {"stockval": cmd_stockval, "facts": cmd_facts, "implied": cmd_implied, "evaluate": cmd_evaluate, "screen": cmd_screen, "portfolio": cmd_portfolio, "bars": cmd_bars}
+    commands = {"stockval": cmd_stockval, "facts": cmd_facts, "implied": cmd_implied, "evaluate": cmd_evaluate, "screen": cmd_screen, "portfolio": cmd_portfolio, "retro": cmd_retro, "bars": cmd_bars}
     if cmd in commands:
         commands[cmd](a)
         return 0
@@ -681,6 +694,9 @@ class Args:
     """`--opt value` (repeatable, last wins for single values; a flag followed by another option or nothing is "true"),
     option names case-insensitive, everything else positional."""
 
+    # Options that never take a value, so `--replace-manual KO` keeps KO positional.
+    FLAGS = {"local", "clear", "replace-manual", "no-amendments"}
+
     def __init__(self, argv):
         self.positional = []
         self._opts = CIDict()
@@ -688,7 +704,7 @@ class Args:
         while i < len(argv):
             if argv[i].startswith("--"):
                 key = argv[i][2:]
-                if i + 1 < len(argv) and not argv[i + 1].startswith("--"):
+                if lower_inv(key) not in Args.FLAGS and i + 1 < len(argv) and not argv[i + 1].startswith("--"):
                     i += 1
                     val = argv[i]
                 else:
@@ -735,7 +751,10 @@ class Args:
 # Setup helpers: version, ticker lists, stored SEC contact, data-branch fetch
 # =============================================================================================
 
-DEFAULT_DATA_URL = "https://raw.githubusercontent.com/brendankowitz/financial-skills/data"
+def data_url():
+    """Base URL of a data-branch mirror (fundamentals/<T>.fundamentals.json); there is no default, so `fetch` uses SEC EDGAR."""
+    u = (os.environ.get("VALUEKIT_DATA_URL") or "").rstrip("/")
+    return u or None
 
 
 def _sec_url(default):
@@ -836,12 +855,11 @@ def cmd_config(a):
         cfg["secUserAgent"] = checked_ua(ua, "--sec-user-agent")
         _save_config(path, cfg)
     value, source = sec_user_agent(Args([]))
-    data_url = os.environ.get("VALUEKIT_DATA_URL")
     out_write({
         "status": "ok", "version": VERSION,
         "secUserAgent": value, "secUserAgentSource": source,
         "localConfig": local_config_path(), "globalConfig": global_config_path(),
-        "dataUrl": DEFAULT_DATA_URL if data_url is None else data_url,
+        "dataUrl": data_url(),
     })
 
 
@@ -935,8 +953,9 @@ def body_text(body):
 
 
 def cmd_fetch(a):
-    """Fundamentals for the skills: the repo's `data` branch first (refreshed nightly by GitHub Actions, no SEC contact
-    needed), SEC EDGAR second for tickers that are missing there or older than --max-age-days."""
+    """Fundamentals for the skills from SEC EDGAR, or first from a data-branch mirror when VALUEKIT_DATA_URL is set (EDGAR
+    then fills tickers missing there or older than --max-age-days). A hand-built file ("source": "manual") is kept, never
+    overwritten or renamed, unless --replace-manual; *.amendments.json files are never read or written."""
     tickers = kit_tickers(a, "fetch")
     out_dir = a.text("out-dir") or os.path.join("value-work", "fundamentals")
     source = lower_inv(a.text("source") or "auto")
@@ -947,16 +966,27 @@ def cmd_fetch(a):
     ua_arg = a.text("user-agent")
     if ua_arg:
         checked_ua(ua_arg, "--user-agent")  # a bad command-line value is a usage error, not a per-ticker failure
-    data_url = os.environ.get("VALUEKIT_DATA_URL")
-    base_url = (DEFAULT_DATA_URL if data_url is None else data_url).rstrip("/")
+    base_url = data_url()
+    if source == "data" and base_url is None:
+        raise UsageError("--source data needs VALUEKIT_DATA_URL (base URL of a data-branch mirror); without it use --source auto or edgar")
+    replace_manual = a.text("replace-manual") == "true"
     create_directory(out_dir)
 
     results = []
+    pending = []
+    for t in tickers:
+        path = os.path.join(out_dir, "%s.fundamentals.json" % t)
+        if not replace_manual and _is_manual(path):
+            results.append(kept_manual(t, path))
+        else:
+            pending.append(t)
     need_edgar = []  # (ticker, why)
     if source == "edgar":
-        need_edgar.extend((t, "--source edgar") for t in tickers)
+        need_edgar.extend((t, "--source edgar") for t in pending)
+    elif base_url is None:
+        need_edgar.extend((t, "no data branch configured (VALUEKIT_DATA_URL unset)") for t in pending)
     else:
-        for t in tickers:
+        for t in pending:
             try:
                 why = _try_data_branch(base_url, t, out_dir, max_age_days, results)
             except UsageError:
@@ -999,9 +1029,9 @@ def cmd_fetch(a):
     # keep the caller's ticker order
     ordered = [next(r for r in results if node_str(r["ticker"]) == t) for t in tickers]
     for r in ordered:
-        if r["status"] != "ok":
+        if r["status"] not in ("ok", "kept-manual"):
             _set_aside_previous(r, out_dir)
-    ok = sum(1 for r in ordered if r["status"] == "ok")
+    ok = sum(1 for r in ordered if r["status"] in ("ok", "kept-manual"))
     out_write({
         "status": "ok" if ok == len(tickers) else "failed" if ok == 0 else "partial",
         "outDir": out_dir, "ok": ok, "requested": len(tickers), "results": ordered,
@@ -1010,9 +1040,13 @@ def cmd_fetch(a):
 
 
 def _set_aside_previous(row, out_dir):
-    """A failed ticker must not leave an older file where `screen` would silently pick it up: rename it to .stale."""
+    """A failed ticker must not leave an older file where `screen` would silently pick it up: rename it to .stale.
+    A manual file (only reached with --replace-manual) is hand work and stays where it is."""
     path = os.path.join(out_dir, "%s.fundamentals.json" % node_str(row["ticker"]))
     if not os.path.isfile(path):
+        return
+    if _is_manual(path):
+        row["previousFile"] = "kept %s: manual fundamentals file, not renamed" % path
         return
     try:
         os.replace(path, path + ".stale")
@@ -1020,6 +1054,23 @@ def _set_aside_previous(row, out_dir):
     except OSError as ex:
         e = _io_error(ex, path)
         row["previousFile"] = "could not rename %s (%s: %s) - delete it before screening" % (path, e.type_name, e)
+
+
+def kept_manual(ticker, path):
+    return {"ticker": ticker, "status": "kept-manual", "file": path,
+            "reason": "manual fundamentals file kept; delete it or pass --replace-manual to refetch"}
+
+
+def _is_manual(path):
+    """A fundamentals file built by hand (top-level "source": "manual"); unreadable or invalid files are not manual."""
+    if not os.path.isfile(path):
+        return False
+    try:
+        n = parse_json(read_all_text(path))
+    except Exception:  # noqa: BLE001 - JsonException / IOException in C#: not a manual file
+        return False
+    src = n.get("source") if isinstance(n, dict) else None
+    return isinstance(src, str) and lower_inv(src) == "manual"
 
 
 def _same_ticker(a, b):
@@ -1122,6 +1173,11 @@ class Fundamentals:
         self.shares_outstanding = None
         self.years = []  # ascending by fiscal year
         self.notes = []
+        self.amendments = []  # applied amendments: {fy, field, from, to, source, date}
+
+    @property
+    def is_manual(self):
+        return lower_inv(self.source) == "manual"
 
     @staticmethod
     def load(path):
@@ -1187,6 +1243,143 @@ class Fundamentals:
             "notes": list(self.notes),
             "years": years,
         }
+
+
+# --- <T>.amendments.json: hand-entered or researched per-year values, kept apart from the fetched fundamentals file (which
+# a later fetch replaces) and applied at run time by `evaluate` and `screen`. Each entry needs a source and a date; a fiscal
+# year missing from the fundamentals is refused, except in a manual fundamentals file, which gains the year.
+
+# Field "end" carries a date (end); every other field a number or None (value).
+AmendmentEntry = namedtuple("AmendmentEntry", "index fy field value end source date")
+AmendmentDoc = namedtuple("AmendmentDoc", "path ticker entries")
+
+
+def amendments_option(a):
+    """--no-amendments: off; --amendments file|dir: there; neither: beside each fundamentals file. Returns (off, arg)."""
+    off = a.text("no-amendments") == "true"
+    arg = a.text("amendments")
+    if off and arg is not None:
+        raise UsageError("--amendments and --no-amendments cannot be combined")
+    if arg == "true":
+        raise UsageError("--amendments needs a file or directory")
+    if arg is not None and not os.path.isdir(arg) and not os.path.isfile(arg):
+        raise UsageError("--amendments: '%s' not found" % arg)
+    return off, arg
+
+
+def amendments_path_for(fundamentals_path, ticker, arg):
+    """The amendments file for one fundamentals file, or None when there is none. KO.fundamentals.json pairs with
+    KO.amendments.json; any other file name with <ticker>.amendments.json."""
+    suffix = ".fundamentals.json"
+    name = os.path.basename(fundamentals_path)
+    name = (name[:-len(suffix)] if name.lower().endswith(suffix) else ticker) + ".amendments.json"
+    if arg is not None and not os.path.isdir(arg):
+        return arg
+    p = os.path.join(arg if arg is not None else os.path.dirname(fundamentals_path), name)
+    return p if os.path.isfile(p) else None
+
+
+def is_amendments_file(path):
+    return path.lower().endswith(".amendments.json")
+
+
+def load_amendments(path):
+    """Reads and validates a file; any malformed entry is a usage error naming it."""
+    try:
+        n = parse_json(read_all_text(path))
+    except DotNetError as ex:
+        if ex.type_name != "JsonReaderException":
+            raise
+        raise UsageError("%s: invalid JSON (%s)" % (path, ex)) from None
+    if not isinstance(n, dict):
+        raise UsageError('%s: expected a JSON object {"ticker": ..., "amendments": [...]}' % path)
+    ticker = (node_str(n.get("ticker")) or "").strip()
+    if not ticker:
+        raise UsageError('%s: "ticker" is required' % path)
+    arr = n.get("amendments")
+    if not isinstance(arr, list):
+        raise UsageError('%s: "amendments" must be an array' % path)
+    entries = []
+    for i, e in enumerate(arr):
+        where = "%s: amendments[%d]" % (path, i)
+        if not isinstance(e, dict):
+            raise UsageError("%s must be an object" % where)
+        fy = (node_str(e.get("fy")) or "").strip()
+        if not fy:
+            raise UsageError('%s: "fy" is required' % where)
+        field = node_str(e.get("field"))
+        if field is None or (field != "end" and field not in K.ALL):
+            raise UsageError('%s (FY%s): "field" must be end or one of %s' % (where, fy, ", ".join(K.ALL)))
+        where = "%s: amendments[%d] (FY%s %s)" % (path, i, fy, field)
+        if "value" not in e:
+            raise UsageError('%s: "value" is required (null blanks the value)' % where)
+        value = end = None
+        if field == "end":
+            # Parsed as Fundamentals.load parses a year's end.
+            es = node_str(e["value"])
+            end = None if es is None else try_parse_date(es, utc=True)
+            if end is None:
+                raise UsageError("%s: value '%s' is not a date (use yyyy-MM-dd; an end cannot be blanked)" % (where, es or ""))
+        elif e["value"] is not None:
+            value = j_num(e["value"])
+            if value is None:
+                raise UsageError("%s: value '%s' is not a number" % (where, node_str(e["value"])))
+        source = (node_str(e.get("source")) or "").strip()
+        if not source:
+            raise UsageError('%s: "source" is required (the filing, page or URL the value comes from)' % where)
+        date = (node_str(e.get("date")) or "").strip()
+        if not date:
+            raise UsageError('%s: "date" is required (yyyy-MM-dd the value was recorded)' % where)
+        if try_parse_date(date, utc=True) is None:
+            raise UsageError("%s: date '%s' is not a date (use yyyy-MM-dd)" % (where, date))
+        entries.append(AmendmentEntry(i, fy, field, value, end, source, date))
+    return AmendmentDoc(path, ticker, entries)
+
+
+def amendments_for(doc, f):
+    return _same_ticker(doc.ticker, f.ticker)
+
+
+def apply_amendments(f, doc):
+    """Applies every entry in file order (a later entry for the same value wins; both are listed). A fiscal year the file
+    lacks is a refusal, checked before anything changes; a manual file gains the year instead."""
+    if not amendments_for(doc, f):
+        raise UsageError("%s: ticker '%s' does not match the fundamentals ticker '%s'" % (doc.path, doc.ticker, f.ticker))
+    if not f.is_manual:
+        for e in doc.entries:
+            if all(y.fy != e.fy for y in f.years):
+                raise Refusal("%s: %s: amendments[%d] FY%s matches no fiscal year (FY%s); fix the amendment - only a manual "
+                              'fundamentals file ("source": "manual") can gain years' % (f.ticker, doc.path, e.index, e.fy, ", FY".join(y.fy for y in f.years)))
+    for e in doc.entries:
+        yr = next((y for y in f.years if y.fy == e.fy), None)
+        if yr is None:
+            yr = Year(e.fy)
+            end_amended = any(x.fy == e.fy and x.field == "end" for x in doc.entries)  # then the end comes from that entry
+            fy_num = try_parse_int(e.fy)
+            if not end_amended and fy_num is not None and 1900 < fy_num < 2200:
+                yr.end = _dt.datetime(fy_num, 12, 31)
+                f.notes.append("FY%s: added by amendment - 'end' assumed %d-12-31" % (e.fy, fy_num))
+            elif not end_amended:
+                f.notes.append("year '%s': added by amendment with no numeric fy - ordering and staleness cannot be checked" % e.fy)
+            f.years.append(yr)
+            f.years.sort(key=lambda y: (y.end or MIN_DATE, y.fy))
+        if e.end is not None:
+            f.amendments.append({"fy": e.fy, "field": e.field, "from": None if yr.end is None else ymd(yr.end), "to": ymd(e.end),
+                                 "source": e.source, "date": e.date})
+            yr.end = e.end
+            f.years.sort(key=lambda y: (y.end or MIN_DATE, y.fy))
+            continue
+        f.amendments.append({"fy": e.fy, "field": e.field, "from": yr[e.field], "to": e.value, "source": e.source, "date": e.date})
+        yr[e.field] = e.value
+
+
+def amendments_warning(f):
+    n = len(f.amendments)
+    return "1 amended value (not SEC data)" if n == 1 else "%d amended values (not SEC data)" % n
+
+
+def amendments_json(f):
+    return [dict(x) for x in f.amendments]
 
 
 def _ticker_from_file_name(path):
@@ -1800,8 +1993,16 @@ def cmd_edgar(a):
                          "set SEC_USER_AGENT, or run `valuekit config --sec-user-agent \"Your Name your@email\"` once")
     years = a.integer("years", 10)
     out_dir = a.text("out-dir")
-    results = edgar_fetch_many(tickers, ua, years, out_dir)
-    out_write(results[0] if len(results) == 1 and out_dir is None else results)
+    # With --out-dir, a manual file there is kept (as by fetch) unless --replace-manual.
+    kept = [] if out_dir is None or a.text("replace-manual") == "true" else \
+        [t for t in tickers if _is_manual(os.path.join(out_dir, "%s.fundamentals.json" % t))]
+    todo = [t for t in tickers if t not in kept]
+    fetched = edgar_fetch_many(todo, ua, years, out_dir) if todo else []
+    if kept:
+        out_write([kept_manual(t, os.path.join(out_dir, "%s.fundamentals.json" % t)) if t in kept
+                   else next(r for r in fetched if node_str(r["ticker"]) == t) for t in tickers])
+    else:
+        out_write(fetched[0] if len(fetched) == 1 and out_dir is None else fetched)
 
 
 def edgar_fetch_many(tickers, ua, years, out_dir):
@@ -2044,7 +2245,7 @@ def _sec_get_json(headers, url, max_age_seconds):
             continue
         if status == 403:
             raise DotNetError("HttpRequestException", "SEC returned 403: the User-Agent lacks real contact details, or SEC is throttling or blocking this network "
-                              "(common for cloud and sandbox IPs) - use `valuekit fetch` (data branch) or retry later")
+                              "(common for cloud and sandbox IPs) - retry later, or build a manual fundamentals file from the filings")
         if not 200 <= status < 300:
             raise DotNetError("HttpRequestException", "SEC returned HTTP %d for %s" % (status, url))
         text = body_text(body)
@@ -2526,8 +2727,13 @@ BANDS = [("High", 0.20, 0.25), ("Medium", 0.30, 0.35), ("Low", 0.40, 0.55), ("Ve
 def cmd_evaluate(a):
     if not a.positional:
         raise UsageError("evaluate: fundamentals.json required")
+    amend_off, amend_arg = amendments_option(a)
     f = Fundamentals.load(a.positional[0])
     ctx = coalesce(load_opt(a.text("context")), {})
+    _apply_unusual_items(f, jget(ctx, "unusualItems"))  # before the amendments, so an amendment wins
+    amend_path = None if amend_off else amendments_path_for(a.positional[0], f.ticker, amend_arg)
+    if amend_path is not None:
+        apply_amendments(f, load_amendments(amend_path))
     price = a.num("price")
     if price is None:
         price = j_num(jget(ctx, "price"))
@@ -2566,7 +2772,8 @@ def _upward_confirmed(ctx):
 
 def evaluate_compute(f, ctx, price, rr, as_of):
     warnings, flags = [], []
-    _apply_unusual_items(f, jget(ctx, "unusualItems"))
+    if f.amendments:
+        warnings.append(amendments_warning(f))
 
     scope_reasons, scope_warning = method_scope(f)
     if scope_reasons:
@@ -2889,7 +3096,7 @@ def evaluate_compute(f, ctx, price, rr, as_of):
     else:
         method = "ROIC-based StockVal fallback (equity unusable): E = invested capital/share, APC = ROIC, minus net debt/share"
 
-    return {
+    res = {
         "ticker": f.ticker, "name": f.name, "asOf": ymd(as_of), "price": price,
         "latestFiscalYearEnd": ymd(ly.end), "dataSource": f.source, "dataFetchedAt": f.fetched_at,
         "rating": rating, "ratingReasons": reasons,
@@ -2936,12 +3143,27 @@ def evaluate_compute(f, ctx, price, rr, as_of):
         "warnings": warnings + f.notes,
         "disclaimer": "Educational model output, not financial advice. Values are conditional on APC and RR assumptions and are highly sensitive to RR.",
     }
+    if f.amendments:
+        res = _insert_after(res, "dataFetchedAt", "amendments", amendments_json(f))
+    return res
+
+
+def _insert_after(d, after, key, value):
+    """JsonObject.Insert(IndexOf(after) + 1, key, value)."""
+    out = {}
+    for k, v in d.items():
+        out[k] = v
+        if k == after:
+            out[key] = value
+    return out
 
 
 def _apply_unusual_items(f, n):
-    """ctx.unusualItems: { "2023": 1.2e9, ... } after-tax, positive = gain to remove from earnings."""
+    """Deprecated: ctx.unusualItems { "2023": 1.2e9, ... } after-tax, positive = gain to remove from earnings. Still applied;
+    <T>.amendments.json (with source and date) is the way to record unusual items, and wins over this."""
     if not isinstance(n, dict):
         return
+    f.notes.append("context.unusualItems is deprecated: record unusual items in <T>.amendments.json with source and date")
     for key, value in n.items():
         yr = next((y for y in f.years if y.fy == key), None)
         v = j_num(value)
@@ -2959,8 +3181,10 @@ def _apply_unusual_items(f, n):
 
 
 def _json_files(p):
-    """Directory.GetFiles(p, "*.json") sorted ordinally, as valuekit.cs does: readdir order differs between file systems."""
-    return sorted(os.path.join(p, e.name) for e in os.scandir(p) if e.is_file() and fnmatch.fnmatchcase(e.name, "*.json"))
+    """Directory.GetFiles(p, "*.json") sorted ordinally, as valuekit.cs does: readdir order differs between file systems.
+    <T>.amendments.json files beside the fundamentals are not fundamentals."""
+    return sorted(os.path.join(p, e.name) for e in os.scandir(p)
+                  if e.is_file() and fnmatch.fnmatchcase(e.name, "*.json") and not is_amendments_file(e.name))
 
 
 def cmd_screen(a):
@@ -2977,6 +3201,11 @@ def cmd_screen(a):
     rr_overrides = load_opt(rr_path)  # {"TICKER": 0.14}
     if rr_path is not None and not isinstance(rr_overrides, dict):
         raise UsageError('--rr-overrides: %s must be a JSON object of ticker to required return, e.g. {"KO": 0.12}' % rr_path)
+    s = a.text("asof")
+    as_of = utc_date(s) if s is not None else _utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
+    amend_off, amend_arg = amendments_option(a)
+    # One --amendments file serves only the fundamentals with its ticker; a directory or the default pairs files by name.
+    amend_file = load_amendments(amend_arg) if amend_arg is not None and not os.path.isdir(amend_arg) else None
 
     rows = []
     for file in files:
@@ -2985,8 +3214,21 @@ def cmd_screen(a):
         except Exception as ex:  # noqa: BLE001 - a bad file becomes an error row, as in C#
             rows.append({"file": file, "status": "error", "reasons": [message_of(ex)]})
             continue
+        if amend_off:
+            doc = None
+        elif amend_file is not None:
+            doc = amend_file if amendments_for(amend_file, f) else None
+        else:
+            ap = amendments_path_for(file, f.ticker, amend_arg)
+            doc = load_amendments(ap) if ap is not None else None
+        if doc is not None:
+            try:
+                apply_amendments(f, doc)
+            except Refusal as ex:
+                rows.append({"ticker": f.ticker, "file": file, "status": "error", "reasons": [str(ex)]})
+                continue
         rr = coalesce(j_num(jget(rr_overrides, f.ticker)), rr_default)
-        rows.append(_screen_one(f, prices.get(f.ticker), rr, band_pct))
+        rows.append(_screen_one(f, prices.get(f.ticker), rr, band_pct, as_of))
 
     # Rank: (spread x margin of safety) for shortlist; Greenblatt combined rank as tie-break.
     scored = [r for r in rows if r.get("status") in ("shortlist", "watchlist")]
@@ -2998,28 +3240,32 @@ def cmd_screen(a):
     ey_rank, roc_rank = rank_by("earningsYield"), rank_by("returnOnCapital")
     for i, r in enumerate(scored):
         r["greenblattRank"] = ey_rank[i] + roc_rank[i] + 2
-    status_order = {"shortlist": 0, "watchlist": 1, "rejected": 2, "out-of-method": 3}
-    ordered = sorted(rows, key=lambda r: (status_order.get(r.get("status"), 4),
+    status_order = {"shortlist": 0, "watchlist": 1, "rejected": 2, "out-of-method": 3, "stale": 4}
+    ordered = sorted(rows, key=lambda r: (status_order.get(r.get("status"), 5),
                                           -coalesce(j_num(r.get("rankKey")), -sys.float_info.max),
                                           coalesce(j_num(r.get("greenblattRank")), sys.float_info.max),
                                           str(r.get("ticker") or "")))
 
     out_write({
-        "asOf": ymd(_utcnow()), "rrDefault": rr_default, "priceBand": band_pct,
+        "asOf": ymd(as_of), "rrDefault": rr_default, "priceBand": band_pct,
         "notes": [] if rr_given else ["rr not supplied: defaulted to 10% (plugin fallback, below McNiven's 12-16% range)"],
         "counts": {
             "screened": len(rows), "shortlist": sum(1 for r in rows if r.get("status") == "shortlist"),
             "watchlist": sum(1 for r in rows if r.get("status") == "watchlist"), "rejected": sum(1 for r in rows if r.get("status") == "rejected"),
             "outOfMethod": sum(1 for r in rows if r.get("status") == "out-of-method"),
+            "stale": sum(1 for r in rows if r.get("status") == "stale"),
         },
         "results": ordered,
         "disclaimer": "Screen output is a research shortlist, not a recommendation. Gate thresholds other than NROE > RR are mainstream fallbacks, not McNiven's own rules.",
     })
 
 
-def _screen_one(f, price, rr, band):
+def _screen_one(f, price, rr, band, as_of):
     fails, warns = [], []
     row = {"ticker": f.ticker, "name": f.name, "rr": rr, "price": price}
+    if f.amendments:
+        row["amendments"] = amendments_json(f)
+        warns.append(amendments_warning(f))
     scope_reasons, scope_warning = method_scope(f)
     if scope_warning is not None:
         warns.append(scope_warning)
@@ -3027,6 +3273,19 @@ def _screen_one(f, price, rr, band):
         # Outside StockVal's scope: not a gate failure, so neither rejected nor ranked - and never rated.
         row["status"] = "out-of-method"
         row["reasons"] = scope_reasons
+        row["warnings"] = warns
+        return row
+    # The same 15-month rule as evaluate: stale fundamentals are neither ranked nor rejected on their merits.
+    last_end = f.years[-1].end
+    if last_end is None:
+        stale_reason = "latest fiscal year has no end date, so staleness cannot be checked; add 'end' (yyyy-MM-dd) to each year"
+    elif total_days(as_of - last_end) > 456:
+        stale_reason = "latest fiscal year ends %s, more than 15 months before %s; refresh fundamentals" % (ymd(last_end), ymd(as_of))
+    else:
+        stale_reason = None
+    if stale_reason is not None:
+        row["status"] = "stale"
+        row["reasons"] = [stale_reason]
         row["warnings"] = warns
         return row
 
@@ -3140,6 +3399,385 @@ def _screen_one(f, price, rr, band):
     row["reasons"] = fails
     row["warnings"] = warns
     return row
+
+
+# =============================================================================================
+# retro: checks recorded predictions against what happened (prices from bars, fundamentals from newer files)
+# =============================================================================================
+
+RETRO_OPS = ["ge", "gt", "le", "lt", "eq"]
+RETRO_PRICE_METRICS = ["price", "totalReturn", "excessReturn"]
+RETRO_VERDICTS = ["SUPPORTED", "REJECTED", "PENDING", "INCONCLUSIVE", "JUDGE"]
+RETRO_TESTS = ["touch", "at"]
+RETRO_MAX_STALE_DAYS = 7  # a deciding close older than this before the deadline cannot decide (weekly bars stay within it)
+
+RetroClaim = namedtuple("RetroClaim", "id text metric op target by test")
+RetroPrediction = namedtuple("RetroPrediction", "file id ticker action kind made_at review_by price_at_call benchmark benchmark_at_call claims")
+RetroVerdict = namedtuple("RetroVerdict", "name value date note")
+
+
+def _is_judge(c):
+    return c.metric is None or c.metric == "text"
+
+
+def _retro_default_test(metric, op):
+    """A price target reached is a hit (touch); returns, excess returns and every le/lt claim ("stays below", "underperforms")
+    are judged at the deadline (at), so a mid-horizon blip does not count."""
+    return "touch" if metric == "price" and op in ("ge", "gt") else "at"
+
+
+def cmd_retro(a):
+    """Reads prediction records (shared/templates/prediction.example.json) and measures each against the bars and, for
+    fundamentals claims, a newer fundamentals file (amendments applied as in evaluate). Mechanical verdicts only: text
+    claims are left to the agent as JUDGE. Measures past calls; it never recommends anything."""
+    files = [f for p in a.positional for f in (sorted(os.path.join(p, e.name) for e in os.scandir(p)
+                                                      if e.is_file() and fnmatch.fnmatchcase(e.name, "*.json"))
+                                               if os.path.isdir(p) else [p])]
+    if not files:
+        raise UsageError("retro: at least one prediction file or directory required")
+    if not a.all("bars"):
+        raise UsageError("--bars required (`valuekit bars` output or saved Alpaca get_stock_bars data)")
+    s = a.text("asof")
+    as_of = (utc_date(s) if s is not None else _utcnow()).replace(hour=0, minute=0, second=0, microsecond=0)
+    rr = coalesce(a.num("rr"), 0.10)
+    fund_dir = a.text("fundamentals")
+    if fund_dir is not None and not os.path.isdir(fund_dir):
+        raise UsageError("--fundamentals: '%s' is not a directory" % fund_dir)
+    amend = amendments_option(a)
+    preds = [_retro_load(f) for f in files]
+    bars = read_bars(*[parse_json(read_all_text(p)) for p in a.all("bars")])
+
+    notes = [
+        "price-only returns: dividends are not included (totalReturn = priceNow / priceAtCall - 1)",
+        "prices are the last close on or before each date in the supplied bars; bars without timestamps are ignored",
+        "maxDrawdown runs from priceAtCall through every close since madeAt",
+        "reviewStatus: not-yet before reviewBy, due up to 30 days after it, overdue later",
+        "claims without a mechanical metric get verdict JUDGE: the agent judges them, citing evidence",
+        "test touch: met at any close from madeAt to min(by, asOf), the first such close is the evidence; "
+        "test at: the value at the last close on or before by, decided only once by has passed (PENDING before); "
+        "default touch for price ge/gt, at for everything else",
+        "fundamentals claims use the latest fiscal year ending after madeAt and on or before by (fiscal-year end, not filing date)",
+    ]
+    funds = {}
+    out_preds, counted = [], []
+    for p in preds:
+        o, counts = _retro_one(p, bars, as_of, rr, fund_dir, amend, funds, notes)
+        out_preds.append(o)
+        counted.append((p.action if p.action is not None else "UNSPECIFIED", counts))
+
+    def tally(cs, predictions):
+        o = {"predictions": predictions}
+        for v in RETRO_VERDICTS:
+            o[v.lower()] = sum(c[v] for c in cs)
+        sup, rej = sum(c["SUPPORTED"] for c in cs), sum(c["REJECTED"] for c in cs)
+        o["hitRate"] = R(sup / (sup + rej)) if sup + rej > 0 else None
+        return o
+
+    totals = tally([c for _, c in counted], len(counted))
+    actions = sorted({act for act, _ in counted})
+    totals["byAction"] = {act: tally([c for x, c in counted if x == act], sum(1 for x, _ in counted if x == act)) for act in actions}
+    out_write({
+        "asOf": ymd(as_of),
+        "predictions": out_preds,
+        "totals": totals,
+        "notes": notes,
+        "disclaimer": "A measurement of past calls for learning, not advice. hitRate = supported / (supported + rejected) mechanical claims.",
+    })
+
+
+def _retro_one(p, bars, as_of, rr, fund_dir, amend, funds, notes):
+    series = _retro_dated(bars, p.ticker)
+    if not series:
+        notes.append("%s: no dated bars for %s - price and return claims are INCONCLUSIVE" % (p.id, p.ticker))
+    now = _retro_at(series, as_of)
+    total_return = now[1] / p.price_at_call - 1 if now is not None else None
+    bench = []
+    if p.benchmark is not None and p.benchmark_at_call is not None:
+        bench = _retro_dated(bars, p.benchmark)
+        if not bench:
+            notes.append("%s: no dated bars for benchmark %s - excess return is INCONCLUSIVE" % (p.id, p.benchmark))
+    elif p.benchmark is not None or p.benchmark_at_call is not None:
+        notes.append("%s: excess return needs both benchmark and benchmarkAtCall" % p.id)
+    bench_now = _retro_at(bench, as_of)
+    bench_return = bench_now[1] / p.benchmark_at_call - 1 if bench_now is not None else None
+    excess = total_return - bench_return if total_return is not None and bench_return is not None else None
+    window = [x for x in series if p.made_at <= x[0] <= as_of]
+    mdd = max_drawdown([p.price_at_call] + [c for _, c in window]) if window else None
+
+    def close(x):
+        return {"value": x[1], "date": ymd(x[0])} if x is not None else None
+
+    best = worst = None
+    for x in window:
+        if best is None or x[1] > best[1]:
+            best = x
+        if worst is None or x[1] < worst[1]:
+            worst = x
+    rb = p.review_by
+    review_status = "none" if rb is None else "not-yet" if as_of < rb else "due" if total_days(as_of - rb) <= 30 else "overdue"
+
+    counts = {v: 0 for v in RETRO_VERDICTS}
+    claims = []
+    for c in p.claims:
+        target = c.target if c.target is not None else (rr if c.metric == "nroe" and not _is_judge(c) else None)
+        by = c.by if c.by is not None else p.review_by
+        if by is None and not _is_judge(c):
+            notes.append("%s %s: no by and no reviewBy - the claim can never be REJECTED; record reviewBy" % (p.id, c.id))
+        if _is_judge(c):
+            v = RetroVerdict("JUDGE", None, None, "no mechanical metric: judge with cited evidence")
+        elif c.metric in RETRO_PRICE_METRICS:
+            v = _retro_price_claim(p, c.metric, c.op, target, c.test, by, as_of, series, bench)
+        else:
+            v = _retro_fundamentals_claim(p, c.metric, c.op, target, by, as_of, fund_dir, amend, funds, notes)
+        if c.target is None and target is not None:
+            v = v._replace(note="target defaulted to rr %s; %s" % (f_num(target), v.note))
+        counts[v.name] += 1
+        claims.append({
+            "id": c.id, "text": c.text, "metric": c.metric, "op": c.op, "target": target,
+            "by": None if by is None else ymd(by), "test": c.test, "verdict": v.name,
+            "evidence": {"value": v.value, "date": None if v.date is None else ymd(v.date), "note": v.note},
+        })
+    o = {
+        "id": p.id, "ticker": p.ticker, "action": p.action, "kind": p.kind, "file": p.file,
+        "madeAt": ymd(p.made_at), "reviewBy": None if rb is None else ymd(rb), "reviewStatus": review_status,
+        "daysElapsed": int(total_days(as_of - p.made_at)),
+        "priceAtCall": p.price_at_call, "priceNow": None if now is None else now[1], "priceNowDate": None if now is None else ymd(now[0]),
+        "totalReturn": R(total_return),
+        "benchmark": p.benchmark, "benchmarkAtCall": p.benchmark_at_call, "benchmarkNow": None if bench_now is None else bench_now[1],
+        "benchmarkReturn": R(bench_return), "excessReturn": R(excess),
+        "maxDrawdown": R(mdd), "bestClose": close(best), "worstClose": close(worst),
+        "claims": claims,
+        "summary": {v.lower(): counts[v] for v in RETRO_VERDICTS},
+    }
+    return o, counts
+
+
+def _retro_met(v, op, target):
+    if op == "ge":
+        return v >= target
+    if op == "gt":
+        return v > target
+    if op == "le":
+        return v <= target
+    if op == "lt":
+        return v < target
+    return abs(v - target) <= 1e-9 * max(1.0, abs(target))
+
+
+def _retro_price_claim(p, metric, op, target, test, by, as_of, series, bench):
+    """Price and returns over [madeAt, min(by, asOf)]. touch: met at any close (the first such close is the evidence).
+    at: the value at the last close on or before by, decided only once by has passed."""
+    if not series:
+        return RetroVerdict("INCONCLUSIVE", None, None, "no dated bars for %s" % p.ticker)
+    if metric == "excessReturn" and not bench:
+        return RetroVerdict("INCONCLUSIVE", None, None, "no benchmark and benchmarkAtCall in the prediction"
+                            if p.benchmark is None or p.benchmark_at_call is None else "no dated bars for benchmark %s" % p.benchmark)
+    passed = by is not None and by < as_of
+    end = by if passed else as_of
+
+    def value(t, c):
+        if metric == "price":
+            return c
+        if metric == "totalReturn":
+            return c / p.price_at_call - 1
+        bc = _retro_at(bench, t)
+        return (c / p.price_at_call - 1) - (bc[1] / p.benchmark_at_call - 1) if bc is not None else None
+
+    def shown(v):
+        return v if metric == "price" else R(v)
+
+    if test == "at":
+        x = _retro_at(series, end)
+        if x is None or x[0] < p.made_at:
+            if passed:
+                return RetroVerdict("INCONCLUSIVE", None, None, "no bars for %s between madeAt and %s" % (p.ticker, ymd(by)))
+            return RetroVerdict("PENDING", None, None, "at-deadline test: no close since madeAt yet")
+        v = value(*x)
+        if v is None:
+            return RetroVerdict("INCONCLUSIVE", None, None, "no %s close on or before %s" % (p.benchmark, ymd(x[0])))
+        if not passed:
+            return RetroVerdict("PENDING", shown(v), x[0], "at-deadline test: latest close; decided at the last close on or before %s" % ymd(by)
+                                if by is not None else "at-deadline test with no by and no reviewBy: stays PENDING")
+        return _retro_stale(shown(v), x[0], by) or RetroVerdict("SUPPORTED" if _retro_met(v, op, target) else "REJECTED", shown(v), x[0],
+                                                                "at-deadline test: value at the last close on or before %s" % ymd(by))
+
+    last_seen = None
+    for t, c in series:
+        if t < p.made_at or t > end:
+            continue
+        v = value(t, c)
+        if v is None:
+            continue
+        if _retro_met(v, op, target):
+            return RetroVerdict("SUPPORTED", shown(v), t, "touch test: first close meeting %s %s %s" % (metric, op, f_num(target)))
+        last_seen = (shown(v), t)
+    if passed:
+        if last_seen is not None:
+            return _retro_stale(last_seen[0], last_seen[1], by) or RetroVerdict(
+                "REJECTED", last_seen[0], last_seen[1], "touch test: never met by %s; value at the last close on or before it" % ymd(by))
+        return RetroVerdict("INCONCLUSIVE", None, None, "no bars for %s between madeAt and %s" % (p.ticker, ymd(by)))
+    return RetroVerdict("PENDING", None if last_seen is None else last_seen[0], None if last_seen is None else last_seen[1], "touch test: not met yet; latest close")
+
+
+def _retro_stale(value, t, decided):
+    """INCONCLUSIVE when the close that would decide a claim is too old for the decision date (bars that end early)."""
+    if (decided.date() - t.date()).days > RETRO_MAX_STALE_DAYS:
+        return RetroVerdict("INCONCLUSIVE", value, t, "latest close %s is more than %d days before %s: bars too old to decide"
+                            % (ymd(t), RETRO_MAX_STALE_DAYS, ymd(decided)))
+    return None
+
+
+def _retro_fundamentals_claim(p, metric, op, target, by, as_of, fund_dir, amend, funds, notes):
+    """Fundamentals field or nroe: the latest fiscal year ending after madeAt (and by `by`) in --fundamentals/<T>.fundamentals.json.
+    Point in time by fiscal-year end (not filing date), so the touch/at test does not apply."""
+    if fund_dir is None:
+        return RetroVerdict("INCONCLUSIVE", None, None, "no --fundamentals directory given")
+    fe = funds.get(p.ticker)
+    if fe is None:
+        path = os.path.join(fund_dir, "%s.fundamentals.json" % p.ticker)
+        if not os.path.isfile(path):
+            fe = (None, path, "%s not found" % path)
+        else:
+            try:
+                f = Fundamentals.load(path)
+                off, arg = amend
+                ap = None if off else amendments_path_for(path, f.ticker, arg)
+                if ap is not None:
+                    doc = load_amendments(ap)
+                    if arg is None or os.path.isdir(arg) or amendments_for(doc, f):
+                        apply_amendments(f, doc)
+                if f.amendments:
+                    notes.append("%s: %s" % (path, amendments_warning(f)))
+                fe = (f, path, None)
+            except UsageError:
+                raise
+            except Refusal as ex:
+                fe = (None, path, str(ex))
+            except Exception as ex:  # noqa: BLE001 - mirrors `catch (Exception ex) when (ex is not UsageException)`
+                fe = (None, path, "%s: %s" % (path, describe(ex)))
+        funds[p.ticker] = fe
+    fd, path, error = fe
+    if fd is None:
+        return RetroVerdict("INCONCLUSIVE", None, None, error)
+    passed = by is not None and by < as_of
+    idx = -1
+    for i, y in enumerate(fd.years):
+        if y.end is not None and y.end > p.made_at and (by is None or y.end <= by):
+            idx = i
+    if idx < 0:
+        if passed:
+            return RetroVerdict("INCONCLUSIVE", None, None, "no fiscal year ending after %s and by %s in %s" % (ymd(p.made_at), ymd(by), path))
+        return RetroVerdict("PENDING", None, None, "no fiscal year ending after %s in %s yet" % (ymd(p.made_at), path))
+    yr = fd.years[idx]
+    raw = per_year(fd, True)[idx].nroe if metric == "nroe" else yr[metric]
+    value = R(raw) if metric == "nroe" else raw
+    if value is None:
+        return RetroVerdict("INCONCLUSIVE", None, yr.end, "%s not available for FY%s in %s" % (metric, yr.fy, path))
+    src = "FY%s in %s" % (yr.fy, path)
+    if _retro_met(raw, op, target):
+        return RetroVerdict("SUPPORTED", value, yr.end, src)
+    if passed:
+        return RetroVerdict("REJECTED", value, yr.end, src)
+    return RetroVerdict("PENDING", value, yr.end, src + "; not met yet, a later fiscal year before the deadline may change it")
+
+
+def _retro_dated(bars, symbol):
+    s = bars.get(symbol)
+    return [x for x in s if x[0].year > 1900] if s is not None else []
+
+
+def _retro_at(s, d):
+    r = None
+    for x in s:
+        if x[0] > d:
+            break
+        r = x
+    return r
+
+
+def _retro_load(path):
+    try:
+        o = parse_json(read_all_text(path))
+    except DotNetError as ex:
+        if ex.type_name != "JsonReaderException":
+            raise
+        raise UsageError("%s: invalid JSON (%s)" % (path, ex)) from None
+    if not isinstance(o, dict):
+        raise UsageError("%s: expected a prediction object (see shared/templates/prediction.example.json)" % path)
+
+    def opt_(x, k):
+        v = node_str(x.get(k))
+        v = None if v is None else v.strip()
+        return v or None
+
+    def req(x, where, k):
+        v = opt_(x, k)
+        if v is None:
+            raise UsageError('%s: "%s" is required' % (where, k))
+        return v
+
+    def day(where, k, v):
+        d = try_parse_date(v, utc=True)
+        if d is None:
+            raise UsageError("%s: \"%s\" '%s' is not a date (use yyyy-MM-dd)" % (where, k, v))
+        return d.replace(hour=0, minute=0, second=0, microsecond=0)
+
+    def positive(k):
+        if o.get(k) is None:
+            return None
+        v = j_num(o[k])
+        if v is not None and finite(v) and v > 0:
+            return v
+        raise UsageError('%s: "%s" must be a positive number' % (path, k))
+
+    pid = req(o, path, "id")
+    ticker = upper_inv(req(o, path, "ticker"))
+    made_at = day(path, "madeAt", req(o, path, "madeAt"))
+    price_at_call = positive("priceAtCall")
+    if price_at_call is None:
+        raise UsageError('%s: "priceAtCall" is required' % path)
+    rbs = opt_(o, "reviewBy")
+    review_by = day(path, "reviewBy", rbs) if rbs is not None else None
+    arr = o.get("claims")
+    if not isinstance(arr, list):
+        raise UsageError('%s: "claims" must be an array' % path)
+    claims = []
+    for i, c in enumerate(arr):
+        where = "%s: claims[%d]" % (path, i)
+        if not isinstance(c, dict):
+            raise UsageError("%s must be an object" % where)
+        cid = req(c, where, "id")
+        where = "%s: claims[%d] (%s)" % (path, i, cid)
+        text = req(c, where, "text")
+        metric = opt_(c, "metric")
+        bys = opt_(c, "by")
+        by = day(where, "by", bys) if bys is not None else None
+        if metric is None or metric == "text":
+            claims.append(RetroClaim(cid, text, metric, None, None, by, None))
+            continue
+        if metric not in RETRO_PRICE_METRICS and metric != "nroe" and metric not in K.ALL:
+            raise UsageError("%s: \"metric\" '%s' is not price, totalReturn, excessReturn, nroe, a fundamentals field or text" % (where, metric))
+        op = opt_(c, "op")
+        if op is None or op not in RETRO_OPS:
+            raise UsageError('%s: "op" must be ge, gt, le, lt or eq' % where)
+        target = None
+        if c.get("target") is not None:
+            target = j_num(c["target"])
+            if target is None:
+                raise UsageError("%s: \"target\" '%s' is not a number" % (where, node_str(c["target"])))
+        if target is None and metric != "nroe":
+            raise UsageError('%s: "target" is required for metric %s' % (where, metric))
+        test = opt_(c, "test")
+        if test is not None and test not in RETRO_TESTS:
+            raise UsageError('%s: "test" must be touch or at' % where)
+        if metric in RETRO_PRICE_METRICS:
+            test = test or _retro_default_test(metric, op)
+        elif test is not None:
+            raise UsageError('%s: "test" applies to price, totalReturn and excessReturn only (fundamentals claims use the fiscal year by the deadline)' % where)
+        claims.append(RetroClaim(cid, text, metric, op, target, by, test))
+    bm = opt_(o, "benchmark")
+    return RetroPrediction(path, pid, ticker, opt_(o, "action"), opt_(o, "kind"), made_at, review_by, price_at_call,
+                           None if bm is None else upper_inv(bm), positive("benchmarkAtCall"), claims)
 
 
 # =============================================================================================

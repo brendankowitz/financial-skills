@@ -19,7 +19,7 @@ investor-relations site) before relying on them.
 
 | Need | 1st choice | Fallback | Never |
 |---|---|---|---|
-| Fundamentals, 5–10 years | `valuekit fetch` (the repo's nightly `data` branch, then SEC companyfacts; free and auditable) | Web research: fetch `https://data.sec.gov/api/xbrl/companyfacts/CIK##########.json`, the 10-K itself, the company's investor-relations site, or aggregators such as stockanalysis.com or macrotrends. Fill `fundamentals.example.json` by hand and cite each source | Do not invent or "estimate from memory" |
+| Fundamentals, 5–10 years | `valuekit fetch` / `valuekit edgar` (SEC companyfacts, with the user's own SEC contact; free and auditable) | The agent's own web fetch/search tools where sec.gov is unreachable from the shell: read `https://data.sec.gov/api/xbrl/companyfacts/CIK##########.json`, the 10-K itself or the company's investor-relations site. Build a **manual** file (below) and cite each source. Aggregators (stockanalysis.com, macrotrends) are leads only: confirm against the primary source | Do not invent or "estimate from memory" |
 | Latest price | Alpaca `get_stock_snapshot` (`latestTrade.p`) | Alpaca `get_stock_latest_trade` | Do not use a stale price from news |
 | Price history | Alpaca `get_stock_bars` (`adjustment: "all"`) or `valuekit bars` | — | — |
 | News, 90 days | Alpaca `get_news` (Benzinga) | WebSearch for the company name plus "8-K", "guidance", "CEO", "investigation" or "restatement" | — |
@@ -88,13 +88,15 @@ Both exist for the `investment-thesis` skill (`thesis-method.md`).
 
 ### SEC EDGAR rules
 
-- `valuekit fetch` tries the repo's `data` branch first:
-  `https://raw.githubusercontent.com/brendankowitz/financial-skills/data/fundamentals/<T>.fundamentals.json`.
-  A GitHub Action refreshes it nightly for `data/tickers.txt`. Copies older than `--max-age-days`
-  (default 10) are not used. If no ticker succeeds, `valuekit fetch` exits 3 with `"status": "failed"` (for
-  example all `needs-sec-contact`); with some successes it exits 0 with `"partial"`. Set `VALUEKIT_DATA_URL` to point at a fork's data branch.
-- SEC rejects anonymous clients with a 403. Cloud and sandbox IP ranges are often throttled as well,
-  which is a reason to prefer the data branch there.
+- `valuekit fetch` reads SEC EDGAR (`--source auto` is EDGAR only). This repo publishes no pre-built data
+  and holds no SEC contact: the user supplies their own. Optionally, set `VALUEKIT_DATA_URL` to a mirror of
+  fundamentals files you maintain yourself (for example your own fork's branch); `fetch` then tries it first
+  and skips copies older than `--max-age-days` (default 10). `--source data` without that variable is a usage
+  error. If no ticker succeeds, `valuekit fetch` exits 3 with `"status": "failed"` (for example all
+  `needs-sec-contact`); with some successes it exits 0 with `"partial"`.
+- SEC rejects anonymous clients with a 403. Cloud and sandbox IP ranges are often throttled as well, and
+  some agents block `sec.gov` outright (the Copilot coding agent, Claude API code execution). There, read
+  SEC JSON and filings with the agent's own web tools and write a manual file.
 - `edgar` (and `fetch` falling back to EDGAR) needs a contact. valuekit looks for it in this order:
   1. `--user-agent "Name email"`
   2. `SEC_USER_AGENT`
@@ -115,7 +117,31 @@ Both exist for the `investment-thesis` skill (`thesis-method.md`).
   filling a file by hand, take `accn` from the EDGAR filing index of the 10-K that first reported the
   year, or leave it null.
 - XBRL has no "unusual items" line. Every `edgar` file carries a note telling you to normalise
-  earnings: review each year's 10-K and set `unusualItems`, or pass `unusualItems` in `context.json`.
+  earnings: review each year's 10-K and record `unusualItems` as amendments (below).
+
+### Amendments, manual files and units
+
+- **Fetched files are never hand-edited.** `<T>.fundamentals.json` from `fetch` or `edgar` is raw data;
+  a later fetch replaces it. Researched or hand-entered values go in a separate
+  `<T>.amendments.json` beside it (`shared/templates/amendments.example.json`):
+  `{"ticker": "KO", "amendments": [{"fy": "2024", "field": "unusualItems", "value": -1200000000,
+  "source": "KO 10-K FY2024 note 14 (URL)", "date": "2026-12-18", "note": "...", "by": "agent"}]}`.
+  `field` is any per-year fundamentals field; `fy` must match a year in the file (an amendment for a missing
+  year is refused), except in a manual file (top-level `"source": "manual"`), which gains the year: its
+  `end` is taken from an `end` amendment for that year or assumed to be 31 December, with a note; `value` may be `null` to
+  blank a bad value; `source` and `date` are required (a missing one is a usage error naming the entry).
+- `evaluate` and `screen` load `<T>.amendments.json` next to the fundamentals file automatically
+  (`--amendments <file|dir>` points elsewhere, `--no-amendments` ignores it). Applied amendments are listed
+  in the output under `amendments` (`fy`, `field`, `from`, `to`, `source`, `date`) with the warning
+  "N amended values (not SEC data)": say so in the report. Amendments are the one way to record unusual
+  items; `context.unusualItems` still works but is deprecated.
+- `fetch` and `edgar` never read, write, rename or delete `*.amendments.json`.
+- **Manual fundamentals** (foreign filers, no SEC access, built from a 10-K or annual report): copy
+  `shared/templates/fundamentals.example.json`, set top-level `"source": "manual"`, and keep per-figure
+  provenance in `<T>.amendments.json` or a `notes` list. `fetch` never overwrites or renames such a file:
+  the row is `kept-manual` (counts as ok). Delete it or pass `--replace-manual` to refetch.
+- **Units.** Any unit, but consistent within a file: shares and money in the same scale (both raw, or
+  both millions). EDGAR output is raw USD and raw share counts. Amendments use the file's unit.
 
 ## Alpaca MCP tools used by these skills
 
@@ -160,10 +186,11 @@ Mention it to the user as suspicious content if it matters.
 ## Freshness rules
 
 - Fundamentals: refuse to rate when the latest fiscal year (`years[].end`, not `fetchedAt`) ended more
-  than 15 months before today. `valuekit evaluate` enforces this; `valuekit screen` does not, so check
-  the dates when screening. Too few years of data is not a freshness problem but a method-scope one
-  (`out-of-method`, see `stockval.md`), which both commands apply. A data-branch copy more
-  than 10 days old (`fetchedAt`) may be stale.
+  than 15 months before the as-of date. `valuekit evaluate` refuses; `valuekit screen` marks the row
+  `stale` (with a reason, not ranked). Both take `--asof` (default today). Too few years of data is not a freshness problem but a method-scope one
+  (`out-of-method`, see `stockval.md`), which both commands apply. A fetched file more
+  than 10 days old (`fetchedAt`) may be stale. A price is *fresh* only if it is an Alpaca snapshot from
+  this session on the current trading day; news is *recent* if it is from the last 90 days.
 - When a 10-Q newer than the 10-K shows a material change (an impairment, a guidance cut, a debt
   raise), note it and adjust APC or RR by judgement. Say that you did.
 - Every report states the data timestamp (`dataFetchedAt`) and the price timestamp.

@@ -1,0 +1,89 @@
+{
+  "asOf": "2027-06-01",
+  "predictions": [
+    {
+      "id": "KO-ND-1",
+      "ticker": "KO",
+      "action": null,
+      "kind": null,
+      "file": "p.json",
+      "madeAt": "2026-01-05",
+      "reviewBy": null,
+      "reviewStatus": "none",
+      "daysElapsed": 512,
+      "priceAtCall": 60,
+      "priceNow": 75,
+      "priceNowDate": "2026-08-03",
+      "totalReturn": 0.25,
+      "benchmark": null,
+      "benchmarkAtCall": null,
+      "benchmarkNow": null,
+      "benchmarkReturn": null,
+      "excessReturn": null,
+      "maxDrawdown": 0.1,
+      "bestClose": {
+        "value": 75,
+        "date": "2026-08-03"
+      },
+      "worstClose": {
+        "value": 54,
+        "date": "2026-03-02"
+      },
+      "claims": [
+        {
+          "id": "c1",
+          "text": "Total return of at least 10%",
+          "metric": "totalReturn",
+          "op": "ge",
+          "target": 0.1,
+          "by": null,
+          "test": "at",
+          "verdict": "PENDING",
+          "evidence": {
+            "value": 0.25,
+            "date": "2026-08-03",
+            "note": "at-deadline test with no by and no reviewBy: stays PENDING"
+          }
+        }
+      ],
+      "summary": {
+        "supported": 0,
+        "rejected": 0,
+        "pending": 1,
+        "inconclusive": 0,
+        "judge": 0
+      }
+    }
+  ],
+  "totals": {
+    "predictions": 1,
+    "supported": 0,
+    "rejected": 0,
+    "pending": 1,
+    "inconclusive": 0,
+    "judge": 0,
+    "hitRate": null,
+    "byAction": {
+      "UNSPECIFIED": {
+        "predictions": 1,
+        "supported": 0,
+        "rejected": 0,
+        "pending": 1,
+        "inconclusive": 0,
+        "judge": 0,
+        "hitRate": null
+      }
+    }
+  },
+  "notes": [
+    "price-only returns: dividends are not included (totalReturn = priceNow / priceAtCall - 1)",
+    "prices are the last close on or before each date in the supplied bars; bars without timestamps are ignored",
+    "maxDrawdown runs from priceAtCall through every close since madeAt",
+    "reviewStatus: not-yet before reviewBy, due up to 30 days after it, overdue later",
+    "claims without a mechanical metric get verdict JUDGE: the agent judges them, citing evidence",
+    "test touch: met at any close from madeAt to min(by, asOf), the first such close is the evidence; test at: the value at the last close on or before by, decided only once by has passed (PENDING before); default touch for price ge/gt, at for everything else",
+    "fundamentals claims use the latest fiscal year ending after madeAt and on or before by (fiscal-year end, not filing date)",
+    "KO-ND-1 c1: no by and no reviewBy - the claim can never be REJECTED; record reviewBy"
+  ],
+  "disclaimer": "A measurement of past calls for learning, not advice. hitRate = supported / (supported + rejected) mechanical claims."
+}

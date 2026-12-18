@@ -1,7 +1,8 @@
 {
   "thesis": {
     "ticker": "EXMPL",
-    "report": "EXMPL-thesis-2026-12-18.md",
+    "report": "theses/EXMPL-2026-12-18.md",
+    "prediction": "predictions/EXMPL-2026-12-18-t1.json",
     "written": "2026-12-18",
     "expires": "2027-03-18",
     "note": "Written by the investment-thesis skill. Only conservative adjustments are passed on: a higher rr, a lower apcOverride and cited red flags. valuekit evaluate ignores this block."

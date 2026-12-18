@@ -250,10 +250,17 @@ def check(op, actual, expected):
 
 class CaseRun:
     """What one case produced: exit code, normalized stdout document (or None), raw stdout/stderr, files left in
-    {tmp} (relative paths, "/" separated) and failures of `before` steps."""
+    {tmp} (relative paths, "/" separated), the text of the files named in filesEqual (None if missing) and failures of
+    `before` steps."""
 
     def __init__(self):
         self.code, self.doc, self.out, self.err, self.files, self.before_failures = None, None, "", "", [], []
+        self.texts = {}
+
+
+def _file_text(content):
+    """What a `files` (or `filesEqual`) entry means on disk: text as is, anything else as compact JSON."""
+    return content if isinstance(content, str) else json.dumps(content)
 
 
 def _expand(a, tmp):
@@ -282,7 +289,7 @@ def run_case(case, cmd):
             path = os.path.join(tmp, rel)
             os.makedirs(os.path.dirname(path), exist_ok=True)
             with open(path, "w", encoding="utf-8", newline="\n") as f:
-                f.write(content if isinstance(content, str) else json.dumps(content))
+                f.write(_file_text(content))
 
         servers = []
         if "dataBranch" in case or case.get("noDataBranch") or "dataScript" in case:
@@ -320,6 +327,13 @@ def run_case(case, cmd):
             res.doc = normalize(json.loads(proc.stdout), subs)
         except ValueError:
             res.doc = None
+        for rel in case.get("filesEqual", {}):
+            path = os.path.join(tmp, rel)
+            if os.path.isfile(path):
+                with open(path, encoding="utf-8", newline="") as f:
+                    res.texts[rel] = f.read()
+            else:
+                res.texts[rel] = None
         for d, _, names in os.walk(tmp):
             for n in names:
                 res.files.append(os.path.relpath(os.path.join(d, n), tmp).replace(os.sep, "/"))
@@ -365,6 +379,8 @@ def make_test(case, cmd, update_golden):
             self.assertIn(needle, r.err, "stderr should contain %r" % needle)
         for rel in case.get("filesExist", []):
             self.assertIn(rel, r.files, "file %s should exist; files: %s" % (rel, r.files))
+        for rel, content in case.get("filesEqual", {}).items():
+            self.assertEqual(_file_text(content), r.texts.get(rel), "file %s should be byte-identical to the expected content" % rel)
         for pattern in case.get("filesAbsent", []):
             hits = fnmatch.filter(r.files, pattern)
             self.assertFalse(hits, "no file should match %s; found %s" % (pattern, hits))

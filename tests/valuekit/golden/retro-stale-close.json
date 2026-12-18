@@ -1,0 +1,133 @@
+{
+  "asOf": "2026-07-20",
+  "predictions": [
+    {
+      "id": "KO-ST-1",
+      "ticker": "KO",
+      "action": null,
+      "kind": null,
+      "file": "p.json",
+      "madeAt": "2026-01-05",
+      "reviewBy": "2026-07-09",
+      "reviewStatus": "due",
+      "daysElapsed": 196,
+      "priceAtCall": 60,
+      "priceNow": 69,
+      "priceNowDate": "2026-07-01",
+      "totalReturn": 0.15,
+      "benchmark": null,
+      "benchmarkAtCall": null,
+      "benchmarkNow": null,
+      "benchmarkReturn": null,
+      "excessReturn": null,
+      "maxDrawdown": 0.1,
+      "bestClose": {
+        "value": 72,
+        "date": "2026-06-01"
+      },
+      "worstClose": {
+        "value": 54,
+        "date": "2026-03-02"
+      },
+      "claims": [
+        {
+          "id": "a7",
+          "text": "Total return of at least 10% at 2026-07-08",
+          "metric": "totalReturn",
+          "op": "ge",
+          "target": 0.1,
+          "by": "2026-07-08",
+          "test": "at",
+          "verdict": "SUPPORTED",
+          "evidence": {
+            "value": 0.15,
+            "date": "2026-07-01",
+            "note": "at-deadline test: value at the last close on or before 2026-07-08"
+          }
+        },
+        {
+          "id": "a8",
+          "text": "Total return of at least 10% at 2026-07-09",
+          "metric": "totalReturn",
+          "op": "ge",
+          "target": 0.1,
+          "by": "2026-07-09",
+          "test": "at",
+          "verdict": "INCONCLUSIVE",
+          "evidence": {
+            "value": 0.15,
+            "date": "2026-07-01",
+            "note": "latest close 2026-07-01 is more than 7 days before 2026-07-09: bars too old to decide"
+          }
+        },
+        {
+          "id": "t7",
+          "text": "Price reaches 80 at some close by 2026-07-08",
+          "metric": "price",
+          "op": "ge",
+          "target": 80,
+          "by": "2026-07-08",
+          "test": "touch",
+          "verdict": "REJECTED",
+          "evidence": {
+            "value": 69,
+            "date": "2026-07-01",
+            "note": "touch test: never met by 2026-07-08; value at the last close on or before it"
+          }
+        },
+        {
+          "id": "t8",
+          "text": "Price reaches 80 at some close by 2026-07-09",
+          "metric": "price",
+          "op": "ge",
+          "target": 80,
+          "by": "2026-07-09",
+          "test": "touch",
+          "verdict": "INCONCLUSIVE",
+          "evidence": {
+            "value": 69,
+            "date": "2026-07-01",
+            "note": "latest close 2026-07-01 is more than 7 days before 2026-07-09: bars too old to decide"
+          }
+        }
+      ],
+      "summary": {
+        "supported": 1,
+        "rejected": 1,
+        "pending": 0,
+        "inconclusive": 2,
+        "judge": 0
+      }
+    }
+  ],
+  "totals": {
+    "predictions": 1,
+    "supported": 1,
+    "rejected": 1,
+    "pending": 0,
+    "inconclusive": 2,
+    "judge": 0,
+    "hitRate": 0.5,
+    "byAction": {
+      "UNSPECIFIED": {
+        "predictions": 1,
+        "supported": 1,
+        "rejected": 1,
+        "pending": 0,
+        "inconclusive": 2,
+        "judge": 0,
+        "hitRate": 0.5
+      }
+    }
+  },
+  "notes": [
+    "price-only returns: dividends are not included (totalReturn = priceNow / priceAtCall - 1)",
+    "prices are the last close on or before each date in the supplied bars; bars without timestamps are ignored",
+    "maxDrawdown runs from priceAtCall through every close since madeAt",
+    "reviewStatus: not-yet before reviewBy, due up to 30 days after it, overdue later",
+    "claims without a mechanical metric get verdict JUDGE: the agent judges them, citing evidence",
+    "test touch: met at any close from madeAt to min(by, asOf), the first such close is the evidence; test at: the value at the last close on or before by, decided only once by has passed (PENDING before); default touch for price ge/gt, at for everything else",
+    "fundamentals claims use the latest fiscal year ending after madeAt and on or before by (fiscal-year end, not filing date)"
+  ],
+  "disclaimer": "A measurement of past calls for learning, not advice. hitRate = supported / (supported + rejected) mechanical claims."
+}

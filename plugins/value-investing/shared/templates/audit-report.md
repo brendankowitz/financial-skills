@@ -39,10 +39,12 @@ Weighted evaluator score {weightedScore} · {weightInSellRated} of weight in SEL
 
 Sleeve at cost {costPct} (cap {speculationCap}) · at market {marketPct} (ceiling {speculationCeiling}) · room for new money ${capacityAtCost}, at most ${maxNewNameAtCost} in a new name
 
-| Symbol | Cost | % at cost (cap {speculationNameCap}) | Market value | % at market | Thesis expires |
-|---|---|---|---|---|---|
+| Symbol | Cost | % at cost (cap {speculationNameCap}) | Market value | % at market | Thesis (`theses/…`) | Thesis expires | Retro due |
+|---|---|---|---|---|---|---|---|
 
 {breaches, or "no breaches"} {or "No sleeve holdings."}
+
+A confirmed sleeve trim or exit, like every confirmed sell, is followed by a retrospective on the sleeve buy's and the thesis's prediction records.
 
 ## Proposed trades — PROPOSAL, NOT EXECUTED
 

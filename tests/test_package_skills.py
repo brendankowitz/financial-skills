@@ -60,6 +60,10 @@ class BundleTests(unittest.TestCase):
                      "value-investing/shared/references/thesis-method.md",
                      "value-investing/shared/templates/thesis-report.md",
                      "value-investing/shared/templates/thesis-context.example.json",
+                     "value-investing/shared/references/workspace.md",
+                     "value-investing/shared/templates/prediction.example.json",
+                     "value-investing/shared/templates/retro-report.md",
+                     "value-investing/shared/templates/amendments.example.json",
                      "value-investing/LICENSE", "value-investing/NOTICE"):
             self.assertIn(name, self.names)
 

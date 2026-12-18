@@ -10,6 +10,14 @@ company's own 10-K filings behind them, is a refusal with `"scope": "out-of-meth
 gets no score and no rating. It is the only kind that may be routed to another analysis (the
 `investment-thesis` skill, `thesis-method.md`); a company that was scored and failed must not be.
 
+**Inputs and amendments.** The score is only as good as the fundamentals. Researched or hand-entered values
+(including `unusualItems`) enter through `<T>.amendments.json`, each with a `source` and `date`; `evaluate`
+applies them, lists them under `amendments` and warns "N amended values (not SEC data)", which lowers
+confidence in the report. Units may be any scale, consistent within the file. Staleness: `evaluate`
+refuses fundamentals whose latest fiscal year is more than 15 months before `--asof`, and `screen` marks
+such rows `stale`. Adopted learnings (`workspace.md`) may change RR or other inputs visibly; they never
+change the gates' safety behaviour.
+
 **Returns series.** "NROE" below means the returns series in `valuation.returnsMetric`: NROE normally,
 ROIC in the ROIC fallback (latest equity reported and negative, or 10% of assets or less; financials:
 equity ≤ 0 only). The `valuation.nroe*` fields always report NROE itself (null when it cannot be computed).

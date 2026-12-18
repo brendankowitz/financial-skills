@@ -1,0 +1,14 @@
+{
+  "status": "failed",
+  "outDir": "work",
+  "ok": 0,
+  "requested": 1,
+  "results": [
+    {
+      "ticker": "KO",
+      "status": "needs-sec-contact",
+      "dataBranch": "no data branch configured (VALUEKIT_DATA_URL unset)",
+      "reason": "not on the data branch and no SEC contact stored: ask the user for name + email, then `valuekit config --sec-user-agent \"Name email\"`"
+    }
+  ]
+}
