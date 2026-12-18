@@ -90,7 +90,8 @@ up yet, do Step 0 first. Everything this skill writes goes there:
 | What | Where |
 |---|---|
 | The report | `<root>/theses/<TICKER>-<yyyy-MM-dd>.md` |
-| `VK facts` and `VK implied` output | `<root>/theses/<TICKER>-<yyyy-MM-dd>.facts.json`, `.implied.json` |
+| `VK facts` output (research evidence, kept whether or not the company is in-method) | `<root>/research/<TICKER>/<yyyy-MM-dd>-facts.json` |
+| `VK implied` output | `<root>/theses/<TICKER>-<yyyy-MM-dd>.implied.json` |
 | The optional context file | `<root>/theses/<TICKER>-<yyyy-MM-dd>.context.json` |
 | Research notes, one per dimension or document | `<root>/research/<TICKER>/<yyyy-MM-dd>-<topic>.md` |
 | The price snapshot | `<root>/market/<yyyy-MM-dd>-prices.json` |
@@ -105,13 +106,16 @@ company has expired or hit a kill criterion and has no retrospective yet, write 
 1. **Verify the company and check eligibility.**
    - Call Alpaca `get_asset` for the ticker: record the name, exchange, `status` and `tradable`, with
      today's date. If it is not found, stop and tell the user; do not guess another ticker.
-   - Run `VK facts <TICKER> --out <root>/theses/<TICKER>-<date>.facts.json` (called `facts.json` below). The output is labelled
+   - Run `VK facts <TICKER> --out <root>/research/<TICKER>/<date>-facts.json` (called `facts.json`
+     below; create `<root>/research/<TICKER>/` if it is missing). This is research evidence and is kept
+     whichever way the check goes. The output is labelled
      `"purpose": "description only - not a valuation"`.
-   - Read `methodScope.status`:
-     - `out-of-method`: eligible. Quote the `reasons`.
-     - `in-method`: **stop.** Say the company is inside StockVal's scope, that
-       `company-value-evaluator` is the tool for it, and, if it already failed a gate or was rated
-       HOLD or SELL, that a thesis is not a route around that result.
+   - Read `methodScope.status` from `facts.json`:
+     - `in-method`: **stop, and create nothing in `theses/`** (no report, no `.implied.json`, no
+       `.context.json`, no prediction, no ledger or INDEX entry). Say the company is inside StockVal's
+       scope, cite the `facts.json` path, say that `company-value-evaluator` is the tool for it, and, if
+       it already failed a gate or was rated HOLD or SELL, that a thesis is not a route around that result.
+     - `out-of-method`: eligible. Quote the `reasons`, and reference `facts.json` from the thesis.
    - If `VK facts` fails with an error (exit 3: a foreign filer, no us-gaap XBRL, not in SEC's ticker
      list), the method scope is unchecked. Continue only if the user explicitly asks for a thesis on
      a company the method cannot value; take every figure from the primary filings by hand, cite each,

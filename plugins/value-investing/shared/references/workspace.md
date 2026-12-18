@@ -59,7 +59,8 @@ value-journal/
   fundamentals/         fetched <T>.fundamentals.json (never hand-edited) and <T>.amendments.json
   reports/              screen, evaluation and audit reports and their valuekit JSON
   theses/<T>-<yyyy-mm-dd>.md             investment-thesis reports (SPECULATIVE): signposts, kill criteria, expiry;
-                                         beside each its .facts.json, .implied.json and optional .context.json
+                                         beside each its .implied.json and optional .context.json (the valuekit
+                                         facts evidence is research/<T>/<yyyy-mm-dd>-facts.json)
 ```
 
 valuekit works on paths it is given. Point it at the workspace: `VK fetch ... --out-dir

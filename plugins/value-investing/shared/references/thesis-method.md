@@ -228,8 +228,9 @@ retrospective (below) before the rewrite.
 A thesis is a hypothesis, so it is recorded and tested like every other call (`workspace.md` section 7).
 
 **Where it lives.** The report is `theses/<T>-<yyyy-mm-dd>.md` in the workspace, with its `valuekit
-facts` and `valuekit implied` output beside it (`.facts.json`, `.implied.json`) and the optional context
-file (`.context.json`). Research notes are in `research/<T>/`. The prediction record is
+implied` output beside it (`.implied.json`) and the optional context file (`.context.json`). The
+`valuekit facts` output is research evidence at `research/<T>/<yyyy-mm-dd>-facts.json`, kept even when
+the company turns out to be in-method (then no thesis is written). Research notes are in `research/<T>/`. The prediction record is
 `predictions/<T>-<yyyy-mm-dd>-t1.json`. The ledger gets a `thesis` and a `prediction` entry, and
 `INDEX.md` a line with the expiry date.
 
