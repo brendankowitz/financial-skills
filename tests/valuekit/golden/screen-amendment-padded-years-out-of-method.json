@@ -1,0 +1,67 @@
+{
+  "asOf": "2026-12-18",
+  "rrDefault": 0.1,
+  "priceBand": 0.15,
+  "notes": [
+    "rr not supplied: defaulted to 10% (plugin fallback, below McNiven's 12-16% range)"
+  ],
+  "counts": {
+    "screened": 1,
+    "shortlist": 0,
+    "watchlist": 0,
+    "rejected": 0,
+    "outOfMethod": 1,
+    "stale": 0
+  },
+  "results": [
+    {
+      "ticker": "PAD",
+      "name": "Padded Co (illustrative)",
+      "rr": 0.1,
+      "price": 20,
+      "amendments": [
+        {
+          "fy": "2024",
+          "field": "netIncome",
+          "from": null,
+          "to": 24,
+          "source": "PAD annual report 2024",
+          "date": "2026-12-18"
+        },
+        {
+          "fy": "2024",
+          "field": "equity",
+          "from": null,
+          "to": 120,
+          "source": "PAD annual report 2024",
+          "date": "2026-12-18"
+        },
+        {
+          "fy": "2025",
+          "field": "netIncome",
+          "from": null,
+          "to": 26,
+          "source": "PAD annual report 2025",
+          "date": "2026-12-18"
+        },
+        {
+          "fy": "2025",
+          "field": "equity",
+          "from": null,
+          "to": 130,
+          "source": "PAD annual report 2025",
+          "date": "2026-12-18"
+        }
+      ],
+      "status": "out-of-method",
+      "reasons": [
+        "track record: only 2 of the last 4 fiscal years report both net income and equity (3 required); 2 year(s) added by amendments do not count toward the 3-year track record",
+        "seasoning: the last 4 fiscal years come from only 2 of the company's own 10-K filings (3 required; comparative years in a first 10-K do not count)"
+      ],
+      "warnings": [
+        "4 amended values (not SEC data)"
+      ]
+    }
+  ],
+  "disclaimer": "Screen output is a research shortlist, not a recommendation. Gate thresholds other than NROE > RR are mainstream fallbacks, not McNiven's own rules."
+}

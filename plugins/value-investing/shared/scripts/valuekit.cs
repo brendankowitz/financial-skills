@@ -498,6 +498,7 @@ sealed class Year
     public string Fy = "";
     public DateTime? End;
     public string? Accn; // accession of the company's first 10-K that reported this fiscal year (seasoning rule)
+    public bool AddedByAmendment; // year created by an amendment: never counts toward the method-scope track record
     public readonly Dictionary<string, double?> V = new();
     public double? this[string k] { get => V.TryGetValue(k, out var v) ? v : null; set => V[k] = value; }
 }
@@ -672,7 +673,7 @@ static class Amendments
             var yr = f.Years.FirstOrDefault(y => y.Fy == e.Fy);
             if (yr is null)
             {
-                yr = new Year { Fy = e.Fy };
+                yr = new Year { Fy = e.Fy, AddedByAmendment = true };
                 bool endAmended = d.Entries.Any(x => x.Fy == e.Fy && x.Field == "end"); // then the end comes from that entry
                 if (!endAmended && int.TryParse(e.Fy, out var fyNum) && fyNum is > 1900 and < 2200)
                 {
@@ -873,12 +874,14 @@ static class Analytics
     {
         var window = f.Years.TakeLast(ReviewYears).ToList();
         var reasons = new List<string>();
-        var reported = window.Count(y => y[K.NetIncome] is not null && y[K.Equity] is not null);
+        var added = window.Count(y => y.AddedByAmendment);
+        var reported = window.Count(y => !y.AddedByAmendment && y[K.NetIncome] is not null && y[K.Equity] is not null);
         if (reported < ScopeMinYears)
-            reasons.Add($"track record: only {reported} of the last {window.Count} fiscal years report both net income and equity ({ScopeMinYears} required)");
+            reasons.Add($"track record: only {reported} of the last {window.Count} fiscal years report both net income and equity ({ScopeMinYears} required)"
+                      + (added > 0 ? $"; {added} year(s) added by amendments do not count toward the {ScopeMinYears}-year track record" : ""));
         // Seasoning: a first 10-K carries comparative years, but they are one filing. Count distinct first-10-K accessions.
         var filings = window.Where(y => !string.IsNullOrEmpty(y.Accn)).Select(y => y.Accn).Distinct(StringComparer.Ordinal).Count();
-        var missing = window.Where(y => string.IsNullOrEmpty(y.Accn)).Select(y => y.Fy).ToList();
+        var missing = window.Where(y => string.IsNullOrEmpty(y.Accn) && !y.AddedByAmendment).Select(y => y.Fy).ToList();
         string? warning = null;
         if (filings < ScopeMinYears && missing.Count > 0)
             warning = $"seasoning not checked: 'accn' (accession of the first 10-K reporting the year) is missing for FY{string.Join(", FY", missing)} - "

@@ -78,7 +78,7 @@ dotnet run <plugin>/shared/scripts/valuekit.cs -- <command> ...   # .NET 10 SDK
 - Each `years[]` entry carries `accn`: the accession number of the first 10-K that reported that fiscal
   year (the earliest-filed 10-K with that year's annual net income). The method-scope seasoning rule
   counts distinct `accn` values (`stockval.md`, "Method scope"). Files written before this field
-  existed, and hand-filled files without it, still load; the rule is then skipped with a warning. When
+  existed, and hand-filled files without it, still load; the rule is then skipped with a warning. Years added to a manual file by amendments have no `accn` and never count toward the method-scope track record. When
   filling a file by hand, take `accn` from the EDGAR filing index of the 10-K that first reported the
   year, or leave it null.
 - XBRL has no "unusual items" line. Every `edgar` file carries a note telling you to normalise

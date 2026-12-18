@@ -120,6 +120,9 @@ A company is **out-of-method** when either of these holds:
   accessions. When `accn` is missing (older or hand-filled files) the rule is not applied and valuekit
   warns "seasoning not checked".
 
+Fiscal years added to a manual file by amendments never count toward the 3-year track record (filling a
+missing value in an existing year does).
+
 `screen` lists such rows with status `out-of-method` and the reasons; they are counted in
 `counts.outOfMethod` and never ranked. `evaluate` refuses (exit 2) with `"scope": "out-of-method"`, a
 `reason` starting `out-of-method:` and the individual `reasons`.
