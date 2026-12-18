@@ -39,7 +39,7 @@ setup and the Grok products, and the Copilot SDK setup applies to any agent buil
    - **`valuekit.cs` remains** as the .NET version and the reference for the tests.
 2. **Both versions are tested against the same golden outputs.** `tests/valuekit/run_tests.py` runs the
    conformance cases in `tests/valuekit/cases.json` against either implementation. The cases cover the worked examples, refusals, ROIC fallback,
-   forensics, screen, portfolio maths, EDGAR parsing from trimmed SEC fixtures, the data branch, and
+   forensics, screen, portfolio maths, EDGAR parsing from trimmed SEC fixtures, an optional data mirror, amendments, manual files and
    config. The goldens come from `valuekit.cs`, and the Python port must match them, so the two cannot
    drift. CI (`test-valuekit.yml`) runs:
    - the C# version;
@@ -48,16 +48,27 @@ setup and the Grok products, and the Copilot SDK setup applies to any agent buil
 3. **A self-contained skill bundle.** `tools/package_skills.py` builds `value-investing.zip`, with
    `SKILL.md`, `shared/` (including `valuekit.py`) and the three workflow skills inside one folder. That
    is the shape Claude.ai, the Claude API and other single-folder loaders expect. `package-skills.yml`
-   builds it on every push to main and attaches it to `v*` releases.
-4. **Fundamentals come from the data branch first.**
-   - `refresh-fundamentals.yml` fetches SEC data nightly with the `SEC_USER_AGENT` secret and commits it
-     to the `data` branch.
-   - `valuekit fetch` reads `raw.githubusercontent.com/.../data/...` first and SEC EDGAR second.
-   - In a no-network sandbox, the agent fetches the same URL with its own web-fetch tool and saves it.
+   builds and smoke-tests it on pull requests and pushes to main (a check only, nothing is published) and
+   attaches it to `v*` releases. The release is the download channel: workflow artifacts need a GitHub
+   login and expire.
+4. **No shared data and no shared SEC contact.** This repo has no nightly data job, no `data` branch and no
+   `SEC_USER_AGENT` secret.
+   - `valuekit fetch` / `edgar` read SEC EDGAR with the user's own contact.
+   - Where sec.gov is unreachable from the shell (Copilot coding agent, Claude API code execution), the
+     agent reads SEC JSON, filings and IR pages with its own web tools and builds a `"source": "manual"`
+     fundamentals file, with per-figure provenance in `<T>.amendments.json`.
+   - Prices, bars and news come from the user's Alpaca connector. Tests use mock data.
+   - `VALUEKIT_DATA_URL` is only an optional mirror of fundamentals files that someone maintains
+     themselves.
 5. **The Alpaca connector is the user's, set up beforehand.** The skills find it by tool name, check it
    is paper before any write, adapt to missing toolsets, and still work without it (see below).
 6. **The SEC contact is stored once.** `valuekit config --sec-user-agent "Name email"` saves it, so it is
-   not asked for in every session. Tickers on the data branch need no contact at all.
+   not asked for in every session on a persistent machine. In sandboxes assume it is asked each session.
+   It is never stored in the workspace or committed.
+7. **Research and learning live in a workspace.** The skills keep fundamentals, amendments, research,
+   reports, a ledger, predictions, retrospectives and learnings in `value-journal/`, placed in the most
+   durable store each agent can write to. The per-agent fallback order is in
+   `plugins/value-investing/shared/references/workspace.md`.
 
 ## The Alpaca connector is a prerequisite
 
@@ -139,14 +150,36 @@ audit then only proposes trades.
 
 ## Loading the skills, by agent
 
-- **Claude.ai and Claude Duet:** upload `value-investing.zip` as a custom skill (Settings →
-  Capabilities → Skills); Duet inherits the account's skills. Get the zip from a release or the
-  `package-skills` workflow artifact, or run `python3 tools/package_skills.py`. The plain SKILL.md
+**Zip or git?** Only agents that upload a single skill folder need the zip. Everything that installs from
+git or a marketplace already has `shared/` next to the skills.
+
+| Agent | Install | Zip? | Source |
+|---|---|---|---|
+| Claude Code | `claude plugin marketplace add owner/repo` (clones the repo) | No | [plugin-marketplaces](https://code.claude.com/docs/en/plugin-marketplaces) |
+| Claude.ai, Desktop chat, Duet | Package the skill folder as a ZIP, then Plugins > Add > Upload plugin (older UI: Customize > Skills); no GitHub install is documented | **Yes** | [use skills](https://support.claude.com/en/articles/12512180-use-skills-in-claude.md) |
+| Claude API | `POST /v1/skills` with a zip or file objects; `SKILL.md` at the upload root (or one enclosing folder); under 30 MB | **Yes** | [skills guide](https://platform.claude.com/docs/en/build-with-claude/skills-guide) |
+| Copilot CLI | `copilot plugin marketplace add OWNER/REPO` | No | [plugins](https://docs.github.com/en/copilot/how-tos/copilot-cli/customize-copilot/plugins-finding-installing) |
+| Copilot coding agent | Skills in `.github/skills` / `.agents/skills`, or `gh skill install OWNER/REPO SKILL` | No | [create skills](https://docs.github.com/en/copilot/how-tos/use-copilot-agents/coding-agent/create-skills) |
+| Copilot SDK | `skillDirectories` takes local paths (needs a clone) | No | [skills.md](https://github.com/github/copilot-sdk/blob/main/docs/features/skills.md) |
+| Grok Build | `.grok/skills`, `~/.grok/skills`, plugin `skills/` dirs, marketplace tab; Claude Code marketplaces are compatible | No | [docs.grok.com](https://docs.grok.com/build/features/skills-plugins-marketplaces.md) |
+| grok.com | Upload a file; whether skills run code is UNVERIFIED | Probably (UNVERIFIED) | [grok skills](https://grok.com/news/grok-skills) |
+| Kimi Code | `/plugins install <github-url \| zip-url \| dir>`; a bare repo URL installs the **latest release**, falling back to the default branch | No | [kimi plugins](https://www.kimi.com/code/docs/en/kimi-code-cli/customization/plugins.html) |
+
+The zip is the file `value-investing.zip`. **Get it from the GitHub release for a tag** (`v*` tags attach
+it), or build it with `python3 tools/package_skills.py` (writes `dist/value-investing.zip`). CI builds and
+smoke-tests it on pull requests but does not publish it from `main`. Because Kimi installs the latest
+release, cut a release when the toolkit changes.
+
+- **Claude.ai and Claude Duet:** upload the zip as above; Duet inherits the account's skills. The plain
+  SKILL.md
   (`https://raw.githubusercontent.com/brendankowitz/financial-skills/main/plugins/value-investing/skills/value-investing/SKILL.md`)
-  also works where the shell can reach GitHub.
+  also works where the shell can reach GitHub. The documented Claude.ai host list includes `github.com`
+  but not `raw.githubusercontent.com` or `codeload.github.com` (UNVERIFIED whether those work), and Team
+  plans default to package managers only.
 - **Claude API:** upload the same zip through the Skills API. The container has no network: the
-  calculator works offline, and fundamentals have to arrive through a tool (for example web fetch of the
-  data-branch URL, saved into the container).
+  calculator works offline, and fundamentals have to arrive through a tool (the web fetch tool, if the
+  developer enables it, for SEC companyfacts or filings) and be written as a manual file. Copy reports to
+  `$OUTPUT_DIR` or the developer never receives them.
 - **Copilot SDK:** point `SkillDirectories` at `plugins/value-investing/skills` (the SDK searches it
   recursively). In Node the option is `skillDirectories`, in Python `skill_directories`. The host needs
   `python3` on PATH.
@@ -158,30 +191,31 @@ audit then only proposes trades.
 
 | Host | Used for | Needed when |
 |---|---|---|
-| `raw.githubusercontent.com` | The data branch, and the entry SKILL.md | Fundamentals, unless the shell can reach SEC |
+| `raw.githubusercontent.com` | The entry SKILL.md, when loaded on its own | Only for the single-file case |
 | `github.com`, `codeload.github.com` | Downloading the toolkit, pinned to a release tag (falls back to `main`) | Only when the bundle or the plugin is not installed |
-| `data.sec.gov`, `www.sec.gov` | EDGAR fallback | Tickers missing from the data branch |
+| `data.sec.gov`, `www.sec.gov` | EDGAR fundamentals through `valuekit`, with the user's contact | Always, unless the agent reads SEC with its own web tools. Blocked on the Copilot coding agent; no network on the Claude API |
 | The user's Alpaca connector (`paper-api.alpaca.markets` when hosted) | Prices, bars, news, assets, watchlists, paper orders | Reached by the agent platform, not the skill's shell |
 
 ## Maintainer checklist
 
-1. **Data branch:** add the repository secret `SEC_USER_AGENT` ("Your Name your@email"; SEC's
-   fair-access policy requires it). Run `refresh-fundamentals` once by hand; after that it runs daily
-   at 07:23 UTC. Edit `data/tickers.txt` on `main` to change the list.
+1. **No data job.** There is no nightly refresh, `data` branch or `SEC_USER_AGENT` secret, by decision.
+   Do not add one; tests use mock data.
 2. **Bundle release:** `git tag v0.2.0 && git push origin v0.2.0` attaches `value-investing.zip` to a
-   release.
+   release. No release or tag exists until this is done, so the bootstrap's pinned `v0.2.0` falls back to
+   `main` with a warning and Kimi tracks the default branch.
 3. **When changing valuekit:**
    1. Change `valuekit.cs` and `valuekit.py` together.
    2. If the change is intended, regenerate the goldens with
       `python3 tests/valuekit/run_tests.py --impl cs --update-golden`.
    3. Run `--impl both`. CI fails if the two disagree.
-4. **Forks:** point the scripts at your fork's data branch with `VALUEKIT_DATA_URL`.
+4. **Mirrors:** to use fundamentals files you maintain yourself, point the scripts at them with
+   `VALUEKIT_DATA_URL`.
 
 ## Environment variables
 
 | Variable | Effect |
 |---|---|
-| `VALUEKIT_DATA_URL` | Base URL of the data branch (default `https://raw.githubusercontent.com/brendankowitz/financial-skills/data`) |
+| `VALUEKIT_DATA_URL` | Optional base URL of a mirror of fundamentals files that you maintain. Unset by default: `fetch` then uses SEC EDGAR only, and `--source data` is a usage error |
 | `VALUEKIT_CONFIG` | Path of the global config file (default `~/.config/valuekit/config.json`) |
 | `VALUEKIT_CACHE_DIR` | EDGAR response cache (default `~/.cache/valuekit/edgar`) |
 | `VALUEKIT_SEC_URL` | Replaces both SEC hosts. Used by the offline tests |

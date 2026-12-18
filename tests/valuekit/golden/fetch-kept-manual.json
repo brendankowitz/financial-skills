@@ -1,0 +1,26 @@
+{
+  "status": "ok",
+  "outDir": "work",
+  "ok": 2,
+  "requested": 2,
+  "results": [
+    {
+      "ticker": "KO",
+      "status": "kept-manual",
+      "file": "work/KO.fundamentals.json",
+      "reason": "manual fundamentals file kept; delete it or pass --replace-manual to refetch"
+    },
+    {
+      "ticker": "SNA",
+      "status": "ok",
+      "source": "data-branch",
+      "file": "work/SNA.fundamentals.json",
+      "years": 10,
+      "notes": [
+        "unusualItems is not available from XBRL: review the 10-K (or news) and set after-tax unusual gains (+) / losses (-) per year before trusting NROE.",
+        "totalDebt excludes operating-lease liabilities.",
+        "missing in at least one of the last 5 years: capex - fill from the filing or a secondary source if material."
+      ]
+    }
+  ]
+}

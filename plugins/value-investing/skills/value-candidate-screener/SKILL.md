@@ -32,7 +32,10 @@ library only, nothing to install).
 | `shared/references/alpaca-connector.md` | Finding the user's Alpaca connector, missing tools, fallbacks when there is none |
 | `shared/references/news-taxonomy.md` | Classifying news and filings |
 | `shared/scripts/valuekit.py` | The calculator (Python 3.9+, standard library only). Below, `VK` = `./value-work/.kit/vk` once set up, else `python3 <plugin>/shared/scripts/valuekit.py`. `dotnet run <plugin>/shared/scripts/valuekit.cs --` is the equivalent .NET version |
+| `shared/references/workspace.md` | Where fundamentals, research, amendments, reports, the ledger, predictions, retros and learnings are kept |
 | `shared/templates/screen-report.md` | The output layout |
+| `shared/templates/prediction.example.json` | The prediction record written at decision time |
+| `shared/templates/amendments.example.json` | The format for researched or hand-entered data |
 
 ## Guardrails
 
@@ -76,40 +79,56 @@ companies" page) and confirm the list size with the user before fetching more th
 
 ## Workflow
 
-Work in a scratch directory, `./value-work/screen-<date>/`.
+Do Step 0 of the entry skill first (establish the workspace, `<root>`; read `INDEX.md`, the ledger tail,
+adopted learnings and any amendments). Files go in `<root>/fundamentals/`, `<root>/market/`,
+`<root>/research/<T>/` and `<root>/reports/`. If an adopted learning changes a screening input, apply it
+visibly and say so.
 
 1. **Validate tickers.** For a short list, call Alpaca `get_asset` per ticker to confirm it is active
    and tradable. For a long list, use `get_all_assets` with `status: "active"` and an `exchange`
    filter. Drop ETFs, funds and OTC names, and record what you dropped.
 
 2. **Fundamentals.**
-   - Run `VK fetch T1,T2,... --out-dir <work>/fundamentals` (or `--tickers-file <file>` for a long list).
-     It reads the repo's nightly `data` branch first and SEC EDGAR second, and records the `source`
-     and `fetchedAt` for each ticker. To force fresh SEC data, add `--source edgar`.
+   - Run `VK fetch T1,T2,... --out-dir <root>/fundamentals` (or `--tickers-file <file>` for a long list).
+     It reads SEC EDGAR with the user's own SEC contact (Step 1c of the entry skill) and records the
+     `source` and `fetchedAt` for each ticker. If sec.gov is unreachable, build manual files instead (below).
    - Check each ticker's `status` and `notes`. If a ticker failed (a foreign filer, missing
-     us-gaap), use the web fallback in `data-sources.md`: fill
-     `shared/templates/fundamentals.example.json` by hand from the 10-K or 20-F and cite the sources.
-   - Missing core fields lower confidence later. Fill material gaps by web research.
+     us-gaap, SEC unreachable), use the web fallback in `data-sources.md`: copy
+     `shared/templates/fundamentals.example.json` to `<root>/fundamentals/<T>.fundamentals.json` (never
+     edit the template), fill it from the 10-K, 20-F or companyfacts JSON read through your web tool, with
+     top-level `"source": "manual"`, keep one unit for money and shares, and record per-figure provenance
+     in `<T>.amendments.json`. `fetch` reports such a file as `kept-manual` and leaves it alone.
+   - Missing core fields lower confidence later. Fill material gaps by web research, and record each
+     value as an entry in `<root>/fundamentals/<T>.amendments.json` with `source` and `date`
+     (`shared/templates/amendments.example.json`). Never hand-edit a fetched file: the next fetch would
+     replace it.
 
 3. **Prices.**
    - Call Alpaca `get_stock_snapshot` with `symbols` set to a comma-separated batch of about 50.
-   - Save each raw response, then merge them into `<work>/prices.json`. A plain
-     `{"TICKER": price, ...}` map is also accepted.
+   - Save each raw response, then merge them into `<root>/market/<yyyy-MM-dd>-prices.json`. A plain
+     `{"TICKER": price, ...}` map is also accepted. A price is *fresh* only if taken this session on the
+     current trading day.
 
 4. **Normalisation pass (shortlist candidates only).** This is optional for the first pass and
    required before a name is presented as a shortlist pick.
    - For names that pass in step 5, look for after-tax unusual items in the last 5 years: asset-sale
      gains, impairments, settlements, restructuring and tax one-offs. Sources are the 10-K MD&A,
      earnings releases and news.
-   - Edit `unusualItems` in that ticker's fundamentals file (positive = a gain to remove), then
-     re-run step 5.
+   - Record each as an amendment (`field: "unusualItems"`, `fy`, `value` positive = a gain to remove, in
+     the file's unit, with `source` and `date`) in `<root>/fundamentals/<T>.amendments.json`, then re-run
+     step 5. `screen` applies the amendments file automatically and reports the applied values. This is
+     the only way; do not edit the fetched file. Until it has run, call the picks an "unnormalised
+     shortlist".
 
 5. **Screen.**
-   - Run `VK screen <work>/fundamentals --prices <work>/prices.json --rr <rr> [--band 0.15] [--rr-overrides <file>]`.
-   - Each result has a `status` (`shortlist`, `watchlist`, `rejected` or `out-of-method`), `reasons`
+   - Run `VK screen <root>/fundamentals --prices <root>/market/<yyyy-MM-dd>-prices.json --rr <rr> [--band 0.15] [--rr-overrides <file>] [--asof <date>]`
+     (`--asof` defaults to today; `--no-amendments` ignores amendment files).
+   - Each result has a `status` (`shortlist`, `watchlist`, `rejected`, `out-of-method` or `stale`), `reasons`
      (the failed gates, or the scope reasons), `warnings`, `stockVal`, `marginOfSafety`, the F/Z/M
      scores and `greenblattRank`. `counts.outOfMethod` counts the out-of-method rows, which are listed
-     last and carry no gate results.
+     last and carry no gate results. A `stale` row has a latest fiscal year more than 15 months before
+     the as-of date: it is not ranked; refetch it or report it as stale. Applied amendments are listed in
+     the output with the warning "N amended values (not SEC data)": say so in the report.
 
    The gates (details and provenance in `stockval.md`):
 
@@ -126,12 +145,14 @@ Work in a scratch directory, `./value-work/screen-<date>/`.
    | Price | Shortlist needs price ≤ StockVal × (1 − band) |
 
 6. **News and filing flags.** For shortlist and watchlist names only:
-   - Call Alpaca `get_news` with `symbols` set to the ticker, `start` 90 days ago, `limit: 50` and
-     `exclude_contentless: true`.
+   - Call Alpaca `get_news` with `symbols` set to the ticker, `start` 90 days ago (*recent* news means
+     the last 90 days), `limit: 50` and `exclude_contentless: true`.
    - Check the last 12 months of 8-K, 10-Q/10-K and Form 4 filings by web research (the EDGAR filing
      index for the CIK).
    - Classify each item with `news-taxonomy.md`. A **red flag** moves the name to "needs review" and
-     suggests RR + 2–4 points. A guidance change suggests an APC adjustment. Positive catalysts are
+     suggests RR + 2–4 points. Write each red flag and research finding as a cited, dated note (source,
+     retrieval date) to `<root>/research/<T>/<yyyy-MM-dd>-<topic>.md`; valuekit output does not hold them.
+     Unusual items found here go into amendments, not into the research note alone. A guidance change suggests an APC adjustment. Positive catalysts are
      noted, not scored.
    - Check `get_corporate_actions` for splits and spin-offs that could distort per-share history.
 
@@ -140,7 +161,14 @@ Work in a scratch directory, `./value-work/screen-<date>/`.
      valuekit already sorts the results this way.
    - Fill `shared/templates/screen-report.md`. For watchlist names, show a "buy-below" price of
      StockVal × (1 − band).
-   - Save `<work>/screen-results.json` (the valuekit output) for the evaluator.
+   - Save `<root>/reports/screen-<yyyy-MM-dd>.json` (the valuekit output) and the report beside it.
+   - **Predictions.** For every shortlist name, and also for the `watchlist` and `rejected` names that
+     were close or notable (so names we passed on can be checked later), write a prediction record (`workspace.md` section 7: `<root>/predictions/<T>-<yyyy-MM-dd>-<id>.json`, from `shared/templates/prediction.example.json`, plus a ledger `prediction` entry). Use `action` `BUY`
+     for shortlist, `WATCH` for watchlist, `NO-ACTION` for rejected. Claims are testable (for example "price
+     reaches buy-below / StockVal", "NROE stays above RR in the next 10-K", or for a reject "the failed gate
+     was right: no large excess return vs SPY over the horizon").
+   - Append a `screen` entry to `<root>/ledger.jsonl` (tickers, statuses, RR, band, files, red-flag
+     summary and note paths) and update `INDEX.md` with review-by dates.
 
 8. **Optional Alpaca watchlist.** Only if the user asks, the connector has the watchlist tools, and it
    passed the paper check in `alpaca-connector.md` (section 3: account number, then URL, then name; the
@@ -165,6 +193,8 @@ Work in a scratch directory, `./value-work/screen-<date>/`.
 
 ## Output
 
-1. The screen report, in chat or as a file if the user prefers.
-2. `screen-results.json` and the fundamentals files in the work directory, as input to the evaluator.
+1. The screen report, in chat and saved to `<root>/reports/`.
+2. The valuekit JSON, the fundamentals files, any amendments and the prediction records in the workspace,
+   as input to the evaluator. Get them out per `workspace.md` section 8 (download list, `$OUTPUT_DIR`, or
+   commit if asked).
 3. A next-step suggestion: "Evaluate the top N with company-value-evaluator?"

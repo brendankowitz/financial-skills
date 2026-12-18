@@ -1,12 +1,15 @@
 # Builds dist/value-investing.zip, the self-contained skill bundle for uploading to Claude.ai (which Claude Duet
 # inherits), the Claude API Skills endpoint, or any agent that loads a single skill folder.
-# Every push to main keeps the latest bundle as a workflow artifact; a v* tag also attaches it to a release.
+# Pull requests and pushes to main only build and smoke-test the bundle (a check; nothing is published).
+# The download for users is the GitHub release: a v* tag attaches the zip to its release.
 name: package-skills
 
 on:
   push:
     branches: [main]
     tags: ['v*']
+    paths: ['plugins/**', 'tools/package_skills.py', 'NOTICE', '.github/workflows/package-skills.yml']
+  pull_request:
     paths: ['plugins/**', 'tools/package_skills.py', 'NOTICE', '.github/workflows/package-skills.yml']
   workflow_dispatch:
 
@@ -28,9 +31,12 @@ jobs:
           mkdir -p /tmp/bundle && cd /tmp/bundle && unzip -q "$GITHUB_WORKSPACE/dist/value-investing.zip"
           python value-investing/shared/scripts/valuekit.py stockval --equity 10 --apc 0.2 --rr 0.1 --payout 0.5 \
             | python -c 'import json,sys; assert abs(json.load(sys.stdin)["value"]-30)<1e-9'
-      - uses: actions/upload-artifact@v4
+      # Hand-off to the release job only; workflow artifacts expire and need a GitHub login, so they are not a download channel.
+      - if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/upload-artifact@v4
         with:
           name: value-investing-skill
+          retention-days: 1
           path: dist/value-investing.zip
           if-no-files-found: error
 

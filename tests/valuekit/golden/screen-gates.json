@@ -7,7 +7,8 @@
     "shortlist": 0,
     "watchlist": 1,
     "rejected": 3,
-    "outOfMethod": 2
+    "outOfMethod": 2,
+    "stale": 0
   },
   "results": [
     {

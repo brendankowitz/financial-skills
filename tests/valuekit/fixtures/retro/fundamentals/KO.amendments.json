@@ -1,0 +1,13 @@
+{
+ "ticker": "KO",
+ "amendments": [
+  {
+   "fy": "2026",
+   "field": "unusualItems",
+   "value": -2,
+   "source": "KO annual report FY2026 note 7 (illustrative)",
+   "date": "2026-07-15",
+   "by": "agent"
+  }
+ ]
+}

@@ -1,0 +1,26 @@
+{
+ "id": "KO-2026-03-02-s1",
+ "ticker": "KO",
+ "madeAt": "2026-03-02",
+ "kind": "evaluate",
+ "action": "SELL",
+ "priceAtCall": 54,
+ "reviewBy": "2026-12-31",
+ "claims": [
+  {
+   "id": "c1",
+   "text": "Falls to 50 within two months",
+   "metric": "price",
+   "op": "le",
+   "target": 50,
+   "by": "2026-05-01"
+  },
+  {
+   "id": "c2",
+   "text": "Underperforms the market",
+   "metric": "excessReturn",
+   "op": "lt",
+   "target": 0
+  }
+ ]
+}

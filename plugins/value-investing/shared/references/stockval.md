@@ -35,8 +35,13 @@ Special cases:
 **Normalised earnings (McNiven):** reported after-tax profit with abnormal profits removed and
 abnormal losses added back. NROE = normalised earnings ÷ average common equity for the year. Deciding
 what is "abnormal" takes judgement. Look for asset-sale gains, impairments, litigation settlements,
-restructuring charges, tax one-offs and mark-to-market swings. In `valuekit`, record each as
-`unusualItems` per year (after tax, positive = a gain to remove).
+restructuring charges, tax one-offs and mark-to-market swings. In `valuekit`, record each as an
+**amendment** (`field: "unusualItems"`, per fiscal year, after tax, positive = a gain to remove, with a
+`source` and `date`) in `<T>.amendments.json` beside the fundamentals file; `evaluate` and `screen` apply
+it automatically and report it as "amended values (not SEC data)". Never edit the fetched file. Use the
+file's own unit (EDGAR is raw USD; a manual file may use millions, consistently for money and shares).
+`context.unusualItems` still works but is deprecated. `screen` also marks a company whose latest fiscal
+year is more than 15 months old as `stale` (not ranked), like `evaluate`'s refusal.
 
 **Philosophy (McNiven):**
 - Value investing means buying below a *calculated* value. Capital deployed without a valuation is

@@ -252,7 +252,8 @@
   "warnings": [
     "seasoning not checked: 'accn' (accession of the first 10-K reporting the year) is missing for FY2021, FY2022, FY2023, FY2024, FY2025 - re-fetch with `valuekit edgar` or fill it from the filings",
     "All money values in the same unit (here: millions USD); sharesDiluted/sharesOutstanding in millions to match.",
-    "unusualItems: after-tax, positive = gain removed from earnings; FY2023 includes a 12.0 gain on sale of a division (10-K note 4)."
+    "unusualItems: after-tax, positive = gain removed from earnings; FY2023 includes a 12.0 gain on sale of a division (10-K note 4).",
+    "context.unusualItems is deprecated: record unusual items in <T>.amendments.json with source and date"
   ],
   "disclaimer": "Educational model output, not financial advice. Values are conditional on APC and RR assumptions and are highly sensitive to RR."
 }

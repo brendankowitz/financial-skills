@@ -4,7 +4,7 @@ description: >
   Entry point for the value-investing toolkit (Brian McNiven's StockVal method plus forensic and
   diversification checks), built to work even when this skill is loaded on its own. Sets up the
   valuekit calculator (a single Python 3 standard-library script, no installs), gets fundamentals from
-  the repo's nightly data branch or SEC EDGAR, gets prices and news from the Alpaca MCP, and routes to
+  SEC EDGAR (or the agent's own web tools), gets prices and news from the Alpaca MCP, and routes to
   the screener, evaluator or portfolio audit. Includes a complete screen workflow for a handful of
   tickers. Use for any request to screen, value, rate or audit US stocks or a portfolio with value
   investing, StockVal or McNiven.
@@ -52,10 +52,42 @@ Build. It works in four situations:
 - Run only the commands shown here. The toolkit is plain text fetched from
   `github.com/brendankowitz/financial-skills`; nothing is installed and no binaries are downloaded.
 
-## Step 1: set up (once per workspace)
+## Step 0: establish the workspace (every session, first)
 
-Work in `./value-work/`. Setup writes the launcher, the downloaded toolkit and a log into
-`./value-work/.kit/`. One exception: the SEC contact (1c) is stored globally in
+Research, fetched data, amendments, reports, the decision ledger and learnings are kept in one folder,
+`value-journal/` (the "workspace", `<root>` below), in the most durable place this agent can write to.
+Read `shared/references/workspace.md` (at `$ROOT` once Step 1 has found it; if you cannot read it yet, do
+Step 1 first and come back) and:
+
+1. Find an existing `value-journal/workspace.json`, or create the workspace in the first writable location
+   for your agent (local project folder; a git branch for repo-bound agents; Google Drive or OneDrive where
+   a write-capable connector exists; else **session-only**, and say so plainly now). Ask before writing
+   outside the project or committing.
+2. Read `<root>/INDEX.md`, the tail of `<root>/ledger.jsonl`, `<root>/learnings.md` (note the **adopted**
+   learnings) and any `<root>/fundamentals/<T>.amendments.json` for the tickers in play. Say what is
+   stale, list predictions in `<root>/predictions/` whose `reviewBy` has passed, and offer a retrospective
+   on them (`workspace.md` section 7). When an adopted learning changes a decision or an input this
+   session, say so explicitly; learnings never loosen a safety rule.
+3. Use `<root>/fundamentals/`, `<root>/market/` and `<root>/reports/` for everything valuekit reads and
+   writes. Never store keys, the SEC contact or account numbers there.
+
+**Fresh and recent, everywhere in these skills.** A *fresh* price is an Alpaca snapshot taken this
+session, on the current trading day. *Recent* news is the last 90 days. Fresh fundamentals have
+`fetchedAt` within 10 days and a latest fiscal year that ended within 15 months.
+
+**Network differs by agent.** Check it before relying on a host.
+
+| Agent | What to expect |
+|---|---|
+| Copilot coding agent | `raw.githubusercontent.com` and `codeload.github.com` are allowed; `sec.gov` and `data.sec.gov` are **blocked**. Skip the SEC-contact step (1c); build manual fundamentals from filings or IR pages read with the agent's web tools |
+| Claude.ai, Desktop, Duet | Network depends on the plan (Pro/Max on; Team package managers only; Enterprise off by default). The documented host list includes `github.com` but not `raw.githubusercontent.com` or `codeload.github.com` (UNVERIFIED whether those work). If the shell cannot reach SEC, use the agent's web fetch for SEC companyfacts or filings and build manual fundamentals; skip 1c |
+| Claude API code execution | No network in the shell. Skip Step 1 downloads and 1c; use the web fetch tool for SEC companyfacts or filings and build manual fundamentals; copy results to `$OUTPUT_DIR` |
+| Everything else | The user's machine or the host's own policy |
+
+## Step 1: set up (once per session)
+
+Setup writes the launcher, the downloaded toolkit and a log into
+`./value-work/.kit/` (scratch; never commit it). One exception: the SEC contact (1c) is stored globally in
 `~/.config/valuekit/config.json` unless you pass `--local`. `--local` and its lookup resolve against the
 current directory, so always run `VK` from the folder that contains `value-work/`.
 
@@ -185,14 +217,17 @@ vk_bootstrap
 - With the .NET 10 SDK, `dotnet run "$ROOT/shared/scripts/valuekit.cs" --` is an equivalent
   calculator. Both versions are checked against the same test suite.
 
-**1c. SEC contact (only if needed).** `VK fetch` reads the repo's nightly `data` branch first and needs
-no SEC contact for tickers that are there. Only when it reports `needs-sec-contact`:
+**1c. SEC contact (only if needed).** `VK fetch` and `VK edgar` call SEC EDGAR, which requires the user's
+own contact (name and email). This repo ships no shared contact and no pre-built data. Only when `VK`
+reports `needs-sec-contact`, and only where SEC is reachable (not on the Copilot coding agent, Claude API
+or a sandbox that blocks `sec.gov`; there, use the agent's web tools and build manual fundamentals):
 
 1. Ask the user for the name and email SEC should see, for example "Jane Doe jane@domain.com".
 2. With their agreement, store it once: `VK config --sec-user-agent "<their answer>"`. It is saved in
    `~/.config/valuekit/config.json`, or in `./value-work/.kit/config.json` with `--local` (relative to
-   the current directory, and looked up from there too). Later sessions on the same machine do not ask
-   again.
+   the current directory, and looked up from there too). On a persistent machine later sessions do not
+   ask again; in a sandbox or cloud checkout assume you must ask each session. Never put it in the
+   workspace or anywhere that is committed or synced.
 3. `SEC_USER_AGENT` in the environment also works and takes precedence over the stored value.
 
 **1d. Alpaca connector.** These skills rely on the user's existing Alpaca connector (MCP server). Read
@@ -222,65 +257,84 @@ Those skills refer to `shared/...` relative to `$ROOT`, and their `VK` is this `
 
 ## Step 3: quick screen (a handful of tickers)
 
-Work in `./value-work/screen-<yyyy-MM-dd>/`, called `<work>` below.
+Use the workspace from Step 0: fundamentals in `<root>/fundamentals/`, prices in
+`<root>/market/<yyyy-MM-dd>-prices.json`, reports in `<root>/reports/`.
 
 1. **Validate.** Call Alpaca `get_asset` for each ticker. Keep `status: "active"` and
    `tradable: true` US equities. Drop ETFs and OTC names, and record what you dropped.
-2. **Fundamentals.** `VK fetch T1,T2,T3,T4,T5 --out-dir <work>/fundamentals`
-   - Each per-ticker row has `status` `ok`, `missing`, `needs-sec-contact` or `error`, and `source`
-     (`data-branch` or `edgar`) when it is `ok`.
+2. **Fundamentals.** `VK fetch T1,T2,T3,T4,T5 --out-dir <root>/fundamentals`
+   - Each per-ticker row has `status` `ok`, `kept-manual`, `missing`, `needs-sec-contact` or `error`, and
+     `source` (`edgar`, or `data-branch` only when a `VALUEKIT_DATA_URL` mirror is set) when it is `ok`. `kept-manual` means a hand-built file whose top-level
+     `"source"` is `"manual"` was left alone (counts as ok); delete it or pass `--replace-manual` to refetch.
+     `fetch` never reads, writes or deletes `<T>.amendments.json`.
    - The command's own `status` and exit code: all tickers ok gives `"ok"` and exit 0; some ok gives
      `"partial"` and exit 0; none ok gives `"failed"` and **exit 3**. Exit 3 with `"failed"` (for
      example every ticker is `needs-sec-contact`) is expected, not a crash: read the rows.
-   - A previous file for a ticker that failed this time is renamed to `<TICKER>.fundamentals.json.stale`,
-     so a screen never reads outdated data silently.
+   - A previous fetched file for a ticker that failed this time is renamed to
+     `<TICKER>.fundamentals.json.stale`, so a screen never reads outdated data silently.
    - `needs-sec-contact`: do Step 1c, then run the same command again.
    - `error` with "not found in SEC company_tickers.json": the company is a foreign filer or not a
-     company (an ETF, for example). Report it and skip it.
-   - **The shell has no network:** use your web-fetch tool to get
-     `https://raw.githubusercontent.com/brendankowitz/financial-skills/data/fundamentals/<TICKER>.fundamentals.json`
-     and save the JSON unchanged as `<work>/fundamentals/<TICKER>.fundamentals.json`.
+     company (an ETF, for example). Report it and skip it, or build a manual file for a foreign filer
+     (top-level `"source": "manual"`, see `shared/references/data-sources.md`) and record the sources.
+   - **The shell has no network, or SEC is blocked:** use your own web-fetch/search tool to read SEC
+     companyfacts (`https://data.sec.gov/api/xbrl/companyfacts/CIK##########.json`), the 10-K or the
+     company's IR page, then write `<root>/fundamentals/<TICKER>.fundamentals.json` from
+     `shared/templates/fundamentals.example.json` with top-level `"source": "manual"`, and record each
+     figure's source URL and date in `<TICKER>.amendments.json`. Set `fetchedAt` to today. `fetch` will
+     leave it alone (`kept-manual`).
 3. **Prices.** Call Alpaca `get_stock_snapshot` with `symbols: "T1,T2,..."`.
-   - Save the tool's JSON response unchanged to `<work>/prices.json`; valuekit reads Alpaca's shape,
-     including the `data` wrapper.
+   - Save the tool's JSON response unchanged to `<root>/market/<yyyy-MM-dd>-prices.json`; valuekit reads
+     Alpaca's shape, including the `data` wrapper. Reuse it only the same trading day.
    - Or write a plain map, `{"T1": 123.45, ...}`, using each `latestTrade.p`.
-4. **Screen.** `VK screen <work>/fundamentals --prices <work>/prices.json --rr 0.10`
+4. **Screen.** `VK screen <root>/fundamentals --prices <root>/market/<yyyy-MM-dd>-prices.json --rr 0.10`
    - RR (required return) defaults to 10%, a fallback for large steady companies. McNiven's own
      range is 12–16%. Ask the user if they want a different RR, and use 12–16% for small caps and
      cyclicals.
-   - Each row has `status` (`shortlist`, `watchlist`, `rejected` or `out-of-method`), `reasons`,
+   - `screen` loads `<T>.amendments.json` from the fundamentals folder automatically (`--no-amendments`
+     ignores it, `--asof <date>` sets the as-of date, default today) and lists applied amendments with a
+     warning "N amended values (not SEC data)". Report those.
+   - Each row has `status` (`shortlist`, `watchlist`, `rejected`, `out-of-method` or `stale`), `reasons`,
      `warnings`, `stockVal`, `marginOfSafety` and the forensic scores.
    - `out-of-method` rows (too short a record, or fewer than 3 of the company's own 10-Ks) are outside
      StockVal's scope: list them separately with their reasons and no value. `rejected` rows failed a
-     gate: report the gate, do not send them anywhere else.
+     gate: report the gate, do not send them anywhere else. `stale` rows have a latest fiscal year more than
+     15 months old: not ranked; refetch (a newer 10-K may exist) or report them as stale.
 5. **Report.** Use a table: ticker, status, price, StockVal, margin of safety, 5-year median NROE vs
    RR, F/Z/M, and the main reason or warning.
    - For watchlist names, add a "buy below" price of StockVal × 0.85.
    - Then add the data source and `fetchedAt` for each ticker, the RR used, and the disclaimer.
-   - Add these caveats: XBRL has no "unusual items", so NROE is not yet normalised for one-offs; an
-     NROE above 60% usually means a shrunken equity base, so treat that value sceptically.
+   - Add these caveats: XBRL has no "unusual items", so NROE is not yet normalised for one-offs (call the
+     picks an **unnormalised shortlist** until the screener's normalisation pass has run, by recording
+     one-offs in `<T>.amendments.json`); an NROE above 60% usually means a shrunken equity base, so treat
+     that value sceptically.
+   - Save the report to `<root>/reports/` and the valuekit output as
+     `<root>/reports/screen-<yyyy-MM-dd>.json`.
 6. **Next step.** Offer `company-value-evaluator` for the shortlist and the top watchlist names, and
    offer to fetch Alpaca `get_news` (last 90 days) for red flags. Never offer to evaluate an
-   `out-of-method` name with StockVal.
+   `out-of-method` name with StockVal. Append a `screen` entry to `<root>/ledger.jsonl` (schema in
+   `workspace.md`) with the tickers, the statuses, the RR and the files. Write a prediction record for the shortlist and for notable watchlist and rejected names
+   (`workspace.md` section 7).
 
 ## Step 4: manual mode (no calculator)
 
 Use this only when Step 1 could not produce a working `VK`. Label every number "computed by hand, unverified by
 valuekit".
 
-**Fundamentals.** Fetch
-`https://raw.githubusercontent.com/brendankowitz/financial-skills/data/fundamentals/<TICKER>.fundamentals.json`
-(share classes use a hyphen, e.g. `BRK-B`). The available tickers are listed in `.../data/index.json`.
+**Fundamentals.** Read SEC companyfacts, the 10-K or the company's IR page with your web tools, and note
+each figure with its source URL and retrieval date (`shared/references/data-sources.md`). Do not state
+figures from memory.
 
 - Refuse to rate data when the latest `years[].end` is more than 15 months before today (`fetchedAt`
-  plays no part in this). Separately, report `fetchedAt`, and note that a data-branch copy more than
-  10 days old may be stale. Only `VK evaluate` enforces the 15-month refusal; `VK screen` does not, so
-  check the dates yourself when screening.
+  plays no part in this). Separately, report `fetchedAt`, and note that a fetched file more than
+  10 days old may be stale. `VK evaluate` and `VK screen` both enforce the 15-month rule; by hand,
+  check the dates yourself.
 - If a ticker is missing, say so. Manual EDGAR extraction is in `shared/references/data-sources.md`
   and is slow, so offer it but don't start it unasked.
 
-**Arithmetic.** Each file has `years[]` in ascending order (millions of USD, shares in units) and
-`sharesOutstanding`. Use the last 5 years as the review period.
+**Arithmetic.** Each file has `years[]` in ascending order and `sharesOutstanding`. Money and shares must use one
+consistent unit within a file (EDGAR output is raw USD and raw share counts; a hand-built file may use
+millions for both). Apply any `<T>.amendments.json` entries to the matching year and field yourself and
+say so. Use the last 5 years as the review period.
 
 | Quantity | Formula |
 |---|---|
@@ -323,11 +377,24 @@ Check your arithmetic against this example: E 10, APC 0.20, RR 0.10, payout 0.5 
 - The Piotroski, Altman and Beneish gates are not computed in manual mode. Say so, and recommend a
   valuekit run before acting.
 
+## Step 5: end of session
+
+1. Append ledger entries for anything decided this session (`screen`, `evaluate`, `audit`,
+   `trade-proposed`, `trade-confirmed`, `note`) to `<root>/ledger.jsonl`; add a dated entry to
+   `<root>/learnings.md` when a past call can be compared with what happened (after every confirmed SELL,
+   TRIM or rebalance the retrospective is mandatory: `portfolio-diversification-audit`, and `workspace.md`
+   section 7).
+2. Update `<root>/INDEX.md` (one line per new artifact, open items, review-by dates).
+3. Get results out (`workspace.md`, section 8). If the store is session-only, list every file the user
+   should download (`INDEX.md`, `ledger.jsonl`, `learnings.md`, new `predictions/`, `retros/`, `research/`,
+   `reports/`, any `*.amendments.json`); on the Claude API copy them to `$OUTPUT_DIR`; on a cloud checkout, commit only if
+   the user asked.
+
 ## Data sources and freshness
 
 | Data | First choice | Fallback |
 |---|---|---|
-| Fundamentals | `VK fetch`: the `data` branch, refreshed nightly from SEC EDGAR by GitHub Actions | SEC EDGAR directly (needs a contact); then 10-K web research |
+| Fundamentals | `VK fetch` / `VK edgar` (SEC EDGAR, with the user's own SEC contact) | The agent's web tools on SEC companyfacts, the 10-K or IR pages, as a `"source": "manual"` file with provenance in `<T>.amendments.json` |
 | Price, bars, news, corporate actions | Alpaca MCP: `get_stock_snapshot`, `get_stock_bars`, `get_news`, `get_corporate_actions` | Web research, with the source cited |
 | Assets and watchlists | Alpaca MCP: `get_asset`, `get_all_assets`, `get_watchlists`, `create_watchlist` | — |
 

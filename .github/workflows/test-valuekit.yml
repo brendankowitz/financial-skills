@@ -2,7 +2,7 @@
 #   - valuekit.cs, the reference, which also proves the committed golden files are current;
 #   - valuekit.py, the Python port that agent sandboxes run, on the oldest and newest supported Pythons and on
 #     Windows and macOS.
-# Offline: SEC and the data branch are served from fixtures on localhost.
+# Offline: SEC and an optional data mirror are served from fixtures on localhost.
 name: test-valuekit
 
 on:

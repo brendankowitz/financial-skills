@@ -1,0 +1,18 @@
+{
+ "id": "MSFT-2026-06-01-w1",
+ "ticker": "MSFT",
+ "madeAt": "2026-06-01",
+ "kind": "screen",
+ "action": "WATCH",
+ "priceAtCall": 400,
+ "reviewBy": "2026-07-10",
+ "claims": [
+  {
+   "id": "c1",
+   "text": "Stays above 1",
+   "metric": "price",
+   "op": "ge",
+   "target": 1
+  }
+ ]
+}
