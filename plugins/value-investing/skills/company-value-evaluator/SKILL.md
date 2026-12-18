@@ -19,6 +19,13 @@ honestly.
 **Shared files.** All paths below are relative to the plugin root, two directories above this
 file.
 
+**Setup, if this file was loaded on its own.** If `../../shared/` is not next to this SKILL.md (for
+example, a single SKILL.md loaded in Claude Duet or a Copilot SDK agent), run Step 1 of the
+`value-investing` entry skill first. If you don't have it, fetch
+`https://raw.githubusercontent.com/brendankowitz/financial-skills/main/plugins/value-investing/skills/value-investing/SKILL.md`.
+That step downloads the toolkit to `./value-work/.kit/financial-skills/plugins/value-investing` (use it
+as the plugin root) and a prebuilt calculator to `./value-work/.kit/bin/vk`, which needs no .NET SDK.
+
 | File | Use |
 |---|---|
 | `shared/references/stockval.md` | The formula, APC/RR guidance and where the method breaks |
@@ -27,7 +34,7 @@ file.
 | `shared/references/data-sources.md` | The source ladder, Alpaca tool names, SEC rules and freshness |
 | `shared/templates/context.example.json` | The judgement inputs you prepare |
 | `shared/templates/evaluation-report.md` | The report layout |
-| `shared/scripts/valuekit.cs` | `VK` = `dotnet run <plugin>/shared/scripts/valuekit.cs --` |
+| `shared/scripts/valuekit.cs` | The calculator. Below, `VK` = `./value-work/.kit/bin/vk` once set up (prebuilt binary or `dotnet run`), else `dotnet run <plugin>/shared/scripts/valuekit.cs --` |
 
 ## Guardrails
 
@@ -50,7 +57,7 @@ file.
 | Ticker | Required |
 | RR | Ask, or propose one: the risk-free rate (FRED 10-year from web research) plus a premium. That is about 10% for steady large caps and 12–16% for cyclicals, small caps or uncertain names. Raise it by 2–4 points for red flags |
 | APC override | Optional, for when the user has a forward view. Otherwise valuekit derives it from NROE |
-| Fundamentals | A `screen` run's file if fresh, else `VK edgar <T> --years 10 --user-agent "<contact>" --out-dir <work>` |
+| Fundamentals | A `screen` run's file if fresh, else `VK fetch <T> --out-dir <work>` (data branch first, then SEC EDGAR; on `needs-sec-contact`, ask the user and run `VK config --sec-user-agent`) |
 
 ## Workflow
 

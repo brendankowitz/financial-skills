@@ -6,7 +6,7 @@ Use this file to gather data. Work down the ladder and record where each number 
 
 | Need | 1st choice | Fallback | Never |
 |---|---|---|---|
-| Fundamentals, 5–10 years | `valuekit edgar` (SEC companyfacts, free and auditable) | Web research: fetch `https://data.sec.gov/api/xbrl/companyfacts/CIK##########.json`, the 10-K itself, the company's investor-relations site, or aggregators such as stockanalysis.com or macrotrends. Fill `fundamentals.example.json` by hand and cite each source | Do not invent or "estimate from memory" |
+| Fundamentals, 5–10 years | `valuekit fetch` (the repo's nightly `data` branch, then SEC companyfacts; free and auditable) | Web research: fetch `https://data.sec.gov/api/xbrl/companyfacts/CIK##########.json`, the 10-K itself, the company's investor-relations site, or aggregators such as stockanalysis.com or macrotrends. Fill `fundamentals.example.json` by hand and cite each source | Do not invent or "estimate from memory" |
 | Latest price | Alpaca `get_stock_snapshot` (`latestTrade.p`) | Alpaca `get_stock_latest_trade` | Do not use a stale price from news |
 | Price history | Alpaca `get_stock_bars` (`adjustment: "all"`) or `valuekit bars` | — | — |
 | News, 90 days | Alpaca `get_news` (Benzinga) | WebSearch for the company name plus "8-K", "guidance", "CEO", "investigation" or "restatement" | — |
@@ -17,28 +17,43 @@ Use this file to gather data. Work down the ladder and record where each number 
 | Risk-free rate | Web: FRED `DGS10` or `DTB3` | Treasury.gov | — |
 | Unusual items (normalisation) | Web: the 10-K MD&A and notes, plus earnings releases | News | — |
 
-## valuekit (runs on .NET 10)
+## valuekit
 
-The script is at `shared/scripts/valuekit.cs`, relative to the plugin root. That is two directories up
-from each `SKILL.md`. Run it as follows:
+The source is at `shared/scripts/valuekit.cs`, relative to the plugin root (two directories up from each
+`SKILL.md`). There are two ways to run it, and they behave identically:
 
 ```bash
-dotnet run <plugin>/shared/scripts/valuekit.cs -- <command> ...
+bash <plugin>/shared/scripts/get-valuekit.sh      # prints ./value-work/.kit/bin/vk (or "none")
+./value-work/.kit/bin/vk <command> ...            # prebuilt binary, or dotnet run as fallback
+dotnet run <plugin>/shared/scripts/valuekit.cs -- <command> ...   # with the .NET 10 SDK
 ```
 
-- Needs the .NET 10 SDK (`dotnet --version` should report 10.x). The first run compiles it, which takes
-  a few seconds; later runs are fast.
-- If `dotnet` is missing, ask the user whether to install it (https://dot.net). Otherwise do the
-  arithmetic manually from the formulas in these references and **show your working**. Never present
-  numbers you did not compute.
+- `get-valuekit.sh` (`get-valuekit.ps1` on Windows) downloads the self-contained binary for the platform
+  from the latest `valuekit-v*` GitHub Release and checks it against `SHA256SUMS`. If that fails it uses
+  `dotnet run` when a .NET 10 SDK is installed. No SDK is needed for the binary.
+- If neither works, do the arithmetic manually (the `value-investing` entry skill lists the formulas)
+  and **show your working**. Never present numbers you did not compute.
+- `valuekit version` reports the version and platform.
 - Every command prints JSON. Exit code 2 means the command refused, for example because of
   insufficient or stale data. Report the reason; do not work around it.
 
 ### SEC EDGAR rules
 
-- SEC rejects anonymous clients with a 403. `edgar` needs `--user-agent "Name email"` or the
-  `SEC_USER_AGENT` environment variable. **Ask the user what contact string to use.** Never invent one
-  or reuse an email address from elsewhere without asking.
+- `valuekit fetch` tries the repo's `data` branch first:
+  `https://raw.githubusercontent.com/brendankowitz/financial-skills/data/fundamentals/<T>.fundamentals.json`.
+  A GitHub Action refreshes it nightly for `data/tickers.txt`. Copies older than `--max-age-days`
+  (default 10) are not used. Set `VALUEKIT_DATA_URL` to point at a fork's data branch.
+- SEC rejects anonymous clients with a 403. Cloud and sandbox IP ranges are often throttled as well,
+  which is a reason to prefer the data branch there.
+- `edgar` (and `fetch` falling back to EDGAR) needs a contact. valuekit looks for it in this order:
+  1. `--user-agent "Name email"`
+  2. `SEC_USER_AGENT`
+  3. the value stored by `valuekit config --sec-user-agent "Name email"`, in
+     `./value-work/.kit/config.json` with `--local`, else `~/.config/valuekit/config.json`
+
+  **Ask the user what contact string to use**, once, and store it with their agreement. Never invent
+  one or reuse an email address from elsewhere without asking. Placeholder addresses such as
+  example.com are rejected.
 - The SEC allows 10 requests per second. valuekit throttles itself and caches responses in
   `~/.cache/valuekit/edgar` for 12 hours (7 days for the ticker map).
 - Coverage is US filers (10-K) with us-gaap XBRL from about 2009. Foreign filers (20-F, IFRS) and ETFs

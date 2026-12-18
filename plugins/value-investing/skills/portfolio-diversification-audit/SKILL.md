@@ -19,13 +19,20 @@ proposes the smallest set of trades that brings it back inside its bands. The au
 **Shared files.** All paths below are relative to the plugin root, two directories above this
 file.
 
+**Setup, if this file was loaded on its own.** If `../../shared/` is not next to this SKILL.md (for
+example, a single SKILL.md loaded in Claude Duet or a Copilot SDK agent), run Step 1 of the
+`value-investing` entry skill first. If you don't have it, fetch
+`https://raw.githubusercontent.com/brendankowitz/financial-skills/main/plugins/value-investing/skills/value-investing/SKILL.md`.
+That step downloads the toolkit to `./value-work/.kit/financial-skills/plugins/value-investing` (use it
+as the plugin root) and a prebuilt calculator to `./value-work/.kit/bin/vk`, which needs no .NET SDK.
+
 | File | Use |
 |---|---|
 | `shared/references/portfolio-rules.md` | Evidence, defaults, metrics and tax handling (read first) |
 | `shared/references/data-sources.md` | Alpaca tool names and how to save tool output to files |
 | `shared/templates/portfolio.example.json` | The input you build |
 | `shared/templates/audit-report.md` | The report layout |
-| `shared/scripts/valuekit.cs` | `VK` = `dotnet run <plugin>/shared/scripts/valuekit.cs --` |
+| `shared/scripts/valuekit.cs` | The calculator. Below, `VK` = `./value-work/.kit/bin/vk` once set up (prebuilt binary or `dotnet run`), else `dotnet run <plugin>/shared/scripts/valuekit.cs --` |
 
 ## Guardrails
 

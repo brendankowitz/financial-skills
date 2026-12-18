@@ -1,0 +1,122 @@
+# Nightly: fetch SEC EDGAR fundamentals for data/tickers.txt and commit them to the `data` branch, so agents whose
+# sandbox blocks data.sec.gov / www.sec.gov (or that have no SEC contact to hand) can read
+#   https://raw.githubusercontent.com/<repo>/data/fundamentals/<TICKER>.fundamentals.json
+# `valuekit fetch` reads there first and falls back to EDGAR.
+#
+# Setup: add a repository secret SEC_USER_AGENT = "Your Name your@email" (SEC's fair-access rules require a
+# contact). It is only sent to SEC; it is never written to the data branch.
+name: refresh-fundamentals
+
+on:
+  schedule:
+    - cron: '23 7 * * *' # daily, 07:23 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: refresh-fundamentals
+  cancel-in-progress: false
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: '1'
+  DOTNET_NOLOGO: '1'
+  SCRIPT: plugins/value-investing/shared/scripts/valuekit.cs
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Fetch from SEC EDGAR
+        env:
+          SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
+        run: |
+          if [ -z "$SEC_USER_AGENT" ]; then
+            echo "::error::Add the repository secret SEC_USER_AGENT (\"Your Name your@email\") - SEC requires a contact."
+            exit 1
+          fi
+          mkdir -p out
+          dotnet run "$SCRIPT" -- edgar --tickers-file data/tickers.txt --years 10 --out-dir out/fundamentals > out/run.json
+          python3 - <<'EOF'
+          import json
+          runs = json.load(open("out/run.json"))
+          bad = [r for r in runs if r.get("status") != "ok"]
+          for r in bad:
+              print(f"::warning::{r['ticker']}: {r.get('reason')}")
+          print(f"{len(runs) - len(bad)} ok, {len(bad)} failed")
+          EOF
+
+      - name: Check out the data branch
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          if git ls-remote --exit-code --heads origin data >/dev/null; then
+            git fetch --depth 1 origin data
+            git worktree add -B data databranch FETCH_HEAD
+          else
+            git worktree add --detach databranch
+            git -C databranch checkout --orphan data
+            git -C databranch rm -rfq .
+          fi
+
+      - name: Update files and index
+        run: |
+          mkdir -p databranch/fundamentals
+          # Only successful fetches were written; a ticker that failed tonight keeps its previous file
+          # (its fetchedAt shows the age, and valuekit fetch refuses copies older than --max-age-days).
+          cp out/fundamentals/*.fundamentals.json databranch/fundamentals/ 2>/dev/null || true
+          python3 - <<'EOF'
+          import json, glob, os, datetime
+          runs = {r["ticker"]: r for r in json.load(open("out/run.json"))}
+          listed = set(runs)
+          items = []
+          for path in sorted(glob.glob("databranch/fundamentals/*.fundamentals.json")):
+              d = json.load(open(path))
+              years = d.get("years") or []
+              t = d.get("ticker")
+              items.append({
+                  "ticker": t, "name": d.get("name"), "cik": d.get("cik"), "fetchedAt": d.get("fetchedAt"),
+                  "years": len(years), "latestFiscalYearEnd": years[-1].get("end") if years else None,
+                  "file": "fundamentals/" + os.path.basename(path),
+                  "inTickerList": t in listed,
+                  "lastRun": runs.get(t, {}).get("status", "not requested"),
+              })
+          index = {
+              "generatedAt": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+              "source": "SEC EDGAR companyfacts via valuekit edgar",
+              "failedTonight": sorted(t for t, r in runs.items() if r.get("status") != "ok"),
+              "tickers": items,
+          }
+          json.dump(index, open("databranch/index.json", "w"), indent=2)
+          open("databranch/README.md", "w").write(
+              "# data branch\n\nGenerated nightly by `.github/workflows/refresh-fundamentals.yml` on `main`. "
+              "Do not edit by hand.\n\n- `fundamentals/<TICKER>.fundamentals.json`: valuekit fundamentals (SEC EDGAR XBRL).\n"
+              "- `index.json`: tickers, fetch times and the last run's status.\n\n"
+              "Educational use only - not financial advice. Check `fetchedAt` before relying on a file.\n")
+          EOF
+
+      - name: Commit and push
+        working-directory: databranch
+        run: |
+          git add -A
+          if git diff --cached --quiet; then echo "no changes"; exit 0; fi
+          git commit -q -m "fundamentals: refresh $(date -u +%Y-%m-%d)"
+          git push origin data
+
+      - name: Fail if most tickers failed
+        run: |
+          python3 - <<'EOF'
+          import json, sys
+          runs = json.load(open("out/run.json"))
+          ok = sum(r.get("status") == "ok" for r in runs)
+          if ok < len(runs) / 2:
+              print(f"::error::only {ok} of {len(runs)} tickers fetched - check SEC_USER_AGENT and SEC availability")
+              sys.exit(1)
+          EOF

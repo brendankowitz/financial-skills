@@ -10,13 +10,19 @@
 // Nothing here places orders. Alpaca data is normally passed in as files the agent saved; the optional `bars` command
 // reads Alpaca market data (read-only) directly.
 //
-//   dotnet run valuekit.cs -- edgar AAPL[,MSFT,...] [--years 10] [--user-agent "Name email@x"] [--out-dir dir]
+//   dotnet run valuekit.cs -- edgar AAPL[,MSFT,...] [--tickers-file f] [--years 10] [--user-agent "Name email@x"] [--out-dir dir]
+//   dotnet run valuekit.cs -- fetch AAPL[,MSFT,...] [--tickers-file f] [--out-dir dir] [--source auto|data|edgar] [--max-age-days 10]
+//   dotnet run valuekit.cs -- config [--sec-user-agent "Name email@x"] [--local] [--clear]
+//   dotnet run valuekit.cs -- version
 //   dotnet run valuekit.cs -- stockval --equity 10 --apc 0.20 --rr 0.10 --payout 0.5 [--price 25]
 //   dotnet run valuekit.cs -- evaluate fundamentals.json --price 123.45 [--rr 0.10] [--context ctx.json] [--asof 2026-12-18]
 //   dotnet run valuekit.cs -- screen f1.json|dir ... --prices prices.json [--rr 0.10] [--band 0.15] [--rr-overrides f.json]
 //   dotnet run valuekit.cs -- portfolio portfolio.json --bars bars.json [--bars more-bars.json]
 //   dotnet run valuekit.cs -- bars AAPL,MSFT,SPY --out bars.json [--years 3] [--timeframe 1Week]   (optional: direct Alpaca REST
 //                              when APCA_API_KEY_ID/APCA_API_SECRET_KEY are set; otherwise save MCP get_stock_bars output)
+//
+// The same file publishes as a self-contained single-file binary (see .github/workflows/release-valuekit.yml), so
+// `valuekit <cmd>` and `dotnet run valuekit.cs -- <cmd>` behave identically.
 //
 // Formulas and their provenance are documented in ../references/*.md. Educational use only - not financial advice.
 
@@ -59,12 +65,15 @@ static class Cli
 {
     public const string Usage = """
         usage:
-          valuekit edgar <TICKER[,TICKER...]> [--years 10] [--user-agent "Name email"] [--out-dir dir]
+          valuekit fetch <TICKER[,TICKER...]> [--tickers-file f] [--out-dir value-work/fundamentals] [--source auto|data|edgar] [--max-age-days 10] [--years 10]
+          valuekit edgar <TICKER[,TICKER...]> [--tickers-file f] [--years 10] [--user-agent "Name email"] [--out-dir dir]
           valuekit stockval --equity E --apc A --rr R --payout P [--price P] [--gross-up 1.0]
           valuekit evaluate <fundamentals.json> --price P [--rr 0.10] [--context ctx.json] [--asof yyyy-MM-dd]
           valuekit screen <fundamentals.json|dir...> --prices prices.json [--rr 0.10] [--band 0.15] [--rr-overrides f.json]
           valuekit portfolio <portfolio.json> --bars bars.json [--bars more.json ...]
           valuekit bars <SYM[,SYM...]> --out bars.json [--years 3] [--timeframe 1Week] [--feed iex]   (needs APCA_API_KEY_ID / APCA_API_SECRET_KEY)
+          valuekit config [--sec-user-agent "Name email"] [--local] [--clear]
+          valuekit version
         """;
 
     public static async Task<int> Run(string[] args)
@@ -74,6 +83,9 @@ static class Cli
         switch (args[0].ToLowerInvariant())
         {
             case "edgar": await Edgar.Run(a); return 0;
+            case "fetch": return await Fetch.Run(a);
+            case "config": ConfigCmd.Run(a); return 0;
+            case "version" or "--version": Out.Write(new { name = "valuekit", version = Kit.Version, runtime = System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription, rid = System.Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier }); return 0;
             case "stockval": StockValCmd.Run(a); return 0;
             case "evaluate": Evaluate.Run(a); return 0;
             case "screen": Screen.Run(a); return 0;
@@ -118,6 +130,210 @@ sealed class Args
         if (!double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out var d))
             throw new UsageException($"--{k}: '{s}' is not a number");
         return pct ? d / 100 : d;
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Setup helpers: version, ticker lists, stored SEC contact, data-branch fetch
+// ---------------------------------------------------------------------------------------------
+
+static class Kit
+{
+    public const string Version = "0.2.0";
+    public const string DefaultDataUrl = "https://raw.githubusercontent.com/brendankowitz/financial-skills/data";
+    public static readonly JsonSerializerOptions FileJson = new() { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
+    public static string GlobalConfigPath =>
+        Environment.GetEnvironmentVariable("VALUEKIT_CONFIG") is { Length: > 0 } p ? p
+        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".config", "valuekit", "config.json");
+    public static string LocalConfigPath => Path.Combine(Directory.GetCurrentDirectory(), "value-work", ".kit", "config.json");
+
+    /// <summary>Tickers from positional args (comma or space separated) plus --tickers-file (one per line, '#' comments, commas allowed).</summary>
+    public static List<string> Tickers(Args a, string cmd)
+    {
+        var raw = new List<string>(a.Positional);
+        if (a.Str("tickers-file") is { } tf)
+        {
+            if (!File.Exists(tf)) throw new UsageException($"--tickers-file: '{tf}' not found");
+            raw.AddRange(File.ReadAllLines(tf).Select(l => l.Split('#')[0]));
+        }
+        var tickers = raw.SelectMany(p => p.Split([',', ' ', '\t'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                         .Select(t => t.ToUpperInvariant()).Distinct().ToList();
+        if (tickers.Count == 0) throw new UsageException($"{cmd}: ticker required (positional or --tickers-file)");
+        foreach (var t in tickers)
+            if (t.Length > 12 || !t.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-'))
+                throw new UsageException($"{cmd}: '{t}' is not a valid ticker");
+        return tickers;
+    }
+
+    public static JsonObject LoadConfig(string path)
+    {
+        if (!File.Exists(path)) return [];
+        try { return JsonNode.Parse(File.ReadAllText(path)) as JsonObject ?? throw new UsageException($"{path}: expected a JSON object"); }
+        catch (JsonException ex) { throw new UsageException($"{path}: invalid JSON ({ex.Message}) - fix or delete it"); }
+    }
+
+    /// <summary>SEC contact, first match wins: --user-agent, SEC_USER_AGENT, ./value-work/.kit/config.json, ~/.config/valuekit/config.json.</summary>
+    public static (string? value, string source) SecUserAgent(Args a)
+    {
+        if (a.Str("user-agent") is { Length: > 0 } f) return (Checked(f, "--user-agent"), "--user-agent");
+        if (Environment.GetEnvironmentVariable("SEC_USER_AGENT") is { Length: > 0 } e) return (Checked(e, "SEC_USER_AGENT"), "SEC_USER_AGENT");
+        foreach (var p in new[] { LocalConfigPath, GlobalConfigPath })
+            if (LoadConfig(p)["secUserAgent"]?.ToString() is { Length: > 0 } c) return (Checked(c, p), p);
+        return (null, "none");
+    }
+
+    public static string Checked(string ua, string from)
+    {
+        ua = ua.Trim();
+        var at = ua.LastIndexOf('@');
+        if (at <= 0 || at == ua.Length - 1 || !ua.Contains(' '))
+            throw new UsageException($"{from}: SEC User-Agent must be a name plus contact email, e.g. \"Jane Doe jane@domain.com\"");
+        if (ua.Contains("example.com", StringComparison.OrdinalIgnoreCase) || ua.Contains("your@", StringComparison.OrdinalIgnoreCase))
+            throw new UsageException($"{from}: '{ua}' is a placeholder - ask the user for their real name and email");
+        return ua;
+    }
+}
+
+static class ConfigCmd
+{
+    public static void Run(Args a)
+    {
+        var path = a.Str("local") == "true" ? Kit.LocalConfigPath : Kit.GlobalConfigPath;
+        if (a.Str("clear") == "true")
+        {
+            var cfg = Kit.LoadConfig(path);
+            cfg.Remove("secUserAgent");
+            Save(path, cfg);
+        }
+        else if (a.Str("sec-user-agent") is { } ua)
+        {
+            if (ua == "true") throw new UsageException("--sec-user-agent needs a value");
+            var cfg = Kit.LoadConfig(path);
+            cfg["secUserAgent"] = Kit.Checked(ua, "--sec-user-agent");
+            Save(path, cfg);
+        }
+        var (value, source) = Kit.SecUserAgent(new Args([]));
+        Out.Write(new
+        {
+            status = "ok", version = Kit.Version,
+            secUserAgent = value, secUserAgentSource = source,
+            localConfig = Kit.LocalConfigPath, globalConfig = Kit.GlobalConfigPath,
+            dataUrl = Environment.GetEnvironmentVariable("VALUEKIT_DATA_URL") ?? Kit.DefaultDataUrl,
+        });
+    }
+
+    static void Save(string path, JsonObject cfg)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, cfg.ToJsonString(Kit.FileJson));
+    }
+}
+
+/// <summary>
+/// Fundamentals for the skills: the repo's `data` branch first (refreshed nightly by GitHub Actions, no SEC contact needed),
+/// SEC EDGAR second for tickers that are missing there or older than --max-age-days.
+/// </summary>
+static class Fetch
+{
+    public static async Task<int> Run(Args a)
+    {
+        var tickers = Kit.Tickers(a, "fetch");
+        var outDir = a.Str("out-dir") ?? Path.Combine("value-work", "fundamentals");
+        var source = (a.Str("source") ?? "auto").ToLowerInvariant();
+        if (source is not ("auto" or "data" or "edgar")) throw new UsageException("--source must be auto, data or edgar");
+        var maxAge = TimeSpan.FromDays(a.Int("max-age-days", 10));
+        var years = a.Int("years", 10);
+        var baseUrl = (Environment.GetEnvironmentVariable("VALUEKIT_DATA_URL") ?? Kit.DefaultDataUrl).TrimEnd('/');
+        Directory.CreateDirectory(outDir);
+
+        var results = new JsonArray();
+        var needEdgar = new List<(string ticker, string why)>();
+        if (source == "edgar") needEdgar.AddRange(tickers.Select(t => (t, "--source edgar")));
+        else
+        {
+            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+            http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", $"valuekit/{Kit.Version}");
+            foreach (var t in tickers)
+            {
+                var why = await TryDataBranch(http, baseUrl, t, outDir, maxAge, results);
+                if (why is not null) needEdgar.Add((t, why));
+            }
+        }
+
+        if (needEdgar.Count > 0)
+        {
+            var ua = source == "data" ? null : Kit.SecUserAgent(a).value;
+            if (ua is null)
+            {
+                foreach (var (t, why) in needEdgar)
+                    results.Add(new JsonObject
+                    {
+                        ["ticker"] = t, ["status"] = source == "data" ? "missing" : "needs-sec-contact", ["dataBranch"] = why,
+                        ["reason"] = source == "data" ? "data branch copy unusable (see dataBranch) and --source data rules out EDGAR" :
+                            "not on the data branch and no SEC contact stored: ask the user for name + email, then `valuekit config --sec-user-agent \"Name email\"`",
+                    });
+            }
+            else
+            {
+                var edgar = await Edgar.FetchMany(needEdgar.Select(x => x.ticker).ToList(), ua, years, outDir);
+                foreach (var r in edgar)
+                {
+                    var t = r!["ticker"]!.ToString();
+                    r["dataBranch"] = needEdgar.First(x => x.ticker == t).why;
+                    results.Add(r.DeepClone());
+                }
+            }
+        }
+
+        // keep the caller's ticker order
+        var ordered = new JsonArray(tickers.Select(t => results.First(r => r!["ticker"]!.ToString() == t)!.DeepClone()).ToArray());
+        int ok = ordered.Count(r => r!["status"]!.ToString() == "ok");
+        Out.Write(new JsonObject
+        {
+            ["status"] = ok == tickers.Count ? "ok" : ok == 0 ? "failed" : "partial",
+            ["outDir"] = outDir, ["ok"] = ok, ["requested"] = tickers.Count, ["results"] = ordered,
+        });
+        return ok == 0 ? 3 : 0;
+    }
+
+    /// <summary>Returns null when the file was written, otherwise why the data branch could not be used.</summary>
+    static async Task<string?> TryDataBranch(HttpClient http, string baseUrl, string ticker, string outDir, TimeSpan maxAge, JsonArray results)
+    {
+        var url = $"{baseUrl}/fundamentals/{ticker.Replace('.', '-')}.fundamentals.json";
+        string body;
+        try
+        {
+            using var resp = await http.GetAsync(url);
+            if (resp.StatusCode == System.Net.HttpStatusCode.NotFound) return "not on data branch (404)";
+            if (!resp.IsSuccessStatusCode) return $"data branch HTTP {(int)resp.StatusCode}";
+            body = await resp.Content.ReadAsStringAsync();
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            return $"data branch unreachable ({ex.GetType().Name}: {ex.Message})";
+        }
+
+        JsonNode? n;
+        try { n = JsonNode.Parse(body); }
+        catch (JsonException) { return "data branch file is not valid JSON"; }
+        if (n?["ticker"]?.ToString() is not { } tk || !string.Equals(tk, ticker, StringComparison.OrdinalIgnoreCase))
+            return "data branch file has the wrong or no ticker";
+        if (n["years"] is not JsonArray { Count: > 0 }) return "data branch file has no years";
+        if (n["fetchedAt"]?.ToString() is not { } fa || !DateTime.TryParse(fa, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var fetched))
+            return "data branch file has no fetchedAt";
+        var age = DateTime.UtcNow - fetched;
+        if (age > maxAge) return $"data branch copy is {age.TotalDays:F0} days old (max {maxAge.TotalDays:F0})";
+
+        var path = Path.Combine(outDir, $"{ticker}.fundamentals.json");
+        await File.WriteAllTextAsync(path, n.ToJsonString(Kit.FileJson));
+        results.Add(new JsonObject
+        {
+            ["ticker"] = ticker, ["status"] = "ok", ["source"] = "data-branch", ["file"] = path, ["fetchedAt"] = fa,
+            ["years"] = ((JsonArray)n["years"]!).Count,
+            ["notes"] = n["notes"] is JsonArray notes ? notes.DeepClone() : new JsonArray(),
+        });
+        return null;
     }
 }
 
@@ -658,14 +874,18 @@ static class Edgar
 
     public static async Task Run(Args a)
     {
-        if (a.Positional.Count == 0) throw new UsageException("edgar: ticker required");
-        var ua = a.Str("user-agent") ?? Environment.GetEnvironmentVariable("SEC_USER_AGENT")
-            ?? throw new UsageException("SEC requires a descriptive User-Agent with contact details: pass --user-agent \"Your Name your@email\" or set SEC_USER_AGENT");
+        var tickers = Kit.Tickers(a, "edgar");
+        var ua = Kit.SecUserAgent(a).value
+            ?? throw new UsageException("SEC requires a descriptive User-Agent with contact details: pass --user-agent \"Your Name your@email\", set SEC_USER_AGENT, or run `valuekit config --sec-user-agent \"Your Name your@email\"` once");
         var years = a.Int("years", 10);
         var outDir = a.Str("out-dir");
-        var tickers = a.Positional.SelectMany(p => p.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-                                  .Select(t => t.ToUpperInvariant()).Distinct().ToList();
+        var results = await FetchMany(tickers, ua, years, outDir);
+        Out.Write(results.Count == 1 && outDir is null ? results[0]! : results);
+    }
 
+    /// <summary>Fetches each ticker from SEC EDGAR. With outDir, writes files and returns per-ticker summaries; otherwise returns the fundamentals.</summary>
+    public static async Task<JsonArray> FetchMany(IReadOnlyList<string> tickers, string ua, int years, string? outDir)
+    {
         using var http = new HttpClient();
         http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", ua);
         http.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
@@ -694,8 +914,8 @@ static class Edgar
                 {
                     Directory.CreateDirectory(outDir);
                     var path = Path.Combine(outDir, $"{ticker}.fundamentals.json");
-                    File.WriteAllText(path, json.ToJsonString(new JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
-                    results.Add(new JsonObject { ["ticker"] = ticker, ["status"] = "ok", ["file"] = path, ["years"] = f.Years.Count, ["notes"] = new JsonArray(f.Notes.Select(n => (JsonNode?)n).ToArray()) });
+                    File.WriteAllText(path, json.ToJsonString(Kit.FileJson));
+                    results.Add(new JsonObject { ["ticker"] = ticker, ["status"] = "ok", ["source"] = "edgar", ["file"] = path, ["fetchedAt"] = f.FetchedAt, ["years"] = f.Years.Count, ["notes"] = new JsonArray(f.Notes.Select(n => (JsonNode?)n).ToArray()) });
                 }
                 else results.Add(json);
             }
@@ -704,7 +924,7 @@ static class Edgar
                 results.Add(new JsonObject { ["ticker"] = ticker, ["status"] = "error", ["reason"] = ex.Message });
             }
         }
-        Out.Write(results.Count == 1 && outDir is null ? results[0]! : results);
+        return results;
     }
 
     static async Task<Fundamentals> Build(HttpClient http, string ticker, string cik, string title, int years)
@@ -831,7 +1051,7 @@ static class Edgar
             await Task.Delay(120); // stay well under SEC's 10 requests/second
             using var resp = await http.GetAsync(url);
             if (((int)resp.StatusCode == 429 || (int)resp.StatusCode >= 500) && attempt < 3) { await Task.Delay(1000 * (attempt + 1)); continue; }
-            if ((int)resp.StatusCode == 403) throw new HttpRequestException("SEC returned 403: User-Agent must identify you with contact details");
+            if ((int)resp.StatusCode == 403) throw new HttpRequestException("SEC returned 403: the User-Agent lacks real contact details, or SEC is throttling or blocking this network (common for cloud and sandbox IPs) - use `valuekit fetch` (data branch) or retry later");
             resp.EnsureSuccessStatusCode();
             var body = await resp.Content.ReadAsStringAsync();
             var node = JsonNode.Parse(body); // validate before caching

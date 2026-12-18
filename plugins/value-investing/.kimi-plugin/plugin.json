@@ -1,7 +1,7 @@
 {
   "name": "value-investing",
   "description": "Value investing built on Brian McNiven's StockVal method: candidate screener, company evaluator (score, upside/downside, confidence, BUY/HOLD/SELL) and portfolio diversification audit. Works with SEC EDGAR/web research and the Alpaca paper-trading MCP.",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "author": {
     "name": "Brendan Kowitz",
     "url": "https://github.com/brendankowitz"

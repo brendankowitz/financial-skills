@@ -18,12 +18,19 @@ list with reasons. Shortlisted names go to `company-value-evaluator`.
 **Shared files.** All paths below are relative to the plugin root, two directories above this
 file.
 
+**Setup, if this file was loaded on its own.** If `../../shared/` is not next to this SKILL.md (for
+example, a single SKILL.md loaded in Claude Duet or a Copilot SDK agent), run Step 1 of the
+`value-investing` entry skill first. If you don't have it, fetch
+`https://raw.githubusercontent.com/brendankowitz/financial-skills/main/plugins/value-investing/skills/value-investing/SKILL.md`.
+That step downloads the toolkit to `./value-work/.kit/financial-skills/plugins/value-investing` (use it
+as the plugin root) and a prebuilt calculator to `./value-work/.kit/bin/vk`, which needs no .NET SDK.
+
 | File | Use |
 |---|---|
 | `shared/references/stockval.md` | The method, and which parts are McNiven's |
 | `shared/references/data-sources.md` | The source ladder, Alpaca tool names and SEC rules (read before fetching) |
 | `shared/references/news-taxonomy.md` | Classifying news and filings |
-| `shared/scripts/valuekit.cs` | The calculator (.NET 10); below, `VK` = `dotnet run <plugin>/shared/scripts/valuekit.cs --` |
+| `shared/scripts/valuekit.cs` | The calculator. Below, `VK` = `./value-work/.kit/bin/vk` once set up (prebuilt binary or `dotnet run`), else `dotnet run <plugin>/shared/scripts/valuekit.cs --` |
 | `shared/templates/screen-report.md` | The output layout |
 
 ## Guardrails
@@ -47,7 +54,7 @@ Ask only for what is missing, and offer the defaults.
 | RR (required return) | 10% for large, steady US companies; 12–16% for small caps and cyclicals (McNiven's range). Per-ticker overrides go in `rr-overrides.json` as `{"TICKER": 0.14}` |
 | Price band | 15% (practitioner band) |
 | History | 10 years requested; at least 5 needed, 3 is the hard minimum |
-| SEC contact string | Ask the user, for example `"Jane Doe jane@example.com"`. SEC requires it |
+| SEC contact string | Only if `VK fetch` reports `needs-sec-contact`. Ask the user for a name and email, then store it once with `VK config --sec-user-agent "<answer>"` |
 
 For an index, get the current constituents by web research (for example Wikipedia's "List of S&P 500
 companies" page) and confirm the list size with the user before fetching more than about 100 names.
@@ -61,7 +68,9 @@ Work in a scratch directory, `./value-work/screen-<date>/`.
    filter. Drop ETFs, funds and OTC names, and record what you dropped.
 
 2. **Fundamentals.**
-   - Run `VK edgar T1,T2,... --years 10 --user-agent "<contact>" --out-dir <work>/fundamentals`.
+   - Run `VK fetch T1,T2,... --out-dir <work>/fundamentals` (or `--tickers-file <file>` for a long list).
+     It reads the repo's nightly `data` branch first and SEC EDGAR second, and records the `source`
+     and `fetchedAt` for each ticker. To force fresh SEC data, add `--source edgar`.
    - Check each ticker's `status` and `notes`. If a ticker failed (a foreign filer, missing
      us-gaap), use the web fallback in `data-sources.md`: fill
      `shared/templates/fundamentals.example.json` by hand from the 10-K or 20-F and cite the sources.

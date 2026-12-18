@@ -1,12 +1,13 @@
 # value-investing
 
-Three agent skills built around **Brian McNiven's StockVal** valuation method, plus mainstream
+Four agent skills built around **Brian McNiven's StockVal** valuation method, plus mainstream
 forensic-accounting and portfolio-theory evidence. They are designed to work with **internet
 research** (SEC EDGAR, filings, company sites) and the **Alpaca paper-trading MCP server** (prices,
 bars, news, corporate actions, positions, watchlists, paper orders).
 
 | Skill | What it does |
 |---|---|
+| `value-investing` | Entry skill. Sets everything up, even when this SKILL.md is loaded on its own: it fetches the toolkit, a prebuilt `valuekit` and the SEC contact (stored once). It routes to the three skills below, screens a handful of tickers itself, and has a manual mode for agents without a shell. See [docs/agent-compatibility.md](../../docs/agent-compatibility.md) |
 | `value-candidate-screener` | Universe → shortlist / watchlist / rejects. Gates: normalised ROE > required return over 5 years (McNiven), persistence, Altman Z distress, Piotroski F ≤ 3, net debt/FCF ≥ 3, and price at least 15% below StockVal value. Beneish M is a warning only. Can save an Alpaca watchlist |
 | `company-value-evaluator` | One company → report with a 0–100 score, bear/base/bull StockVal values, upside and downside, implied return, RR sensitivity, confidence grade and BUY/HOLD/SELL. The required margin of safety widens as confidence falls |
 | `portfolio-diversification-audit` | Alpaca positions → diversification scorecard (holdings count, HHI and effective N, sector and industry caps, Ledoit-Wolf-shrunk covariance, sample pairwise correlation, risk contributions), value overlay, and band-based, wash-sale-aware rebalancing proposals. Paper orders are placed only on explicit confirmation |
@@ -15,24 +16,32 @@ The skills chain: **screen → evaluate → audit**.
 
 ## Requirements
 
-- **.NET 10 SDK** for `shared/scripts/valuekit.cs`, a single-file app run with `dotnet run valuekit.cs -- <command>`.
-  All arithmetic (StockVal, F/Z/M scores, scoring, covariance, trade proposals) happens in this
+- **valuekit**, the calculator in `shared/scripts/valuekit.cs`. Either use the self-contained binary from
+  GitHub Releases (`bash shared/scripts/get-valuekit.sh`, or `get-valuekit.ps1`, writes
+  `./value-work/.kit/bin/vk`; no SDK needed), or run it with the **.NET 10 SDK** via
+  `dotnet run valuekit.cs -- <command>`. All arithmetic (StockVal, F/Z/M scores, scoring, covariance, trade proposals) happens in this
   deterministic script, which emits JSON, so the model reports numbers rather than computing them.
 - **Alpaca MCP server** connected to a **paper** account.
-- **Web access** for SEC EDGAR (`data.sec.gov`, `www.sec.gov`) and for research. SEC requires a
-  User-Agent with contact details: pass `--user-agent "Name email"` or set `SEC_USER_AGENT`.
+- **Fundamentals:** `valuekit fetch` reads the repo's nightly `data` branch (from
+  `raw.githubusercontent.com`) first. SEC EDGAR (`data.sec.gov`, `www.sec.gov`) is the fallback, and it
+  needs a User-Agent with contact details. Supply it with `--user-agent "Name email"`, with
+  `SEC_USER_AGENT`, or store it once with `valuekit config --sec-user-agent "Name email"`.
+- **Web access** for research (filings, news, company sites).
 - Optional: `APCA_API_KEY_ID` / `APCA_API_SECRET_KEY` let `valuekit bars` fetch large bar sets
   directly instead of passing them through the model's context.
 
 ## valuekit commands
 
 ```text
-valuekit edgar <TICKER[,TICKER...]> [--years 10] [--user-agent "Name email"] [--out-dir dir]
+valuekit fetch <TICKER[,TICKER...]> [--tickers-file f] [--out-dir dir] [--source auto|data|edgar] [--max-age-days 10]
+valuekit edgar <TICKER[,TICKER...]> [--tickers-file f] [--years 10] [--user-agent "Name email"] [--out-dir dir]
 valuekit stockval --equity E --apc A --rr R --payout P [--price P] [--gross-up 1.0]
 valuekit evaluate <fundamentals.json> --price P [--rr 0.10] [--context ctx.json] [--asof yyyy-MM-dd]
 valuekit screen <fundamentals.json|dir...> --prices prices.json [--rr 0.10] [--band 0.15] [--rr-overrides f.json]
 valuekit portfolio <portfolio.json> --bars bars.json [--bars more.json ...]
 valuekit bars <SYM[,SYM...]> --out bars.json [--years 3] [--timeframe 1Week] [--feed iex]
+valuekit config [--sec-user-agent "Name email"] [--local] [--clear]
+valuekit version
 ```
 
 Input formats are in `shared/templates/*.example.json`. Exit code 2 means a refusal, for example
