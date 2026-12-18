@@ -4,7 +4,6 @@
   "userConfirmedUpward": false,
   "payoutIncludesBuybacks": true,
   "frankingGrossUp": 1.0,
-  "unusualItems": { "2024": -8.5 },
   "qualitative": {
     "moat": 3,
     "runway": 3,

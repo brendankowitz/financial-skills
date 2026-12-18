@@ -1154,6 +1154,7 @@ class Year:
         self.fy = fy
         self.end = end
         self.accn = None  # accession of the company's first 10-K that reported this fiscal year (seasoning rule)
+        self.added_by_amendment = False  # year created by an amendment: never counts toward the method-scope track record
         self.v = {}
 
     def __getitem__(self, k):
@@ -1354,6 +1355,7 @@ def apply_amendments(f, doc):
         yr = next((y for y in f.years if y.fy == e.fy), None)
         if yr is None:
             yr = Year(e.fy)
+            yr.added_by_amendment = True
             end_amended = any(x.fy == e.fy and x.field == "end" for x in doc.entries)  # then the end comes from that entry
             fy_num = try_parse_int(e.fy)
             if not end_amended and fy_num is not None and 1900 < fy_num < 2200:
@@ -1624,13 +1626,17 @@ def method_scope(f):
     out-of-method (not rated, not valued). Missing data fails, a loss does not: signs are the value gates' business."""
     window = take_last(f.years, REVIEW_YEARS)
     reasons = []
-    reported = sum(1 for y in window if y[K.NET_INCOME] is not None and y[K.EQUITY] is not None)
+    added = sum(1 for y in window if y.added_by_amendment)
+    reported = sum(1 for y in window if not y.added_by_amendment and y[K.NET_INCOME] is not None and y[K.EQUITY] is not None)
     if reported < SCOPE_MIN_YEARS:
-        reasons.append("track record: only %d of the last %d fiscal years report both net income and equity (%d required)"
-                       % (reported, len(window), SCOPE_MIN_YEARS))
+        reason = ("track record: only %d of the last %d fiscal years report both net income and equity (%d required)"
+                  % (reported, len(window), SCOPE_MIN_YEARS))
+        if added:
+            reason += "; %d year(s) added by amendments do not count toward the %d-year track record" % (added, SCOPE_MIN_YEARS)
+        reasons.append(reason)
     # Seasoning: a first 10-K carries comparative years, but they are one filing. Count distinct first-10-K accessions.
     filings = len(set(y.accn for y in window if y.accn))
-    missing = [y.fy for y in window if not y.accn]
+    missing = [y.fy for y in window if not y.accn and not y.added_by_amendment]
     warning = None
     if filings < SCOPE_MIN_YEARS and missing:
         warning = ("seasoning not checked: 'accn' (accession of the first 10-K reporting the year) is missing for FY%s - "

@@ -57,6 +57,7 @@ value-journal/
   research/<T>/<yyyy-mm-dd>-<topic>.md   cited, dated notes; red flags; unusual items with sources
   market/<yyyy-mm-dd>-prices.json        price snapshots (Alpaca responses, saved unchanged)
   fundamentals/         fetched <T>.fundamentals.json (never hand-edited) and <T>.amendments.json
+                        (years an amendment adds to a manual file never count toward the method-scope track record)
   reports/              screen, evaluation and audit reports and their valuekit JSON
   theses/<T>-<yyyy-mm-dd>.md             investment-thesis reports (SPECULATIVE): signposts, kill criteria, expiry;
                                          beside each its .implied.json and optional .context.json (the valuekit
