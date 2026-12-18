@@ -1,0 +1,9 @@
+{
+  "status": "refused",
+  "scope": "out-of-method",
+  "reason": "out-of-method: FAKEI: track record: only 2 of the last 3 fiscal years report both net income and equity (3 required); seasoning: the last 3 fiscal years come from only 1 of the company's own 10-K filings (3 required; comparative years in a first 10-K do not count) - outside StockVal's scope, do not rate it",
+  "reasons": [
+    "track record: only 2 of the last 3 fiscal years report both net income and equity (3 required)",
+    "seasoning: the last 3 fiscal years come from only 1 of the company's own 10-K filings (3 required; comparative years in a first 10-K do not count)"
+  ]
+}

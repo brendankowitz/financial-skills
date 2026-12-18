@@ -1,6 +1,6 @@
 {
   "name": "financial-skills",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Brendan Kowitz's financial-analysis skills: McNiven StockVal value investing (screen, evaluate, portfolio audit) with SEC EDGAR and Alpaca.",
   "author": {
     "name": "Brendan Kowitz",

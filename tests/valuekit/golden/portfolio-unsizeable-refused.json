@@ -1,0 +1,4 @@
+{
+  "status": "refused",
+  "reason": "holding MSFT: no marketValue and no qty x currentPrice - cannot size it; refresh positions (Alpaca get_all_positions)"
+}

@@ -6,17 +6,42 @@
 
 // valuekit - deterministic calculators for the value-investing skills.
 //
-// Every command prints JSON on stdout. Exit code 0 = ok, 1 = usage error, 2 = refused (insufficient/stale data), 3 = error.
+// Every command prints JSON on stdout. Exit codes: 0 = ok, 1 = usage error (message on stderr only), 2 = refused
+// (insufficient/stale data, or no Alpaca keys for `bars`), 3 = error, or `fetch` got nothing (`fetch` exits 0 when at
+// least one ticker was fetched; check its per-ticker rows).
 // Nothing here places orders. Alpaca data is normally passed in as files the agent saved; the optional `bars` command
 // reads Alpaca market data (read-only) directly.
 //
-//   dotnet run valuekit.cs -- edgar AAPL[,MSFT,...] [--years 10] [--user-agent "Name email@x"] [--out-dir dir]
+//   dotnet run valuekit.cs -- edgar AAPL[,MSFT,...] [--tickers-file f] [--years 10] [--user-agent "Name email@x"] [--out-dir dir]
+//                              [--replace-manual]
+//   dotnet run valuekit.cs -- fetch AAPL[,MSFT,...] [--tickers-file f] [--out-dir dir] [--source auto|data|edgar] [--max-age-days 10]
+//                              [--years 10] [--user-agent "Name email@x"] [--replace-manual]
+//   dotnet run valuekit.cs -- config [--sec-user-agent "Name email@x"] [--local] [--clear]
+//   dotnet run valuekit.cs -- version
 //   dotnet run valuekit.cs -- stockval --equity 10 --apc 0.20 --rr 0.10 --payout 0.5 [--price 25]
 //   dotnet run valuekit.cs -- evaluate fundamentals.json --price 123.45 [--rr 0.10] [--context ctx.json] [--asof 2026-12-18]
+//                              [--amendments file|dir | --no-amendments]
 //   dotnet run valuekit.cs -- screen f1.json|dir ... --prices prices.json [--rr 0.10] [--band 0.15] [--rr-overrides f.json]
+//                              [--asof 2026-12-18] [--amendments file|dir | --no-amendments]
 //   dotnet run valuekit.cs -- portfolio portfolio.json --bars bars.json [--bars more-bars.json]
-//   dotnet run valuekit.cs -- bars AAPL,MSFT,SPY --out bars.json [--years 3] [--timeframe 1Week]   (optional: direct Alpaca REST
-//                              when APCA_API_KEY_ID/APCA_API_SECRET_KEY are set; otherwise save MCP get_stock_bars output)
+//   dotnet run valuekit.cs -- retro predictions/ --bars bars.json [--fundamentals dir] [--asof 2027-12-18] [--rr 0.10]
+//                              (checks recorded predictions: price/return/fundamentals claims get SUPPORTED, REJECTED, PENDING
+//                              or INCONCLUSIVE; text claims JUDGE)
+//   dotnet run valuekit.cs -- bars AAPL,MSFT,SPY --out bars.json [--years 3] [--timeframe 1Week] [--feed iex]   (optional: direct
+//                              Alpaca REST when APCA_API_KEY_ID/APCA_API_SECRET_KEY are set; otherwise save MCP get_stock_bars output)
+//
+// Fundamentals: `fetch`/`edgar` write <T>.fundamentals.json, which is never hand-edited. Hand-entered or researched values go
+// in <T>.amendments.json beside it ({"ticker", "amendments": [{fy, field, value, source, date, note?, by?}]}); `evaluate` and
+// `screen` apply it at run time and list every amended value. `fetch` never touches *.amendments.json and keeps a
+// fundamentals file whose top-level "source" is "manual" (status kept-manual) unless --replace-manual is given.
+//
+// Environment: SEC_USER_AGENT (SEC contact), VALUEKIT_CONFIG (global config file), VALUEKIT_CACHE_DIR (EDGAR cache),
+// VALUEKIT_DATA_URL (base URL of a data-branch mirror; unset by default, so `fetch` uses SEC EDGAR), VALUEKIT_SEC_URL (replaces both SEC hosts), APCA_API_KEY_ID,
+// APCA_API_SECRET_KEY, APCA_DATA_URL (Alpaca market-data base URL), VALUEKIT_RETRY_SCALE (multiplies SEC/Alpaca retry
+// back-off; default 1, tests use 0).
+//
+// valuekit.py next to this file is a Python 3 standard-library port for sandboxes without the .NET SDK. Both must
+// produce the same JSON: tests/valuekit/run_tests.py checks them against shared golden files (generated from this file).
 //
 // Formulas and their provenance are documented in ../references/*.md. Educational use only - not financial advice.
 
@@ -37,7 +62,8 @@ try
 }
 catch (RefusalException ex)
 {
-    Out.Write(new { status = "refused", reason = ex.Message });
+    if (ex.Scope is null) Out.Write(new { status = "refused", reason = ex.Message });
+    else Out.Write(new { status = "refused", scope = ex.Scope, reason = ex.Message, reasons = ex.Reasons });
     return 2;
 }
 catch (UsageException ex)
@@ -53,18 +79,29 @@ catch (Exception ex)
 }
 
 sealed class UsageException(string m) : Exception(m);
-sealed class RefusalException(string m) : Exception(m);
+// With a scope, the refusal also carries "scope" and the individual "reasons" (e.g. "out-of-method": outside StockVal's scope).
+sealed class RefusalException(string m, string? scope = null, IReadOnlyList<string>? reasons = null) : Exception(m)
+{
+    public string? Scope { get; } = scope;
+    public IReadOnlyList<string> Reasons { get; } = reasons ?? [];
+}
 
 static class Cli
 {
     public const string Usage = """
         usage:
-          valuekit edgar <TICKER[,TICKER...]> [--years 10] [--user-agent "Name email"] [--out-dir dir]
+          valuekit fetch <TICKER[,TICKER...]> [--tickers-file f] [--out-dir value-work/fundamentals] [--source auto|data|edgar] [--max-age-days 10] [--years 10] [--user-agent "Name email"] [--replace-manual]
+          valuekit edgar <TICKER[,TICKER...]> [--tickers-file f] [--years 10] [--user-agent "Name email"] [--out-dir dir] [--replace-manual]
           valuekit stockval --equity E --apc A --rr R --payout P [--price P] [--gross-up 1.0]
-          valuekit evaluate <fundamentals.json> --price P [--rr 0.10] [--context ctx.json] [--asof yyyy-MM-dd]
-          valuekit screen <fundamentals.json|dir...> --prices prices.json [--rr 0.10] [--band 0.15] [--rr-overrides f.json]
+          valuekit evaluate <fundamentals.json> --price P [--rr 0.10] [--context ctx.json] [--asof yyyy-MM-dd] [--amendments file|dir | --no-amendments]
+          valuekit screen <fundamentals.json|dir...> --prices prices.json [--rr 0.10] [--band 0.15] [--rr-overrides f.json] [--asof yyyy-MM-dd] [--amendments file|dir | --no-amendments]
           valuekit portfolio <portfolio.json> --bars bars.json [--bars more.json ...]
+          valuekit retro <prediction.json|dir...> --bars bars.json [--bars more.json ...] [--fundamentals dir] [--asof yyyy-MM-dd] [--rr 0.10] [--amendments file|dir | --no-amendments]
           valuekit bars <SYM[,SYM...]> --out bars.json [--years 3] [--timeframe 1Week] [--feed iex]   (needs APCA_API_KEY_ID / APCA_API_SECRET_KEY)
+          valuekit config [--sec-user-agent "Name email"] [--local] [--clear]
+          valuekit version
+        fetch --source data needs VALUEKIT_DATA_URL (a data-branch mirror); --source auto uses it when set, otherwise SEC EDGAR
+        exit codes: 0 ok, 1 usage, 2 refused, 3 error / fetch got nothing
         """;
 
     public static async Task<int> Run(string[] args)
@@ -74,10 +111,14 @@ static class Cli
         switch (args[0].ToLowerInvariant())
         {
             case "edgar": await Edgar.Run(a); return 0;
+            case "fetch": return await Fetch.Run(a);
+            case "config": ConfigCmd.Run(a); return 0;
+            case "version" or "--version": Out.Write(new { name = "valuekit", version = Kit.Version, runtime = System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription, rid = System.Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier }); return 0;
             case "stockval": StockValCmd.Run(a); return 0;
             case "evaluate": Evaluate.Run(a); return 0;
             case "screen": Screen.Run(a); return 0;
             case "portfolio": Portfolio.Run(a); return 0;
+            case "retro": Retro.Run(a); return 0;
             case "bars": await AlpacaBars.Run(a); return 0;
             default: throw new UsageException($"unknown command '{args[0]}'");
         }
@@ -89,6 +130,9 @@ sealed class Args
     public readonly List<string> Positional = [];
     readonly Dictionary<string, List<string>> _opts = new(StringComparer.OrdinalIgnoreCase);
 
+    // Options that never take a value, so `--replace-manual KO` keeps KO positional.
+    static readonly HashSet<string> Flags = new(StringComparer.OrdinalIgnoreCase) { "local", "clear", "replace-manual", "no-amendments" };
+
     public Args(string[] args)
     {
         for (int i = 0; i < args.Length; i++)
@@ -96,7 +140,7 @@ sealed class Args
             if (args[i].StartsWith("--"))
             {
                 var key = args[i][2..];
-                var val = i + 1 < args.Length && !args[i + 1].StartsWith("--") ? args[++i] : "true";
+                var val = !Flags.Contains(key) && i + 1 < args.Length && !args[i + 1].StartsWith("--") ? args[++i] : "true";
                 if (!_opts.TryGetValue(key, out var list)) _opts[key] = list = [];
                 list.Add(val);
             }
@@ -118,6 +162,306 @@ sealed class Args
         if (!double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out var d))
             throw new UsageException($"--{k}: '{s}' is not a number");
         return pct ? d / 100 : d;
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// Setup helpers: version, ticker lists, stored SEC contact, data-branch fetch
+// ---------------------------------------------------------------------------------------------
+
+static class Kit
+{
+    public const string Version = "0.2.0";
+    // Base URL of a data-branch mirror (fundamentals/<T>.fundamentals.json); there is no default, so `fetch` uses SEC EDGAR.
+    public static string? DataUrl => Environment.GetEnvironmentVariable("VALUEKIT_DATA_URL")?.TrimEnd('/') is { Length: > 0 } u ? u : null;
+    // VALUEKIT_SEC_URL replaces both SEC hosts (used by the offline tests); VALUEKIT_CACHE_DIR moves the EDGAR cache.
+    public static string SecWww => Environment.GetEnvironmentVariable("VALUEKIT_SEC_URL")?.TrimEnd('/') is { Length: > 0 } u ? u : "https://www.sec.gov";
+    public static string SecData => Environment.GetEnvironmentVariable("VALUEKIT_SEC_URL")?.TrimEnd('/') is { Length: > 0 } u ? u : "https://data.sec.gov";
+    public static readonly JsonSerializerOptions FileJson = new() { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
+    public static string GlobalConfigPath =>
+        Environment.GetEnvironmentVariable("VALUEKIT_CONFIG") is { Length: > 0 } p ? p
+        : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".config", "valuekit", "config.json");
+    public static string LocalConfigPath => Path.Combine(Directory.GetCurrentDirectory(), "value-work", ".kit", "config.json");
+
+    /// <summary>Back-off before an SEC/Alpaca retry, scaled by VALUEKIT_RETRY_SCALE (default 1; the tests set 0).</summary>
+    public static Task RetryDelay(double seconds)
+    {
+        var scale = double.TryParse(Environment.GetEnvironmentVariable("VALUEKIT_RETRY_SCALE")?.Trim(), NumberStyles.Float, CultureInfo.InvariantCulture, out var s)
+            && double.IsFinite(s) && s >= 0 ? s : 1.0;
+        return Task.Delay(TimeSpan.FromSeconds(seconds * scale));
+    }
+
+    /// <summary>A usage problem's own message, otherwise "Type: message".</summary>
+    public static string Describe(Exception ex) => ex is UsageException ? ex.Message : $"{ex.GetType().Name}: {ex.Message}";
+
+    /// <summary>Tickers from positional args (comma or space separated) plus --tickers-file (one per line, '#' comments, commas allowed).</summary>
+    public static List<string> Tickers(Args a, string cmd)
+    {
+        var raw = new List<string>(a.Positional);
+        if (a.Str("tickers-file") is { } tf)
+        {
+            if (!File.Exists(tf)) throw new UsageException($"--tickers-file: '{tf}' not found");
+            raw.AddRange(File.ReadAllLines(tf).Select(l => l.Split('#')[0]));
+        }
+        var tickers = raw.SelectMany(p => p.Split([',', ' ', '\t'], StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+                         .Select(t => t.ToUpperInvariant()).Distinct().ToList();
+        if (tickers.Count == 0) throw new UsageException($"{cmd}: ticker required (positional or --tickers-file)");
+        foreach (var t in tickers)
+            if (t.Length > 12 || !t.All(c => char.IsAsciiLetterOrDigit(c) || c is '.' or '-'))
+                throw new UsageException($"{cmd}: '{t}' is not a valid ticker");
+        return tickers;
+    }
+
+    public static JsonObject LoadConfig(string path)
+    {
+        if (!File.Exists(path)) return [];
+        try { return JsonNode.Parse(File.ReadAllText(path)) as JsonObject ?? throw new UsageException($"{path}: expected a JSON object"); }
+        catch (JsonException ex) { throw new UsageException($"{path}: invalid JSON ({ex.Message}) - fix or delete it"); }
+    }
+
+    /// <summary>SEC contact, first match wins: --user-agent, SEC_USER_AGENT, ./value-work/.kit/config.json, ~/.config/valuekit/config.json.</summary>
+    public static (string? value, string source) SecUserAgent(Args a)
+    {
+        if (a.Str("user-agent") is { Length: > 0 } f) return (Checked(f, "--user-agent"), "--user-agent");
+        if (Environment.GetEnvironmentVariable("SEC_USER_AGENT") is { Length: > 0 } e) return (Checked(e, "SEC_USER_AGENT"), "SEC_USER_AGENT");
+        foreach (var p in new[] { LocalConfigPath, GlobalConfigPath })
+            if (LoadConfig(p)["secUserAgent"]?.ToString() is { Length: > 0 } c) return (Checked(c, p), p);
+        return (null, "none");
+    }
+
+    public static string Checked(string ua, string from)
+    {
+        ua = ua.Trim();
+        var at = ua.LastIndexOf('@');
+        if (at <= 0 || at == ua.Length - 1 || !ua.Contains(' '))
+            throw new UsageException($"{from}: SEC User-Agent must be a name plus contact email, e.g. \"Jane Doe jane@domain.com\"");
+        if (ua.Contains("example.com", StringComparison.OrdinalIgnoreCase) || ua.Contains("your@", StringComparison.OrdinalIgnoreCase))
+            throw new UsageException($"{from}: '{ua}' is a placeholder - ask the user for their real name and email");
+        return ua;
+    }
+}
+
+static class ConfigCmd
+{
+    public static void Run(Args a)
+    {
+        var path = a.Str("local") == "true" ? Kit.LocalConfigPath : Kit.GlobalConfigPath;
+        if (a.Str("clear") == "true")
+        {
+            var cfg = Kit.LoadConfig(path);
+            cfg.Remove("secUserAgent");
+            Save(path, cfg);
+        }
+        else if (a.Str("sec-user-agent") is { } ua)
+        {
+            if (ua == "true") throw new UsageException("--sec-user-agent needs a value");
+            var cfg = Kit.LoadConfig(path);
+            cfg["secUserAgent"] = Kit.Checked(ua, "--sec-user-agent");
+            Save(path, cfg);
+        }
+        var (value, source) = Kit.SecUserAgent(new Args([]));
+        Out.Write(new
+        {
+            status = "ok", version = Kit.Version,
+            secUserAgent = value, secUserAgentSource = source,
+            localConfig = Kit.LocalConfigPath, globalConfig = Kit.GlobalConfigPath,
+            dataUrl = Kit.DataUrl,
+        });
+    }
+
+    static void Save(string path, JsonObject cfg)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+        File.WriteAllText(path, cfg.ToJsonString(Kit.FileJson));
+    }
+}
+
+/// <summary>
+/// Fundamentals for the skills from SEC EDGAR, or first from a data-branch mirror when VALUEKIT_DATA_URL is set (EDGAR then
+/// fills tickers missing there or older than --max-age-days). A hand-built file ("source": "manual") is kept, never
+/// overwritten or renamed, unless --replace-manual; *.amendments.json files are never read or written.
+/// </summary>
+static class Fetch
+{
+    public static async Task<int> Run(Args a)
+    {
+        var tickers = Kit.Tickers(a, "fetch");
+        var outDir = a.Str("out-dir") ?? Path.Combine("value-work", "fundamentals");
+        var source = (a.Str("source") ?? "auto").ToLowerInvariant();
+        if (source is not ("auto" or "data" or "edgar")) throw new UsageException("--source must be auto, data or edgar");
+        var maxAge = TimeSpan.FromDays(a.Int("max-age-days", 10));
+        var years = a.Int("years", 10);
+        if (a.Str("user-agent") is { Length: > 0 } uaArg)
+            Kit.Checked(uaArg, "--user-agent"); // a bad command-line value is a usage error, not a per-ticker failure
+        var baseUrl = Kit.DataUrl;
+        if (source == "data" && baseUrl is null)
+            throw new UsageException("--source data needs VALUEKIT_DATA_URL (base URL of a data-branch mirror); without it use --source auto or edgar");
+        bool replaceManual = a.Str("replace-manual") == "true";
+        Directory.CreateDirectory(outDir);
+
+        var results = new JsonArray();
+        var pending = new List<string>();
+        foreach (var t in tickers)
+        {
+            var path = Path.Combine(outDir, $"{t}.fundamentals.json");
+            if (!replaceManual && IsManual(path)) results.Add(KeptManual(t, path));
+            else pending.Add(t);
+        }
+        var needEdgar = new List<(string ticker, string why)>();
+        if (source == "edgar") needEdgar.AddRange(pending.Select(t => (t, "--source edgar")));
+        else if (baseUrl is null) needEdgar.AddRange(pending.Select(t => (t, "no data branch configured (VALUEKIT_DATA_URL unset)")));
+        else
+        {
+            using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(30) };
+            http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", $"valuekit/{Kit.Version}");
+            foreach (var t in pending)
+            {
+                string? why;
+                // e.g. the copy cannot be written: try EDGAR, as for any unusable copy
+                try { why = await TryDataBranch(http, baseUrl, t, outDir, maxAge, results); }
+                catch (Exception ex) when (ex is not UsageException) { why = $"data branch copy unusable ({ex.GetType().Name}: {ex.Message})"; }
+                if (why is not null) needEdgar.Add((t, why));
+            }
+        }
+
+        if (needEdgar.Count > 0)
+        {
+            // Failures from here on (stored SEC contact unusable, SEC unreachable or refusing) cost only the tickers still
+            // missing: the rows already fetched are kept and reported.
+            string? ua = null, uaError = null;
+            if (source != "data")
+            {
+                try { ua = Kit.SecUserAgent(a).value; }
+                catch (Exception ex) { uaError = Kit.Describe(ex); } // an invalid SEC_USER_AGENT or config file
+            }
+            if (uaError is not null)
+            {
+                foreach (var (t, why) in needEdgar)
+                    results.Add(new JsonObject { ["ticker"] = t, ["status"] = "error", ["reason"] = $"SEC contact unusable: {uaError}", ["dataBranch"] = why });
+            }
+            else if (ua is null)
+            {
+                foreach (var (t, why) in needEdgar)
+                    results.Add(new JsonObject
+                    {
+                        ["ticker"] = t, ["status"] = source == "data" ? "missing" : "needs-sec-contact", ["dataBranch"] = why,
+                        ["reason"] = source == "data" ? "data branch copy unusable (see dataBranch) and --source data rules out EDGAR" :
+                            "not on the data branch and no SEC contact stored: ask the user for name + email, then `valuekit config --sec-user-agent \"Name email\"`",
+                    });
+            }
+            else
+            {
+                JsonArray edgar;
+                try { edgar = await Edgar.FetchMany(needEdgar.Select(x => x.ticker).ToList(), ua, years, outDir); }
+                catch (Exception ex) when (ex is not UsageException) // e.g. company_tickers.json could not be fetched
+                {
+                    edgar = new JsonArray(needEdgar.Select(x => (JsonNode?)new JsonObject
+                        { ["ticker"] = x.ticker, ["status"] = "error", ["reason"] = $"EDGAR unavailable: {Kit.Describe(ex)}" }).ToArray());
+                }
+                foreach (var r in edgar)
+                {
+                    var t = r!["ticker"]!.ToString();
+                    r["dataBranch"] = needEdgar.First(x => x.ticker == t).why;
+                    results.Add(r.DeepClone());
+                }
+            }
+        }
+
+        // keep the caller's ticker order
+        var ordered = new JsonArray(tickers.Select(t => results.First(r => r!["ticker"]!.ToString() == t)!.DeepClone()).ToArray());
+        foreach (var r in ordered)
+            if (r!["status"]!.ToString() is not ("ok" or "kept-manual")) SetAsidePrevious(r.AsObject(), outDir);
+        int ok = ordered.Count(r => r!["status"]!.ToString() is "ok" or "kept-manual");
+        Out.Write(new JsonObject
+        {
+            ["status"] = ok == tickers.Count ? "ok" : ok == 0 ? "failed" : "partial",
+            ["outDir"] = outDir, ["ok"] = ok, ["requested"] = tickers.Count, ["results"] = ordered,
+        });
+        return ok == 0 ? 3 : 0;
+    }
+
+    /// <summary>A failed ticker must not leave an older file where `screen` would silently pick it up: rename it to .stale.
+    /// A manual file (only reached with --replace-manual) is hand work and stays where it is.</summary>
+    static void SetAsidePrevious(JsonObject row, string outDir)
+    {
+        var path = Path.Combine(outDir, $"{row["ticker"]}.fundamentals.json");
+        if (!File.Exists(path)) return;
+        if (IsManual(path))
+        {
+            row["previousFile"] = $"kept {path}: manual fundamentals file, not renamed";
+            return;
+        }
+        try
+        {
+            File.Move(path, path + ".stale", overwrite: true);
+            row["previousFile"] = $"renamed to {path}.stale";
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            row["previousFile"] = $"could not rename {path} ({ex.GetType().Name}: {ex.Message}) - delete it before screening";
+        }
+    }
+
+    /// <summary>A fundamentals file built by hand (top-level "source": "manual"); unreadable or invalid files are not manual.</summary>
+    public static JsonObject KeptManual(string ticker, string path) => new()
+    {
+        ["ticker"] = ticker, ["status"] = "kept-manual", ["file"] = path,
+        ["reason"] = "manual fundamentals file kept; delete it or pass --replace-manual to refetch",
+    };
+
+    public static bool IsManual(string path)
+    {
+        if (!File.Exists(path)) return false;
+        try
+        {
+            return JsonNode.Parse(File.ReadAllText(path)) is JsonObject o && o["source"] is JsonValue v && v.TryGetValue<string>(out var src)
+                && string.Equals(src, "manual", StringComparison.OrdinalIgnoreCase);
+        }
+        catch (Exception ex) when (ex is JsonException or IOException or UnauthorizedAccessException) { return false; }
+    }
+
+    /// <summary>Tickers as SEC and the data branch write them (BRK-B) or as users do (BRK.B): dots and dashes are the same.</summary>
+    public static bool SameTicker(string a, string b) => string.Equals(a.Replace('.', '-'), b.Replace('.', '-'), StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Returns null when the file was written, otherwise why the data branch could not be used.</summary>
+    static async Task<string?> TryDataBranch(HttpClient http, string baseUrl, string ticker, string outDir, TimeSpan maxAge, JsonArray results)
+    {
+        var url = $"{baseUrl}/fundamentals/{ticker.Replace('.', '-')}.fundamentals.json";
+        string body;
+        try
+        {
+            using var resp = await http.GetAsync(url);
+            if (resp.StatusCode == System.Net.HttpStatusCode.NotFound) return "not on data branch (404)";
+            if (!resp.IsSuccessStatusCode) return $"data branch HTTP {(int)resp.StatusCode}";
+            body = await resp.Content.ReadAsStringAsync();
+        }
+        catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
+        {
+            return $"data branch unreachable ({ex.GetType().Name}: {ex.Message})";
+        }
+
+        JsonNode? n;
+        try { n = JsonNode.Parse(body); }
+        catch (JsonException) { return "data branch file is not valid JSON"; }
+        if (n is not JsonObject) return "data branch file is not a JSON object";
+        if (n["ticker"]?.ToString() is not { } tk || !SameTicker(tk, ticker))
+            return "data branch file has the wrong or no ticker";
+        if (n["years"] is not JsonArray { Count: > 0 }) return "data branch file has no years";
+        if (n["fetchedAt"]?.ToString() is not { } fa || !DateTime.TryParse(fa, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var fetched))
+            return "data branch file has no fetchedAt";
+        var age = DateTime.UtcNow - fetched;
+        if (age > maxAge) return $"data branch copy is {age.TotalDays:F0} days old (max {maxAge.TotalDays:F0})";
+
+        var path = Path.Combine(outDir, $"{ticker}.fundamentals.json");
+        await File.WriteAllTextAsync(path, n.ToJsonString(Kit.FileJson));
+        results.Add(new JsonObject
+        {
+            ["ticker"] = ticker, ["status"] = "ok", ["source"] = "data-branch", ["file"] = path, ["fetchedAt"] = fa,
+            ["years"] = ((JsonArray)n["years"]!).Count,
+            ["notes"] = n["notes"] is JsonArray notes ? notes.DeepClone() : new JsonArray(),
+        });
+        return null;
     }
 }
 
@@ -153,6 +497,8 @@ sealed class Year
 {
     public string Fy = "";
     public DateTime? End;
+    public string? Accn; // accession of the company's first 10-K that reported this fiscal year (seasoning rule)
+    public bool AddedByAmendment; // year created by an amendment: never counts toward the method-scope track record
     public readonly Dictionary<string, double?> V = new();
     public double? this[string k] { get => V.TryGetValue(k, out var v) ? v : null; set => V[k] = value; }
 }
@@ -166,13 +512,15 @@ sealed class Fundamentals
     public double? SharesOutstanding;
     public List<Year> Years = []; // ascending by fiscal year
     public List<string> Notes = [];
+    public List<JsonObject> Amendments = []; // applied amendments: {fy, field, from, to, source, date}
+    public bool IsManual => string.Equals(Source, "manual", StringComparison.OrdinalIgnoreCase);
 
     public static Fundamentals Load(string path)
     {
         var n = JsonNode.Parse(File.ReadAllText(path)) ?? throw new UsageException($"{path}: empty JSON");
         var f = new Fundamentals
         {
-            Ticker = n["ticker"]?.GetValue<string>() ?? Path.GetFileNameWithoutExtension(path).ToUpperInvariant(),
+            Ticker = n["ticker"]?.GetValue<string>() ?? TickerFromFileName(path),
             Name = n["name"]?.GetValue<string>() ?? "",
             Cik = n["cik"]?.ToString(),
             Currency = n["currency"]?.GetValue<string>() ?? "USD",
@@ -187,7 +535,7 @@ sealed class Fundamentals
         foreach (var y in n["years"]?.AsArray() ?? [])
         {
             if (y is null) continue;
-            var yr = new Year { Fy = y["fy"]?.ToString() ?? "" };
+            var yr = new Year { Fy = y["fy"]?.ToString() ?? "", Accn = y["accn"]?.ToString() };
             if (y["end"]?.ToString() is { } e && DateTime.TryParse(e, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal, out var d)) yr.End = d;
             else if (int.TryParse(yr.Fy, out var fyNum) && fyNum is > 1900 and < 2200)
             {
@@ -206,6 +554,15 @@ sealed class Fundamentals
         return f;
     }
 
+    // "AAPL.fundamentals.json" -> "AAPL" (the naming used by fetch/edgar); any other file loses only its extension.
+    static string TickerFromFileName(string path)
+    {
+        const string suffix = ".fundamentals.json";
+        var name = Path.GetFileName(path);
+        var stem = name.EndsWith(suffix, StringComparison.OrdinalIgnoreCase) ? name[..^suffix.Length] : Path.GetFileNameWithoutExtension(name);
+        return stem.ToUpperInvariant();
+    }
+
     public JsonObject ToJson() => new()
     {
         ["ticker"] = Ticker, ["name"] = Name, ["cik"] = Cik, ["sic"] = Sic, ["sicDescription"] = SicDescription,
@@ -214,11 +571,133 @@ sealed class Fundamentals
         ["notes"] = new JsonArray(Notes.Select(x => (JsonNode?)x).ToArray()),
         ["years"] = new JsonArray(Years.Select(y =>
         {
-            var o = new JsonObject { ["fy"] = y.Fy, ["end"] = y.End?.ToString("yyyy-MM-dd") };
+            var o = new JsonObject { ["fy"] = y.Fy, ["end"] = y.End?.ToString("yyyy-MM-dd"), ["accn"] = y.Accn };
             foreach (var k in K.All) o[k] = y[k];
             return (JsonNode?)o;
         }).ToArray()),
     };
+}
+
+/// <summary>
+/// &lt;T&gt;.amendments.json: hand-entered or researched per-year values, kept apart from the fetched fundamentals file (which a
+/// later fetch replaces) and applied at run time by `evaluate` and `screen`. Each entry needs a source and a date; a fiscal
+/// year missing from the fundamentals is refused, except in a manual fundamentals file, which gains the year.
+/// </summary>
+static class Amendments
+{
+    // Field "end" carries a date (End); every other field a number or null (Value).
+    public sealed record Entry(int Index, string Fy, string Field, double? Value, DateTime? End, string Source, string Date);
+    public sealed record Doc(string Path, string Ticker, List<Entry> Entries);
+
+    /// <summary>--no-amendments: off; --amendments file|dir: there; neither: beside each fundamentals file.</summary>
+    public static (bool off, string? arg) Option(Args a)
+    {
+        bool off = a.Str("no-amendments") == "true";
+        var arg = a.Str("amendments");
+        if (off && arg is not null) throw new UsageException("--amendments and --no-amendments cannot be combined");
+        if (arg == "true") throw new UsageException("--amendments needs a file or directory");
+        if (arg is not null && !Directory.Exists(arg) && !File.Exists(arg)) throw new UsageException($"--amendments: '{arg}' not found");
+        return (off, arg);
+    }
+
+    /// <summary>The amendments file for one fundamentals file, or null when there is none. KO.fundamentals.json pairs with
+    /// KO.amendments.json; any other file name with &lt;ticker&gt;.amendments.json.</summary>
+    public static string? PathFor(string fundamentalsPath, string ticker, string? arg)
+    {
+        const string suffix = ".fundamentals.json";
+        var name = Path.GetFileName(fundamentalsPath);
+        name = (name.EndsWith(suffix, StringComparison.OrdinalIgnoreCase) ? name[..^suffix.Length] : ticker) + ".amendments.json";
+        if (arg is not null && !Directory.Exists(arg)) return arg;
+        var p = Path.Combine(arg ?? Path.GetDirectoryName(fundamentalsPath) ?? "", name);
+        return File.Exists(p) ? p : null;
+    }
+
+    public static bool IsAmendmentsFile(string path) => path.EndsWith(".amendments.json", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Reads and validates a file; any malformed entry is a usage error naming it.</summary>
+    public static Doc Load(string path)
+    {
+        JsonNode? n;
+        try { n = JsonNode.Parse(File.ReadAllText(path)); }
+        catch (JsonException ex) { throw new UsageException($"{path}: invalid JSON ({ex.Message})"); }
+        if (n is not JsonObject o) throw new UsageException($"{path}: expected a JSON object {{\"ticker\": ..., \"amendments\": [...]}}");
+        var ticker = J.Str(o["ticker"])?.Trim();
+        if (string.IsNullOrEmpty(ticker)) throw new UsageException($"{path}: \"ticker\" is required");
+        if (o["amendments"] is not JsonArray arr) throw new UsageException($"{path}: \"amendments\" must be an array");
+        var entries = new List<Entry>();
+        for (int i = 0; i < arr.Count; i++)
+        {
+            var where = $"{path}: amendments[{i}]";
+            if (arr[i] is not JsonObject e) throw new UsageException($"{where} must be an object");
+            var fy = J.Str(e["fy"])?.Trim();
+            if (string.IsNullOrEmpty(fy)) throw new UsageException($"{where}: \"fy\" is required");
+            var field = J.Str(e["field"]);
+            if (field is null || (field != "end" && !K.All.Contains(field)))
+                throw new UsageException($"{where} (FY{fy}): \"field\" must be end or one of {string.Join(", ", K.All)}");
+            where = $"{path}: amendments[{i}] (FY{fy} {field})";
+            if (!e.ContainsKey("value")) throw new UsageException($"{where}: \"value\" is required (null blanks the value)");
+            double? value = null;
+            DateTime? end = null;
+            if (field == "end")
+            {
+                // Parsed as Fundamentals.Load parses a year's end.
+                if (J.Str(e["value"]) is not { } es || !DateTime.TryParse(es, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal, out var ed))
+                    throw new UsageException($"{where}: value '{e["value"]}' is not a date (use yyyy-MM-dd; an end cannot be blanked)");
+                end = ed;
+            }
+            else value = e["value"] is null ? null : J.Num(e["value"]) ?? throw new UsageException($"{where}: value '{e["value"]}' is not a number");
+            var source = J.Str(e["source"])?.Trim();
+            if (string.IsNullOrEmpty(source)) throw new UsageException($"{where}: \"source\" is required (the filing, page or URL the value comes from)");
+            var date = J.Str(e["date"])?.Trim();
+            if (string.IsNullOrEmpty(date)) throw new UsageException($"{where}: \"date\" is required (yyyy-MM-dd the value was recorded)");
+            if (!DateTime.TryParse(date, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out _))
+                throw new UsageException($"{where}: date '{date}' is not a date (use yyyy-MM-dd)");
+            entries.Add(new Entry(i, fy, field, value, end, source, date));
+        }
+        return new Doc(path, ticker, entries);
+    }
+
+    public static bool For(Doc d, Fundamentals f) => Fetch.SameTicker(d.Ticker, f.Ticker);
+
+    /// <summary>Applies every entry in file order (a later entry for the same value wins; both are listed). A fiscal year
+    /// the file lacks is a refusal, checked before anything changes; a manual file gains the year instead.</summary>
+    public static void Apply(Fundamentals f, Doc d)
+    {
+        if (!For(d, f)) throw new UsageException($"{d.Path}: ticker '{d.Ticker}' does not match the fundamentals ticker '{f.Ticker}'");
+        if (!f.IsManual)
+            foreach (var e in d.Entries.Where(e => f.Years.All(y => y.Fy != e.Fy)))
+                throw new RefusalException($"{f.Ticker}: {d.Path}: amendments[{e.Index}] FY{e.Fy} matches no fiscal year (FY{string.Join(", FY", f.Years.Select(y => y.Fy))}); "
+                    + "fix the amendment - only a manual fundamentals file (\"source\": \"manual\") can gain years");
+        foreach (var e in d.Entries)
+        {
+            var yr = f.Years.FirstOrDefault(y => y.Fy == e.Fy);
+            if (yr is null)
+            {
+                yr = new Year { Fy = e.Fy, AddedByAmendment = true };
+                bool endAmended = d.Entries.Any(x => x.Fy == e.Fy && x.Field == "end"); // then the end comes from that entry
+                if (!endAmended && int.TryParse(e.Fy, out var fyNum) && fyNum is > 1900 and < 2200)
+                {
+                    yr.End = new DateTime(fyNum, 12, 31);
+                    f.Notes.Add($"FY{e.Fy}: added by amendment - 'end' assumed {fyNum}-12-31");
+                }
+                else if (!endAmended) f.Notes.Add($"year '{e.Fy}': added by amendment with no numeric fy - ordering and staleness cannot be checked");
+                f.Years.Add(yr);
+                f.Years = f.Years.OrderBy(y => y.End ?? DateTime.MinValue).ThenBy(y => y.Fy).ToList();
+            }
+            if (e.End is { } end)
+            {
+                f.Amendments.Add(new JsonObject { ["fy"] = e.Fy, ["field"] = e.Field, ["from"] = yr.End?.ToString("yyyy-MM-dd"), ["to"] = end.ToString("yyyy-MM-dd"), ["source"] = e.Source, ["date"] = e.Date });
+                yr.End = end;
+                f.Years = f.Years.OrderBy(y => y.End ?? DateTime.MinValue).ThenBy(y => y.Fy).ToList();
+                continue;
+            }
+            f.Amendments.Add(new JsonObject { ["fy"] = e.Fy, ["field"] = e.Field, ["from"] = yr[e.Field], ["to"] = e.Value, ["source"] = e.Source, ["date"] = e.Date });
+            yr[e.Field] = e.Value;
+        }
+    }
+
+    public static string Warning(Fundamentals f) => f.Amendments.Count == 1 ? "1 amended value (not SEC data)" : $"{f.Amendments.Count} amended values (not SEC data)";
+    public static JsonArray ToJson(Fundamentals f) => new(f.Amendments.Select(x => (JsonNode?)x.DeepClone()).ToArray());
 }
 
 static class J
@@ -261,6 +740,10 @@ static class J
 
     public static int? Int(JsonNode? n) => Num(n) is { } d ? (int)d : null;
     public static string? Str(JsonNode? n) => n is JsonValue v && v.TryGetValue<string>(out var s) ? s : n?.ToString();
+
+    // Dates supplied by the caller are UTC: a "Z"/offset is converted to UTC and a bare date stays as written, so results
+    // never depend on the machine's time zone.
+    public static DateTime UtcDate(string s) => DateTime.Parse(s, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal);
 
     public static JsonNode? LoadOpt(string? path) => path is null ? null : JsonNode.Parse(File.ReadAllText(path));
 
@@ -383,12 +866,50 @@ static class Analytics
 
     public static double? SharesForValuation(Fundamentals f) => f.SharesOutstanding is > 0 ? f.SharesOutstanding : f.Years.LastOrDefault()?[K.SharesDiluted];
 
+    public const int ScopeMinYears = 3; // fiscal years with net income and equity, and own 10-K filings, that StockVal needs
+
+    // StockVal's scope, shared by screen and evaluate. Any reason puts the company out-of-method (not rated, not valued).
+    // Missing data fails, a loss does not: signs are the value gates' business.
+    public static (List<string> reasons, string? warning) MethodScope(Fundamentals f)
+    {
+        var window = f.Years.TakeLast(ReviewYears).ToList();
+        var reasons = new List<string>();
+        var added = window.Count(y => y.AddedByAmendment);
+        var reported = window.Count(y => !y.AddedByAmendment && y[K.NetIncome] is not null && y[K.Equity] is not null);
+        if (reported < ScopeMinYears)
+            reasons.Add($"track record: only {reported} of the last {window.Count} fiscal years report both net income and equity ({ScopeMinYears} required)"
+                      + (added > 0 ? $"; {added} year(s) added by amendments do not count toward the {ScopeMinYears}-year track record" : ""));
+        // Seasoning: a first 10-K carries comparative years, but they are one filing. Count distinct first-10-K accessions.
+        var filings = window.Where(y => !string.IsNullOrEmpty(y.Accn)).Select(y => y.Accn).Distinct(StringComparer.Ordinal).Count();
+        var missing = window.Where(y => string.IsNullOrEmpty(y.Accn) && !y.AddedByAmendment).Select(y => y.Fy).ToList();
+        string? warning = null;
+        if (filings < ScopeMinYears && missing.Count > 0)
+            warning = $"seasoning not checked: 'accn' (accession of the first 10-K reporting the year) is missing for FY{string.Join(", FY", missing)} - "
+                    + "re-fetch with `valuekit edgar` or fill it from the filings";
+        else if (filings < ScopeMinYears && window.Count > 0)
+            reasons.Add($"seasoning: the last {window.Count} fiscal years come from only {filings} of the company's own 10-K filings "
+                      + $"({ScopeMinYears} required; comparative years in a first 10-K do not count)");
+        return (reasons, warning);
+    }
+
+    // The shared ROIC-fallback trigger: the latest equity is reported but too thin for NROE - zero or negative, or for
+    // non-financials 10% of assets or less (banks and insurers run on thin equity by design). Missing equity is not
+    // "too small": too few years with equity is a method-scope question.
+    public static bool RoicMode(Fundamentals f)
+    {
+        if (f.Years.LastOrDefault() is not { } ly || ly[K.Equity] is not { } eq) return false;
+        if (eq <= 0) return true;
+        return !f.IsFinancial && ly[K.TotalAssets] is > 0 and var ta && eq / ta <= 0.10;
+    }
+
     public static double? EquityPerShare(Fundamentals f)
         => f.Years.LastOrDefault()?[K.Equity] is { } eq && SharesForValuation(f) is > 0 and var s ? eq / s : null;
 
     // McNiven StockVal: V = E * [((APC / RR) * RI) + D] / RR, where D = APC * payout (grossed up for franking), RI = APC - D.
     public static double StockVal(double equityPerShare, double apc, double rr, double payout, double grossUp = 1.0)
     {
+        // APC <= 0 is floored to 0: the (APC / RR) * RI term would square a negative sign and turn losses into value.
+        if (apc <= 0) return 0.0;
         var d = apc * payout;
         var ri = apc - d;
         return equityPerShare * ((apc / rr) * ri + d * grossUp) / rr;
@@ -654,22 +1175,36 @@ static class Edgar
         ["shortTerm"] = ["ShortTermBorrowings", "CommercialPaper"],
     };
 
-    sealed record Fact(DateTime? Start, DateTime End, double Val, string Form, DateTime Filed);
+    sealed record Fact(DateTime? Start, DateTime End, double Val, string Form, DateTime Filed, string? Accn);
 
     public static async Task Run(Args a)
     {
-        if (a.Positional.Count == 0) throw new UsageException("edgar: ticker required");
-        var ua = a.Str("user-agent") ?? Environment.GetEnvironmentVariable("SEC_USER_AGENT")
-            ?? throw new UsageException("SEC requires a descriptive User-Agent with contact details: pass --user-agent \"Your Name your@email\" or set SEC_USER_AGENT");
+        var tickers = Kit.Tickers(a, "edgar");
+        var ua = Kit.SecUserAgent(a).value
+            ?? throw new UsageException("SEC requires a descriptive User-Agent with contact details: pass --user-agent \"Your Name your@email\", set SEC_USER_AGENT, or run `valuekit config --sec-user-agent \"Your Name your@email\"` once");
         var years = a.Int("years", 10);
         var outDir = a.Str("out-dir");
-        var tickers = a.Positional.SelectMany(p => p.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-                                  .Select(t => t.ToUpperInvariant()).Distinct().ToList();
+        // With --out-dir, a manual file there is kept (as by fetch) unless --replace-manual.
+        var kept = outDir is null || a.Str("replace-manual") == "true" ? []
+            : tickers.Where(t => Fetch.IsManual(Path.Combine(outDir, $"{t}.fundamentals.json"))).ToList();
+        var todo = tickers.Except(kept).ToList();
+        var fetched = todo.Count > 0 ? await FetchMany(todo, ua, years, outDir) : [];
+        if (kept.Count > 0)
+        {
+            var results = new JsonArray(tickers.Select(t => (JsonNode?)(kept.Contains(t) ? Fetch.KeptManual(t, Path.Combine(outDir!, $"{t}.fundamentals.json"))
+                : fetched.First(r => r!["ticker"]!.ToString() == t)!.DeepClone())).ToArray());
+            Out.Write(results);
+        }
+        else Out.Write(fetched.Count == 1 && outDir is null ? fetched[0]! : fetched);
+    }
 
+    /// <summary>Fetches each ticker from SEC EDGAR. With outDir, writes files and returns per-ticker summaries; otherwise returns the fundamentals.</summary>
+    public static async Task<JsonArray> FetchMany(IReadOnlyList<string> tickers, string ua, int years, string? outDir)
+    {
         using var http = new HttpClient();
         http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", ua);
         http.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
-        var map = await GetJson(http, "https://www.sec.gov/files/company_tickers.json", TimeSpan.FromDays(7));
+        var map = await GetJson(http, $"{Kit.SecWww}/files/company_tickers.json", TimeSpan.FromDays(7));
         var cikByTicker = new Dictionary<string, (string cik, string title)>(StringComparer.OrdinalIgnoreCase);
         foreach (var kv in map!.AsObject())
         {
@@ -694,8 +1229,8 @@ static class Edgar
                 {
                     Directory.CreateDirectory(outDir);
                     var path = Path.Combine(outDir, $"{ticker}.fundamentals.json");
-                    File.WriteAllText(path, json.ToJsonString(new JsonSerializerOptions { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }));
-                    results.Add(new JsonObject { ["ticker"] = ticker, ["status"] = "ok", ["file"] = path, ["years"] = f.Years.Count, ["notes"] = new JsonArray(f.Notes.Select(n => (JsonNode?)n).ToArray()) });
+                    File.WriteAllText(path, json.ToJsonString(Kit.FileJson));
+                    results.Add(new JsonObject { ["ticker"] = ticker, ["status"] = "ok", ["source"] = "edgar", ["file"] = path, ["fetchedAt"] = f.FetchedAt, ["years"] = f.Years.Count, ["notes"] = new JsonArray(f.Notes.Select(n => (JsonNode?)n).ToArray()) });
                 }
                 else results.Add(json);
             }
@@ -704,13 +1239,13 @@ static class Edgar
                 results.Add(new JsonObject { ["ticker"] = ticker, ["status"] = "error", ["reason"] = ex.Message });
             }
         }
-        Out.Write(results.Count == 1 && outDir is null ? results[0]! : results);
+        return results;
     }
 
     static async Task<Fundamentals> Build(HttpClient http, string ticker, string cik, string title, int years)
     {
-        var (facts, factsAt) = await GetJsonAt(http, $"https://data.sec.gov/api/xbrl/companyfacts/CIK{cik}.json", TimeSpan.FromHours(12));
-        var subs = await GetJson(http, $"https://data.sec.gov/submissions/CIK{cik}.json", TimeSpan.FromHours(12));
+        var (facts, factsAt) = await GetJsonAt(http, $"{Kit.SecData}/api/xbrl/companyfacts/CIK{cik}.json", TimeSpan.FromHours(12));
+        var subs = await GetJson(http, $"{Kit.SecData}/submissions/CIK{cik}.json", TimeSpan.FromHours(12));
         var gaap = facts?["facts"]?["us-gaap"] as JsonObject
             ?? throw new InvalidOperationException("no us-gaap facts (IFRS/foreign filer?) - use the web-research fallback");
 
@@ -727,7 +1262,7 @@ static class Edgar
                 DateTime? start = x["start"] is { } s ? DateTime.Parse(s.ToString(), CultureInfo.InvariantCulture) : null;
                 if (J.Num(x["val"]) is not { } val) continue;
                 list.Add(new Fact(start, DateTime.Parse(x["end"]!.ToString(), CultureInfo.InvariantCulture),
-                    val, form, DateTime.Parse(x["filed"]!.ToString(), CultureInfo.InvariantCulture)));
+                    val, form, DateTime.Parse(x["filed"]!.ToString(), CultureInfo.InvariantCulture), x["accn"]?.ToString()));
             }
             return list;
         }
@@ -736,14 +1271,15 @@ static class Edgar
         // Fiscal year ends = period ends of annual net income reported on 10-K forms.
         var ends = Flow[K.NetIncome].SelectMany(t => Series(t)).Where(f => Annual(f) && f.Form.StartsWith("10-K"))
             .Select(f => f.End).Distinct().OrderBy(d => d).ToList();
-        // Collapse ends within 10 days of each other (52/53-week fiscal years report slightly different dates).
+        // Ends less than ~300 days after the previous fiscal-year end belong to that year (52/53-week years drift by days; FY changes give short years).
         var fyEnds = new List<DateTime>();
         foreach (var e in ends) if (fyEnds.Count == 0 || (e - fyEnds[^1]).TotalDays > 300) fyEnds.Add(e); else fyEnds[^1] = e;
         fyEnds = fyEnds.TakeLast(years).ToList();
         if (fyEnds.Count == 0) throw new InvalidOperationException("no annual 10-K net income facts found");
 
-        var fallbacks = new SortedDictionary<string, SortedSet<string>>(); // "key<-Tag" -> fiscal years
-        void Note(string what, DateTime end) { if (!fallbacks.TryGetValue(what, out var set)) fallbacks[what] = set = []; set.Add(end.ToString("yyyy")); }
+        var fallbacks = new SortedDictionary<string, SortedSet<string>>(); // "key<-Tag" -> fiscal year labels
+        var labelOf = new Dictionary<DateTime, string>(); // fiscal year end -> its label, so notes name the year as "fy" does
+        void Note(string what, DateTime end) { if (!fallbacks.TryGetValue(what, out var set)) fallbacks[what] = set = []; set.Add(labelOf[end]); }
 
         double? Pick(IReadOnlyList<string> tags, DateTime end, bool flow, string unit = "USD", string? key = null)
         {
@@ -766,11 +1302,18 @@ static class Edgar
         };
         fund.IsFinancial = fund.Sic is >= 6000 and < 6800;
 
+        // The accession of the earliest-filed 10-K reporting annual net income for this year end: an IPO's first 10-K
+        // carries every comparative year, so its years share one accession (the seasoning rule counts distinct ones).
+        string? First10KAccn(DateTime end) => Flow[K.NetIncome].SelectMany(t => Series(t))
+            .Where(f => f.Form.StartsWith("10-K") && Annual(f) && Math.Abs((f.End - end).TotalDays) <= 10)
+            .OrderBy(f => f.Filed).FirstOrDefault()?.Accn;
+
         foreach (var end in fyEnds)
         {
             var label = (end.Month == 1 && end.Day <= 7 ? end.Year - 1 : end.Year).ToString(CultureInfo.InvariantCulture);
             if (fund.Years.Any(x => x.Fy == label)) label = end.ToString("yyyy-MM");
-            var y = new Year { Fy = label, End = end };
+            labelOf[end] = label;
+            var y = new Year { Fy = label, End = end, Accn = First10KAccn(end) };
             foreach (var (k, tags) in Flow) if (k is not ("costOfRevenue" or "pretaxIncome")) y[k] = Pick(tags, end, true, k == K.SharesDiluted ? "shares" : "USD", key: k);
             foreach (var (k, tags) in Instant) if (k is not ("ltdNoncurrent" or "ltdTotal" or "ltdCurrent" or "debtCurrent" or "shortTerm" or "equityInclNci")) y[k] = Pick(tags, end, false, key: k);
             bool hadGp = y[K.GrossProfit] is not null, hadOi = y[K.OperatingIncome] is not null, hadTl = y[K.TotalLiabilities] is not null;
@@ -818,24 +1361,32 @@ static class Edgar
 
     static async Task<(JsonNode? node, DateTime fetchedAt)> GetJsonAt(HttpClient http, string url, TimeSpan maxAge)
     {
-        var cacheDir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".cache", "valuekit", "edgar");
+        var cacheDir = Environment.GetEnvironmentVariable("VALUEKIT_CACHE_DIR") is { Length: > 0 } cd ? cd
+            : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".cache", "valuekit", "edgar");
         Directory.CreateDirectory(cacheDir);
         var cache = Path.Combine(cacheDir, Convert.ToHexString(System.Security.Cryptography.SHA1.HashData(System.Text.Encoding.UTF8.GetBytes(url))) + ".json");
         if (File.Exists(cache) && DateTime.UtcNow - File.GetLastWriteTimeUtc(cache) < maxAge)
         {
             try { return (JsonNode.Parse(await File.ReadAllTextAsync(cache)), File.GetLastWriteTimeUtc(cache)); }
-            catch (JsonException) { File.Delete(cache); } // corrupt cache entry: refetch
+            catch (JsonException)
+            {
+                try { File.Delete(cache); } // corrupt cache entry: refetch
+                catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException) { } // another run removed it first
+            }
         }
         for (int attempt = 0; ; attempt++)
         {
             await Task.Delay(120); // stay well under SEC's 10 requests/second
             using var resp = await http.GetAsync(url);
-            if (((int)resp.StatusCode == 429 || (int)resp.StatusCode >= 500) && attempt < 3) { await Task.Delay(1000 * (attempt + 1)); continue; }
-            if ((int)resp.StatusCode == 403) throw new HttpRequestException("SEC returned 403: User-Agent must identify you with contact details");
-            resp.EnsureSuccessStatusCode();
+            if (((int)resp.StatusCode == 429 || (int)resp.StatusCode >= 500) && attempt < 3) { await Kit.RetryDelay(1.0 * (attempt + 1)); continue; }
+            if ((int)resp.StatusCode == 403) throw new HttpRequestException("SEC returned 403: the User-Agent lacks real contact details, or SEC is throttling or blocking this network (common for cloud and sandbox IPs) - use `valuekit fetch` (data branch) or retry later");
+            if (!resp.IsSuccessStatusCode) throw new HttpRequestException($"SEC returned HTTP {(int)resp.StatusCode} for {url}");
             var body = await resp.Content.ReadAsStringAsync();
             var node = JsonNode.Parse(body); // validate before caching
-            await File.WriteAllTextAsync(cache, body);
+            // Write a private temp file, then swap it in: a concurrent reader never sees a half-written entry.
+            var tmp = $"{cache}.{Environment.ProcessId}.tmp";
+            await File.WriteAllTextAsync(tmp, body);
+            File.Move(tmp, cache, overwrite: true);
             return (node, DateTime.UtcNow);
         }
     }
@@ -862,7 +1413,7 @@ static class StockValCmd
             priceGapPct = price is { } pp && pp > 0 ? Out.R(v / pp - 1) : null,
             impliedReturn = Out.R(irr), impliedReturnNote = note,
             rrSensitivity = sens,
-            rule = apc > rr ? "APC > RR: worth more than book equity" : apc < rr ? "APC < RR: worth less than book equity" : "APC = RR: worth book equity",
+            rule = apc <= 0 ? "APC <= 0: no earnings-based value (StockVal floored at 0)" : apc > rr ? "APC > RR: worth more than book equity" : apc < rr ? "APC < RR: worth less than book equity" : "APC = RR: worth book equity",
         });
     }
 }
@@ -881,11 +1432,15 @@ static class Evaluate
     public static void Run(Args a)
     {
         if (a.Positional.Count == 0) throw new UsageException("evaluate: fundamentals.json required");
+        var (amendOff, amendArg) = Amendments.Option(a);
         var f = Fundamentals.Load(a.Positional[0]);
         var ctx = J.LoadOpt(a.Str("context")) ?? new JsonObject();
+        ApplyUnusualItems(f, ctx["unusualItems"]); // before the amendments, so an amendment wins
+        if (!amendOff && Amendments.PathFor(a.Positional[0], f.Ticker, amendArg) is { } amendPath)
+            Amendments.Apply(f, Amendments.Load(amendPath));
         var price = a.Num("price") ?? J.Num(ctx["price"]) ?? throw new UsageException("--price required (use Alpaca get_stock_snapshot)");
         var rrGiven = a.Num("rr") ?? J.Num(ctx["rr"]);
-        var asOf = a.Str("asof") is { } s ? DateTime.Parse(s, CultureInfo.InvariantCulture) : DateTime.UtcNow.Date;
+        var asOf = a.Str("asof") is { } s ? J.UtcDate(s) : DateTime.UtcNow.Date;
         var res = Compute(f, ctx, price, rrGiven ?? 0.10, asOf);
         if (rrGiven is null) res["warnings"]!.AsArray().Insert(0, "rr not supplied: defaulted to 10% (plugin fallback, below McNiven's 12-16% range) - choose RR deliberately");
         Out.Write(res);
@@ -895,9 +1450,12 @@ static class Evaluate
     {
         var warnings = new List<string>();
         var flags = new List<string>();
-        ApplyUnusualItems(f, ctx["unusualItems"]);
+        if (f.Amendments.Count > 0) warnings.Add(Amendments.Warning(f));
 
-        if (f.Years.Count < 3) throw new RefusalException($"{f.Ticker}: only {f.Years.Count} fiscal years of data; at least 3 are required (5+ recommended)");
+        var (scopeReasons, scopeWarning) = Analytics.MethodScope(f);
+        if (scopeReasons.Count > 0)
+            throw new RefusalException($"out-of-method: {f.Ticker}: {string.Join("; ", scopeReasons)} - outside StockVal's scope, do not rate it", "out-of-method", scopeReasons);
+        if (scopeWarning is not null) warnings.Add(scopeWarning);
         if (f.Years.Count < Analytics.ReviewYears) warnings.Add($"only {f.Years.Count} years of data; McNiven's review period is {Analytics.ReviewYears}");
         if (f.Years[^1].End is null) throw new RefusalException($"{f.Ticker}: latest fiscal year has no end date, so staleness cannot be checked; add 'end' (yyyy-MM-dd) to each year");
         if (f.Years[^1].End is { } lastEnd && (asOf - lastEnd).TotalDays > 456)
@@ -913,45 +1471,53 @@ static class Evaluate
         var pm = Analytics.PerYear(f, inclBuybacks);
         var nroeAll = Analytics.Last(pm.Select(m => m.Nroe), 10);
         var nroe5 = Analytics.Last(pm.Select(m => m.Nroe), Analytics.ReviewYears);
-        if (nroe5.Count < 3) throw new RefusalException($"{f.Ticker}: NROE could not be computed for 3+ years (missing net income or equity)");
+        var roicAll = Analytics.Last(pm.Select(m => m.Roic), 10);
+        var roic5 = Analytics.Last(pm.Select(m => m.Roic), Analytics.ReviewYears);
+        var e = Analytics.EquityPerShare(f);
+        var ly = f.Years[^1];
+        bool equityUsable = !Analytics.RoicMode(f);
+        // The returns series behind profitability, persistence, stability, the value test and APC: NROE normally; ROIC when
+        // equity is too thin for NROE (NROE is then inflated, or undefined for negative equity).
+        string metric; List<double> retAll, ret5;
+        if (equityUsable)
+        {
+            (metric, retAll, ret5) = ("NROE", nroeAll, nroe5);
+            if (ret5.Count < 3) throw new RefusalException($"{f.Ticker}: NROE could not be computed for 3+ years (net income missing or average equity not positive)");
+        }
+        else if (roic5.Count >= 3) (metric, retAll, ret5) = ("ROIC", roicAll, roic5);
+        else if (nroe5.Count >= 3) (metric, retAll, ret5) = ("NROE", nroeAll, nroe5); // ROIC not computable: score on NROE, but produce no StockVal
+        else throw new RefusalException($"{f.Ticker}: equity is negative or 10% or less of assets, and neither ROIC nor NROE could be computed for 3+ years");
         var payout5 = Analytics.Last(pm.Select(m => m.Payout), Analytics.ReviewYears);
-        var medNroe = Stat.Median(nroe5)!.Value;
-        var cv = Stat.Cv(nroe5);
-        var sd = Stat.StDev(nroe5);
-        var latest = nroe5[^1];
-        var recent = nroe5.TakeLast(2).Average();
+        var medRet = Stat.Median(ret5)!.Value;
+        var cv = Stat.Cv(ret5);
         var medPayout = Stat.Median(payout5) ?? 0.0;
         if (payout5.Count == 0) warnings.Add("no dividend/buyback data: payout assumed 0, i.e. all earnings treated as reinvested - this RAISES StockVal; supply dividendsPaid/buybacks (0 if truly none)");
-        else if (payout5.Count < nroe5.Count) warnings.Add($"payout known for only {payout5.Count} of {nroe5.Count} review years");
-        var e = Analytics.EquityPerShare(f);
-        var equityRatio = f.Years[^1][K.Equity] is { } eqL && f.Years[^1][K.TotalAssets] is > 0 and var taL ? eqL / taL : (double?)null;
+        else if (payout5.Count < ret5.Count) warnings.Add($"payout known for only {payout5.Count} of {ret5.Count} review years");
 
-        bool equityUsable = e is > 0 && (f.IsFinancial ? equityRatio is > 0 : equityRatio is > 0.10);
-        if (equityUsable && medNroe > 0.60) warnings.Add($"median NROE {medNroe:P0} is inflated by a shrunken equity base (buybacks/intangibles): StockVal likely overstates value; weigh the cross-checks");
+        if (equityUsable && medRet > 0.60) warnings.Add($"median NROE {medRet:P0} is inflated by a shrunken equity base (buybacks/intangibles): StockVal likely overstates value; weigh the cross-checks");
         if (!equityUsable) flags.Add("LOW_OR_NEGATIVE_EQUITY: StockVal is unreliable (buybacks/intangibles shrink book equity); ROIC fallback shown, rely on cross-checks");
 
         // --- StockVal scenarios
         // Normal mode: E = equity/share, APC from the NROE series. ROIC fallback (equity unusable): E = invested capital/share,
         // APC from the ROIC series, and net debt/share is subtracted so the result is still an equity value per share.
         var apcOverride = J.Num(ctx["apcOverride"]);
-        var series10 = nroeAll; var series5 = nroe5; double? capPs = e, netDebtPs = 0;
+        double? capPs = e, netDebtPs = 0;
         if (!equityUsable)
         {
-            var roicAll = Analytics.Last(pm.Select(m => m.Roic), 10);
-            var roic5 = Analytics.Last(pm.Select(m => m.Roic), Analytics.ReviewYears);
-            var ly = f.Years[^1];
             var sh = Analytics.SharesForValuation(f);
             double? icps = sh is > 0 ? ((ly[K.Equity] ?? 0) + (ly[K.TotalDebt] ?? 0) - (ly[K.Cash] ?? 0)) / sh : null;
-            if (roic5.Count >= 3 && icps is > 0)
+            if (metric == "ROIC" && icps is > 0)
             {
-                series10 = roicAll; series5 = roic5; capPs = icps;
+                capPs = icps;
                 netDebtPs = ((ly[K.TotalDebt] ?? 0) - (ly[K.Cash] ?? 0)) / sh!.Value;
             }
             else { capPs = null; warnings.Add("ROIC fallback not computable (needs 3+ years of ROIC and positive invested capital): no StockVal scenarios produced"); }
         }
-        double med = Stat.Median(series5)!.Value, sdS = Stat.StDev(series5), lastS = series5[^1], recentS = series5.TakeLast(2).Average();
+        else if (e is null) warnings.Add("equity/share unavailable (latest equity or shares missing): no StockVal scenarios produced");
+        double med = medRet, sdS = Stat.StDev(ret5), lastS = ret5[^1], recentS = ret5.TakeLast(2).Average();
+        // Base APC: the 5y median, haircut halfway toward the latest year when returns are falling.
         var baseApc = apcOverride ?? (lastS < med ? (med + lastS) / 2 : med);
-        var bearApc = Math.Max(0, Math.Min(series10.Min(), med - (double.IsNaN(sdS) ? 0 : sdS)));
+        var bearApc = Math.Max(0, Math.Min(retAll.Min(), med - (double.IsNaN(sdS) ? 0 : sdS)));
         var bullApc = Math.Max(med, recentS);
         double rrBear = rr + 0.02, rrBull = Math.Max(0.04, rr - 0.01);
         double? V(double apc, double r) => capPs is { } c ? Math.Max(0, Analytics.StockVal(c, apc, r, medPayout, grossUp) - netDebtPs!.Value) : null;
@@ -1004,11 +1570,11 @@ static class Evaluate
         double? Rub(string k) => J.Num(q?[k]) is { } v ? Stat.Clamp(v, 0, 5) / 5 * 100 : null;
         static double? Avg(params double?[] xs) { var v = xs.Where(x => x.HasValue).Select(x => x!.Value).ToList(); return v.Count == 0 ? null : v.Average(); }
 
-        var spreadPts = (medNroe - rr) * 100;
+        var spreadPts = (medRet - rr) * 100;
         double? sProfit = Stat.Map(spreadPts, (0, 0), (5, 50), (15, 100)) * (cv is > 0.35 ? Math.Max(0.5, 1 - (cv.Value - 0.35)) : 1);
         double? mos = primaryBase is > 0 ? (primaryBase - price) / primaryBase : null;
         double? sValue = mos is { } mo ? Stat.Map(mo, (-0.15, 0), (0, 40), (0.40, 100)) : 0;
-        double persistence = nroeAll.Count(x => x > rr) / (double)nroeAll.Count * 100;
+        double persistence = retAll.Count(x => x > rr) / (double)retAll.Count * 100;
         double? sQuality = Avg(persistence, Avg(Rub("moat"), Rub("runway")));
         double? ndFcf = null;
         if (!f.IsFinancial && fcf3.Count > 0 && f.Years[^1][K.TotalDebt] is null) warnings.Add("totalDebt missing for the latest year: net debt/FCF not scored");
@@ -1037,9 +1603,9 @@ static class Evaluate
 
         var subs = new (string key, double weight, double? score, string evidence)[]
         {
-            ("profitabilityVsHurdle", 20, sProfit, $"5y median NROE {medNroe:P1} vs RR {rr:P1} (spread {spreadPts:F1} pts), CV {cv?.ToString("F2") ?? "n/a"}"),
+            ("profitabilityVsHurdle", 20, sProfit, $"5y median {metric} {medRet:P1} vs RR {rr:P1} (spread {spreadPts:F1} pts), CV {cv?.ToString("F2") ?? "n/a"}"),
             ("valuationMarginOfSafety", 20, sValue, mos is { } mm2 ? $"base value {primaryBase:F2} vs price {price:F2}: margin of safety {mm2:P1}" : "no positive base value"),
-            ("businessQualityMoat", 15, sQuality, $"NROE > RR in {nroeAll.Count(x => x > rr)}/{nroeAll.Count} years; moat {J.Num(q?["moat"])?.ToString() ?? "n/a"}/5, runway {J.Num(q?["runway"])?.ToString() ?? "n/a"}/5"),
+            ("businessQualityMoat", 15, sQuality, $"{metric} > RR in {retAll.Count(x => x > rr)}/{retAll.Count} years; moat {J.Num(q?["moat"])?.ToString() ?? "n/a"}/5, runway {J.Num(q?["runway"])?.ToString() ?? "n/a"}/5"),
             ("financialStrength", 15, sFin, $"Piotroski {pf.Score?.ToString() ?? "n/a"}/9, Altman {z?.ToString("F2") ?? "n/a"} ({zone}), net debt/FCF {ndFcf?.ToString("F1") ?? "n/a"}"),
             ("growthReinvestment", 10, sGrowth, $"equity/share CAGR {epsCagr?.ToString("P1") ?? "n/a"}, revenue CAGR {revCagr?.ToString("P1") ?? "n/a"}, sustainable growth {baseApc * (1 - medPayout):P1}"),
             ("managementCapitalAllocation", 10, sMgmt, $"share count CAGR {shareCagr?.ToString("P1") ?? "n/a"}; capital allocation {J.Num(q?["capitalAllocation"])?.ToString() ?? "n/a"}/5, management {J.Num(q?["management"])?.ToString() ?? "n/a"}/5"),
@@ -1071,15 +1637,15 @@ static class Evaluate
         var band = confidence >= 75 ? Bands[0] : confidence >= 55 ? Bands[1] : confidence >= 35 ? Bands[2] : Bands[3];
 
         // --- Rating
-        var nroeLast2 = nroe5.TakeLast(2).ToList();
+        var retLast2 = ret5.TakeLast(2).ToList();
         string? criticalGap = payout5.Count == 0 ? "payout is unknown (assumed 0, which inflates value)"
             : !f.IsFinancial && f.Years[^1][K.TotalDebt] is null ? "latest-year totalDebt is unknown" : null;
-        bool valueTestFails = nroeLast2.Count == 2 && nroeLast2.All(x => x < rr);
+        bool valueTestFails = retLast2.Count == 2 && retLast2.All(x => x < rr);
         double? premium = primaryBase is > 0 ? price / primaryBase - 1 : null;
         var reasons = new List<string>();
         string rating;
         if (premium is { } pr && pr >= band.sellPremium) { rating = "SELL"; reasons.Add($"price {pr:P0} above base value (SELL threshold {band.sellPremium:P0} at {band.grade} confidence)"); }
-        else if (valueTestFails) { rating = "SELL"; reasons.Add("NROE below RR for 2 consecutive years: McNiven's value test fails"); }
+        else if (valueTestFails) { rating = "SELL"; reasons.Add($"{metric} below RR for 2 consecutive years: McNiven's value test fails"); }
         else if ((distress || redFlags.Count > 0) && !reviewed) { rating = "SELL"; reasons.Add("distress or red-flag override is active (set overridesReviewed after human review)"); }
         else if (composite >= 70 && mos is { } mo2 && mo2 >= band.buyDiscount && !overrideActive && criticalGap is not null)
         { rating = "HOLD"; reasons.Add($"would qualify for BUY, but {criticalGap} - fill the data and re-run"); }
@@ -1107,7 +1673,7 @@ static class Evaluate
             });
         }
 
-        return new JsonObject
+        var res = new JsonObject
         {
             ["ticker"] = f.Ticker, ["name"] = f.Name, ["asOf"] = asOf.ToString("yyyy-MM-dd"), ["price"] = price,
             ["latestFiscalYearEnd"] = f.Years[^1].End?.ToString("yyyy-MM-dd"), ["dataSource"] = f.Source, ["dataFetchedAt"] = f.FetchedAt,
@@ -1124,13 +1690,14 @@ static class Evaluate
             },
             ["valuation"] = new JsonObject
             {
-                ["method"] = equityUsable ? "StockVal (McNiven)" : capPs is null ? "none (equity unusable and ROIC fallback not computable)" : "ROIC-based StockVal fallback (equity unusable): E = invested capital/share, APC = ROIC, minus net debt/share",
+                ["method"] = equityUsable ? (capPs is null ? "none (equity/share unavailable)" : "StockVal (McNiven)") : capPs is null ? "none (equity unusable and ROIC fallback not computable)" : "ROIC-based StockVal fallback (equity unusable): E = invested capital/share, APC = ROIC, minus net debt/share",
                 ["equityPerShare"] = Out.R(e, 2), ["rr"] = rr, ["payoutMedian"] = Out.R(medPayout), ["payoutIncludesBuybacks"] = inclBuybacks,
-                ["nroeMedian5y"] = Out.R(medNroe), ["nroeLatest"] = Out.R(latest), ["nroeCv"] = Out.R(cv), ["nroeTrendPerYear"] = Out.R(Stat.Slope(nroe5)),
+                ["returnsMetric"] = metric,
+                ["nroeMedian5y"] = Out.R(Stat.Median(nroe5)), ["nroeLatest"] = Out.R(nroe5.Count > 0 ? nroe5[^1] : null), ["nroeCv"] = Out.R(Stat.Cv(nroe5)), ["nroeTrendPerYear"] = Out.R(Stat.Slope(nroe5)),
                 ["scenarios"] = new JsonObject
                 {
                     ["bear"] = new JsonObject { ["apc"] = Out.R(bearApc), ["rr"] = Out.R(rrBear), ["value"] = Out.R(vBear, 2), ["vsPrice"] = Out.R(vBear / price - 1) },
-                    ["base"] = new JsonObject { ["apc"] = Out.R(baseApc), ["rr"] = Out.R(rr), ["value"] = Out.R(vBase, 2), ["vsPrice"] = Out.R(vBase / price - 1), ["apcSource"] = apcOverride is not null ? "user override" : latest < medNroe ? "median haircut toward latest (falling NROE)" : "5y median NROE" },
+                    ["base"] = new JsonObject { ["apc"] = Out.R(baseApc), ["rr"] = Out.R(rr), ["value"] = Out.R(vBase, 2), ["vsPrice"] = Out.R(vBase / price - 1), ["apcSource"] = apcOverride is not null ? "user override" : lastS < med ? $"median haircut toward latest (falling {metric})" : $"5y median {metric}" },
                     ["bull"] = new JsonObject { ["apc"] = Out.R(bullApc), ["rr"] = Out.R(rrBull), ["value"] = Out.R(vBull, 2), ["vsPrice"] = Out.R(vBull / price - 1) },
                 },
                 ["baseValueUsed"] = Out.R(primaryBase, 2),
@@ -1159,12 +1726,16 @@ static class Evaluate
             ["warnings"] = new JsonArray(warnings.Concat(f.Notes).Select(x => (JsonNode?)x).ToArray()),
             ["disclaimer"] = "Educational model output, not financial advice. Values are conditional on APC and RR assumptions and are highly sensitive to RR.",
         };
+        if (f.Amendments.Count > 0) res.Insert(res.IndexOf("dataFetchedAt") + 1, "amendments", Amendments.ToJson(f));
+        return res;
     }
 
-    // ctx.unusualItems: { "2023": 1.2e9, ... } after-tax, positive = gain to remove from earnings.
+    // Deprecated: ctx.unusualItems { "2023": 1.2e9, ... } after-tax, positive = gain to remove from earnings. Still applied;
+    // <T>.amendments.json (with source and date) is the way to record unusual items, and wins over this.
     static void ApplyUnusualItems(Fundamentals f, JsonNode? n)
     {
         if (n is not JsonObject o) return;
+        f.Notes.Add("context.unusualItems is deprecated: record unusual items in <T>.amendments.json with source and date");
         foreach (var kv in o)
         {
             var yr = f.Years.FirstOrDefault(y => y.Fy == kv.Key);
@@ -1183,20 +1754,37 @@ static class Screen
 {
     public static void Run(Args a)
     {
-        var files = a.Positional.SelectMany(p => Directory.Exists(p) ? Directory.GetFiles(p, "*.json") : [p]).ToList();
+        // Sort directory listings: readdir order differs between file systems, and ties in the ranking must not depend on it.
+        // <T>.amendments.json files beside the fundamentals are not fundamentals.
+        var files = a.Positional.SelectMany(p => Directory.Exists(p)
+            ? Directory.GetFiles(p, "*.json").Where(f => !Amendments.IsAmendmentsFile(f)).OrderBy(f => f, StringComparer.Ordinal).ToArray() : [p]).ToList();
         if (files.Count == 0) throw new UsageException("screen: at least one fundamentals file or directory required");
         var prices = Prices.Latest(J.LoadOpt(a.Str("prices") ?? throw new UsageException("--prices required (save Alpaca get_stock_snapshot output)")));
         bool rrGiven = a.Num("rr") is not null;
         double rrDefault = a.Num("rr") ?? 0.10, bandPct = a.Num("band") ?? 0.15;
-        var rrOverrides = J.LoadOpt(a.Str("rr-overrides")) as JsonObject; // {"TICKER": 0.14}
+        JsonObject? rrOverrides = null; // {"TICKER": 0.14}
+        if (a.Str("rr-overrides") is { } rrPath)
+            rrOverrides = J.LoadOpt(rrPath) as JsonObject
+                ?? throw new UsageException($"--rr-overrides: {rrPath} must be a JSON object of ticker to required return, e.g. {{\"KO\": 0.12}}");
+        var asOf = a.Str("asof") is { } s ? J.UtcDate(s) : DateTime.UtcNow.Date;
+        var (amendOff, amendArg) = Amendments.Option(a);
+        // One --amendments file serves only the fundamentals with its ticker; a directory or the default pairs files by name.
+        var amendFile = amendArg is not null && !Directory.Exists(amendArg) ? Amendments.Load(amendArg) : null;
 
         var rows = new List<JsonObject>();
         foreach (var file in files)
         {
             Fundamentals f;
             try { f = Fundamentals.Load(file); } catch (Exception ex) { rows.Add(new JsonObject { ["file"] = file, ["status"] = "error", ["reasons"] = new JsonArray(ex.Message) }); continue; }
+            var doc = amendOff ? null : amendFile is not null ? (Amendments.For(amendFile, f) ? amendFile : null)
+                : Amendments.PathFor(file, f.Ticker, amendArg) is { } ap ? Amendments.Load(ap) : null;
+            if (doc is not null)
+            {
+                try { Amendments.Apply(f, doc); }
+                catch (RefusalException ex) { rows.Add(new JsonObject { ["ticker"] = f.Ticker, ["file"] = file, ["status"] = "error", ["reasons"] = new JsonArray(ex.Message) }); continue; }
+            }
             var rr = J.Num(rrOverrides?[f.Ticker]) ?? rrDefault;
-            rows.Add(Evaluate1(f, prices.TryGetValue(f.Ticker, out var p) ? p : null, rr, bandPct));
+            rows.Add(Evaluate1(f, prices.TryGetValue(f.Ticker, out var p) ? p : null, rr, bandPct, asOf));
         }
 
         // Rank: (spread x margin of safety) for shortlist; Greenblatt combined rank as tie-break.
@@ -1205,40 +1793,65 @@ static class Screen
         var rocRank = scored.OrderByDescending(r => J.Num(r["returnOnCapital"]) ?? double.MinValue).Select((r, i) => (r, i)).ToDictionary(x => x.r, x => x.i);
         foreach (var r in scored) r["greenblattRank"] = eyRank[r] + rocRank[r] + 2;
         var ordered = rows
-            .OrderBy(r => r["status"]?.ToString() switch { "shortlist" => 0, "watchlist" => 1, "rejected" => 2, _ => 3 })
+            .OrderBy(r => r["status"]?.ToString() switch { "shortlist" => 0, "watchlist" => 1, "rejected" => 2, "out-of-method" => 3, "stale" => 4, _ => 5 })
             .ThenByDescending(r => J.Num(r["rankKey"]) ?? double.MinValue)
-            .ThenBy(r => J.Num(r["greenblattRank"]) ?? double.MaxValue).ToList();
+            .ThenBy(r => J.Num(r["greenblattRank"]) ?? double.MaxValue)
+            .ThenBy(r => r["ticker"]?.ToString(), StringComparer.Ordinal).ToList();
 
         Out.Write(new JsonObject
         {
-            ["asOf"] = DateTime.UtcNow.ToString("yyyy-MM-dd"), ["rrDefault"] = rrDefault, ["priceBand"] = bandPct,
+            ["asOf"] = asOf.ToString("yyyy-MM-dd"), ["rrDefault"] = rrDefault, ["priceBand"] = bandPct,
             ["notes"] = rrGiven ? new JsonArray() : new JsonArray("rr not supplied: defaulted to 10% (plugin fallback, below McNiven's 12-16% range)"),
             ["counts"] = new JsonObject
             {
                 ["screened"] = rows.Count, ["shortlist"] = rows.Count(r => r["status"]?.ToString() == "shortlist"),
                 ["watchlist"] = rows.Count(r => r["status"]?.ToString() == "watchlist"), ["rejected"] = rows.Count(r => r["status"]?.ToString() == "rejected"),
+                ["outOfMethod"] = rows.Count(r => r["status"]?.ToString() == "out-of-method"),
+                ["stale"] = rows.Count(r => r["status"]?.ToString() == "stale"),
             },
             ["results"] = new JsonArray(ordered.Select(r => (JsonNode?)r).ToArray()),
             ["disclaimer"] = "Screen output is a research shortlist, not a recommendation. Gate thresholds other than NROE > RR are mainstream fallbacks, not McNiven's own rules.",
         });
     }
 
-    static JsonObject Evaluate1(Fundamentals f, double? price, double rr, double band)
+    static JsonObject Evaluate1(Fundamentals f, double? price, double rr, double band, DateTime asOf)
     {
         var fails = new List<string>(); var warns = new List<string>();
         var row = new JsonObject { ["ticker"] = f.Ticker, ["name"] = f.Name, ["rr"] = rr, ["price"] = price };
-        if (f.Years.Count < 3) { row["status"] = "rejected"; row["reasons"] = new JsonArray($"only {f.Years.Count} years of data"); return row; }
+        if (f.Amendments.Count > 0)
+        {
+            row["amendments"] = Amendments.ToJson(f);
+            warns.Add(Amendments.Warning(f));
+        }
+        var (scopeReasons, scopeWarning) = Analytics.MethodScope(f);
+        if (scopeWarning is not null) warns.Add(scopeWarning);
+        if (scopeReasons.Count > 0)
+        {
+            // Outside StockVal's scope: not a gate failure, so neither rejected nor ranked - and never rated.
+            row["status"] = "out-of-method";
+            row["reasons"] = new JsonArray(scopeReasons.Select(x => (JsonNode?)x).ToArray());
+            row["warnings"] = new JsonArray(warns.Select(x => (JsonNode?)x).ToArray());
+            return row;
+        }
+        // The same 15-month rule as evaluate: stale fundamentals are neither ranked nor rejected on their merits.
+        var lastEnd = f.Years[^1].End;
+        var staleReason = lastEnd is null ? "latest fiscal year has no end date, so staleness cannot be checked; add 'end' (yyyy-MM-dd) to each year"
+            : (asOf - lastEnd.Value).TotalDays > 456 ? $"latest fiscal year ends {lastEnd:yyyy-MM-dd}, more than 15 months before {asOf:yyyy-MM-dd}; refresh fundamentals"
+            : null;
+        if (staleReason is not null)
+        {
+            row["status"] = "stale";
+            row["reasons"] = new JsonArray(staleReason);
+            row["warnings"] = new JsonArray(warns.Select(x => (JsonNode?)x).ToArray());
+            return row;
+        }
 
         var pm = Analytics.PerYear(f, true);
-        var n5 = Analytics.Last(pm.Select(m => m.Nroe), Analytics.ReviewYears);
-        var r5 = Analytics.Last(pm.Select(m => m.Roic), Analytics.ReviewYears);
+        bool roicMode = Analytics.RoicMode(f);
+        var series = Analytics.Last(pm.Select(m => roicMode ? m.Roic : m.Nroe), Analytics.ReviewYears);
         var ly = f.Years[^1];
-        var eqRatio = ly[K.Equity] is { } eq && ly[K.TotalAssets] is > 0 and var ta ? eq / ta : (double?)null;
-        // Banks/insurers run on thin equity by design: keep NROE for them, only require positive equity.
-        bool roicMode = f.IsFinancial ? !(eqRatio is > 0) : !(eqRatio is > 0.10) || n5.Count < 3;
-        var series = roicMode ? r5 : n5;
         row["metricUsed"] = roicMode ? "ROIC (fallback: equity too small/negative for NROE)" : "NROE";
-        if (series.Count < 3) { row["status"] = "rejected"; row["reasons"] = new JsonArray("cannot compute NROE or ROIC for 3+ years"); return row; }
+        if (series.Count < 3) { row["status"] = "rejected"; row["reasons"] = new JsonArray($"cannot compute {(roicMode ? "ROIC" : "NROE")} for 3+ years"); return row; }
 
         var med = Stat.Median(series)!.Value; var cv = Stat.Cv(series); var above = series.Count(x => x > rr);
         row["medianReturn5y"] = Out.R(med); row["cv"] = Out.R(cv); row["yearsAboveRr"] = $"{above}/{series.Count}";
@@ -1282,7 +1895,7 @@ static class Screen
         double? value = null;
         var shares = Analytics.SharesForValuation(f);
         if (!roicMode && Analytics.EquityPerShare(f) is { } e) value = Analytics.StockVal(e, baseApc, rr, payout);
-        else if (shares is > 0)
+        else if (roicMode && shares is > 0)
         {
             var icps = ((ly[K.Equity] ?? 0) + (ly[K.TotalDebt] ?? 0) - (ly[K.Cash] ?? 0)) / shares.Value;
             if (icps > 0) value = Analytics.StockVal(icps, baseApc, rr, payout) - netDebt / shares.Value;
@@ -1316,6 +1929,313 @@ static class Screen
 }
 
 // ---------------------------------------------------------------------------------------------
+// retro: checks recorded predictions against what happened (prices from bars, fundamentals from newer files)
+// ---------------------------------------------------------------------------------------------
+
+/// <summary>
+/// Reads prediction records (shared/templates/prediction.example.json) and measures each against the bars and, for
+/// fundamentals claims, a newer fundamentals file (amendments applied as in evaluate). Mechanical verdicts only: text claims
+/// are left to the agent as JUDGE. Measures past calls; it never recommends anything.
+/// </summary>
+static class Retro
+{
+    static readonly string[] Ops = ["ge", "gt", "le", "lt", "eq"];
+    static readonly string[] PriceMetrics = ["price", "totalReturn", "excessReturn"];
+    static readonly string[] Verdicts = ["SUPPORTED", "REJECTED", "PENDING", "INCONCLUSIVE", "JUDGE"];
+    static readonly string[] Tests = ["touch", "at"];
+    const int MaxStaleDays = 7; // a deciding close older than this before the deadline cannot decide (weekly bars stay within it)
+
+    /// <param name="Test">touch or at for price, totalReturn and excessReturn; null for fundamentals and text claims.</param>
+    sealed record Claim(string Id, string Text, string? Metric, string? Op, double? Target, DateTime? By, string? Test)
+    {
+        public bool IsJudge => Metric is null or "text";
+    }
+
+    // A price target reached is a hit (touch); returns, excess returns and every le/lt claim ("stays below", "underperforms")
+    // are judged at the deadline (at), so a mid-horizon blip does not count.
+    static string DefaultTest(string metric, string op) => metric == "price" && op is ("ge" or "gt") ? "touch" : "at";
+
+    sealed record Prediction(string File, string Id, string Ticker, string? Action, string? Kind, DateTime MadeAt, DateTime? ReviewBy,
+        double PriceAtCall, string? Benchmark, double? BenchmarkAtCall, List<Claim> Claims);
+
+    sealed record Verdict(string Name, double? Value, DateTime? Date, string? Note);
+
+    public static void Run(Args a)
+    {
+        var files = a.Positional.SelectMany(p => Directory.Exists(p) ? Directory.GetFiles(p, "*.json").OrderBy(f => f, StringComparer.Ordinal).ToArray() : [p]).ToList();
+        if (files.Count == 0) throw new UsageException("retro: at least one prediction file or directory required");
+        if (a.All("bars").Count == 0) throw new UsageException("--bars required (`valuekit bars` output or saved Alpaca get_stock_bars data)");
+        var asOf = a.Str("asof") is { } s ? J.UtcDate(s).Date : DateTime.UtcNow.Date;
+        double rr = a.Num("rr") ?? 0.10;
+        var fundDir = a.Str("fundamentals");
+        if (fundDir is not null && !Directory.Exists(fundDir)) throw new UsageException($"--fundamentals: '{fundDir}' is not a directory");
+        var amend = Amendments.Option(a);
+        var preds = files.Select(Load).ToList();
+        var bars = Prices.Bars(a.All("bars").Select(p => JsonNode.Parse(File.ReadAllText(p))).ToArray());
+
+        var notes = new List<string>
+        {
+            "price-only returns: dividends are not included (totalReturn = priceNow / priceAtCall - 1)",
+            "prices are the last close on or before each date in the supplied bars; bars without timestamps are ignored",
+            "maxDrawdown runs from priceAtCall through every close since madeAt",
+            "reviewStatus: not-yet before reviewBy, due up to 30 days after it, overdue later",
+            "claims without a mechanical metric get verdict JUDGE: the agent judges them, citing evidence",
+            "test touch: met at any close from madeAt to min(by, asOf), the first such close is the evidence; "
+            + "test at: the value at the last close on or before by, decided only once by has passed (PENDING before); "
+            + "default touch for price ge/gt, at for everything else",
+            "fundamentals claims use the latest fiscal year ending after madeAt and on or before by (fiscal-year end, not filing date)",
+        };
+        var funds = new Dictionary<string, (Fundamentals? f, string path, string? error)>(StringComparer.Ordinal);
+        var outPreds = new JsonArray();
+        var counted = new List<(string action, Dictionary<string, int> counts)>();
+        foreach (var p in preds)
+        {
+            var (o, counts) = One(p, bars, asOf, rr, fundDir, amend, funds, notes);
+            outPreds.Add(o);
+            counted.Add((p.Action ?? "UNSPECIFIED", counts));
+        }
+
+        JsonObject Tally(IEnumerable<Dictionary<string, int>> cs, int predictions)
+        {
+            var o = new JsonObject { ["predictions"] = predictions };
+            var list = cs.ToList();
+            foreach (var v in Verdicts) o[v.ToLowerInvariant()] = list.Sum(c => c[v]);
+            int sup = list.Sum(c => c["SUPPORTED"]), rej = list.Sum(c => c["REJECTED"]);
+            o["hitRate"] = sup + rej > 0 ? Out.R((double)sup / (sup + rej)) : null;
+            return o;
+        }
+        var totals = Tally(counted.Select(c => c.counts), counted.Count);
+        totals["byAction"] = new JsonObject(counted.Select(c => c.action).Distinct().OrderBy(x => x, StringComparer.Ordinal)
+            .Select(act => KeyValuePair.Create(act, (JsonNode?)Tally(counted.Where(c => c.action == act).Select(c => c.counts), counted.Count(c => c.action == act)))));
+
+        Out.Write(new JsonObject
+        {
+            ["asOf"] = asOf.ToString("yyyy-MM-dd"),
+            ["predictions"] = outPreds,
+            ["totals"] = totals,
+            ["notes"] = new JsonArray(notes.Select(x => (JsonNode?)x).ToArray()),
+            ["disclaimer"] = "A measurement of past calls for learning, not advice. hitRate = supported / (supported + rejected) mechanical claims.",
+        });
+    }
+
+    static (JsonObject, Dictionary<string, int>) One(Prediction p, Dictionary<string, List<(DateTime t, double c)>> bars, DateTime asOf, double rr,
+        string? fundDir, (bool off, string? arg) amend, Dictionary<string, (Fundamentals? f, string path, string? error)> funds, List<string> notes)
+    {
+        var series = Dated(bars, p.Ticker);
+        if (series.Count == 0) notes.Add($"{p.Id}: no dated bars for {p.Ticker} - price and return claims are INCONCLUSIVE");
+        var now = At(series, asOf);
+        double? totalReturn = now is { } n ? n.c / p.PriceAtCall - 1 : null;
+        List<(DateTime t, double c)> bench = [];
+        if (p.Benchmark is not null && p.BenchmarkAtCall is not null)
+        {
+            bench = Dated(bars, p.Benchmark);
+            if (bench.Count == 0) notes.Add($"{p.Id}: no dated bars for benchmark {p.Benchmark} - excess return is INCONCLUSIVE");
+        }
+        else if (p.Benchmark is not null || p.BenchmarkAtCall is not null)
+            notes.Add($"{p.Id}: excess return needs both benchmark and benchmarkAtCall");
+        var benchNow = At(bench, asOf);
+        double? benchReturn = benchNow is { } b ? b.c / p.BenchmarkAtCall!.Value - 1 : null;
+        double? excess = totalReturn is { } tr && benchReturn is { } br ? tr - br : null;
+        var window = series.Where(x => x.t >= p.MadeAt && x.t <= asOf).ToList();
+        double? mdd = window.Count > 0 ? Prices.MaxDrawdown([p.PriceAtCall, .. window.Select(x => x.c)]) : null;
+        JsonObject? Close((DateTime t, double c)? x) => x is { } v ? new JsonObject { ["value"] = v.c, ["date"] = v.t.ToString("yyyy-MM-dd") } : null;
+        (DateTime t, double c)? best = window.Count > 0 ? window.Aggregate((x, y) => y.c > x.c ? y : x) : null;
+        (DateTime t, double c)? worst = window.Count > 0 ? window.Aggregate((x, y) => y.c < x.c ? y : x) : null;
+        var reviewStatus = p.ReviewBy is not { } rb ? "none" : asOf < rb ? "not-yet" : (asOf - rb).TotalDays <= 30 ? "due" : "overdue";
+
+        var counts = Verdicts.ToDictionary(v => v, _ => 0);
+        var claims = new JsonArray();
+        foreach (var c in p.Claims)
+        {
+            double? target = c.Target ?? (c.Metric == "nroe" && !c.IsJudge ? rr : null);
+            var by = c.By ?? p.ReviewBy;
+            if (by is null && !c.IsJudge) notes.Add($"{p.Id} {c.Id}: no by and no reviewBy - the claim can never be REJECTED; record reviewBy");
+            var v = c.IsJudge ? new Verdict("JUDGE", null, null, "no mechanical metric: judge with cited evidence")
+                : PriceMetrics.Contains(c.Metric) ? PriceClaim(p, c.Metric!, c.Op!, target!.Value, c.Test!, by, asOf, series, bench)
+                : FundamentalsClaim(p, c.Metric!, c.Op!, target!.Value, by, asOf, fundDir, amend, funds, notes);
+            if (c.Target is null && target is not null) v = v with { Note = $"target defaulted to rr {target}; " + v.Note };
+            counts[v.Name]++;
+            claims.Add(new JsonObject
+            {
+                ["id"] = c.Id, ["text"] = c.Text, ["metric"] = c.Metric, ["op"] = c.Op, ["target"] = target,
+                ["by"] = by?.ToString("yyyy-MM-dd"), ["test"] = c.Test, ["verdict"] = v.Name,
+                ["evidence"] = new JsonObject { ["value"] = v.Value, ["date"] = v.Date?.ToString("yyyy-MM-dd"), ["note"] = v.Note },
+            });
+        }
+        var o = new JsonObject
+        {
+            ["id"] = p.Id, ["ticker"] = p.Ticker, ["action"] = p.Action, ["kind"] = p.Kind, ["file"] = p.File,
+            ["madeAt"] = p.MadeAt.ToString("yyyy-MM-dd"), ["reviewBy"] = p.ReviewBy?.ToString("yyyy-MM-dd"), ["reviewStatus"] = reviewStatus,
+            ["daysElapsed"] = (int)(asOf - p.MadeAt).TotalDays,
+            ["priceAtCall"] = p.PriceAtCall, ["priceNow"] = now?.c, ["priceNowDate"] = now?.t.ToString("yyyy-MM-dd"), ["totalReturn"] = Out.R(totalReturn),
+            ["benchmark"] = p.Benchmark, ["benchmarkAtCall"] = p.BenchmarkAtCall, ["benchmarkNow"] = benchNow?.c,
+            ["benchmarkReturn"] = Out.R(benchReturn), ["excessReturn"] = Out.R(excess),
+            ["maxDrawdown"] = Out.R(mdd), ["bestClose"] = Close(best), ["worstClose"] = Close(worst),
+            ["claims"] = claims,
+            ["summary"] = new JsonObject(Verdicts.Select(x => KeyValuePair.Create(x.ToLowerInvariant(), (JsonNode?)counts[x]))),
+        };
+        return (o, counts);
+    }
+
+    static bool Met(double v, string op, double target) => op switch
+    {
+        "ge" => v >= target, "gt" => v > target, "le" => v <= target, "lt" => v < target,
+        _ => Math.Abs(v - target) <= 1e-9 * Math.Max(1, Math.Abs(target)),
+    };
+
+    // Price and returns over [madeAt, min(by, asOf)]. touch: met at any close (the first such close is the evidence).
+    // at: the value at the last close on or before by, decided only once by has passed.
+    static Verdict PriceClaim(Prediction p, string metric, string op, double target, string test, DateTime? by, DateTime asOf,
+        List<(DateTime t, double c)> series, List<(DateTime t, double c)> bench)
+    {
+        if (series.Count == 0) return new("INCONCLUSIVE", null, null, $"no dated bars for {p.Ticker}");
+        if (metric == "excessReturn" && bench.Count == 0)
+            return new("INCONCLUSIVE", null, null, p.Benchmark is null || p.BenchmarkAtCall is null ? "no benchmark and benchmarkAtCall in the prediction" : $"no dated bars for benchmark {p.Benchmark}");
+        bool passed = by is { } b0 && b0 < asOf;
+        var end = passed ? by!.Value : asOf;
+        double? Value(DateTime t, double c) => metric switch
+        {
+            "price" => c,
+            "totalReturn" => c / p.PriceAtCall - 1,
+            _ => At(bench, t) is { } bc ? (c / p.PriceAtCall - 1) - (bc.c / p.BenchmarkAtCall!.Value - 1) : null,
+        };
+        double Shown(double v) => metric == "price" ? v : Out.R(v)!.Value;
+
+        if (test == "at")
+        {
+            if (At(series, end) is not { } x || x.t < p.MadeAt)
+                return passed ? new("INCONCLUSIVE", null, null, $"no bars for {p.Ticker} between madeAt and {by:yyyy-MM-dd}")
+                    : new("PENDING", null, null, "at-deadline test: no close since madeAt yet");
+            if (Value(x.t, x.c) is not { } av) return new("INCONCLUSIVE", null, null, $"no {p.Benchmark} close on or before {x.t:yyyy-MM-dd}");
+            if (!passed)
+                return new("PENDING", Shown(av), x.t, by is { } b1 ? $"at-deadline test: latest close; decided at the last close on or before {b1:yyyy-MM-dd}"
+                    : "at-deadline test with no by and no reviewBy: stays PENDING");
+            return Stale(Shown(av), x.t, by!.Value)
+                ?? new(Met(av, op, target) ? "SUPPORTED" : "REJECTED", Shown(av), x.t, $"at-deadline test: value at the last close on or before {by:yyyy-MM-dd}");
+        }
+
+        (double v, DateTime t)? lastSeen = null;
+        foreach (var (t, c) in series)
+        {
+            if (t < p.MadeAt || t > end) continue;
+            if (Value(t, c) is not { } val) continue;
+            if (Met(val, op, target)) return new("SUPPORTED", Shown(val), t, $"touch test: first close meeting {metric} {op} {target}");
+            lastSeen = (Shown(val), t);
+        }
+        if (passed)
+            return lastSeen is { } ls ? Stale(ls.v, ls.t, by!.Value) ?? new("REJECTED", ls.v, ls.t, $"touch test: never met by {by:yyyy-MM-dd}; value at the last close on or before it")
+                : new("INCONCLUSIVE", null, null, $"no bars for {p.Ticker} between madeAt and {by:yyyy-MM-dd}");
+        return new("PENDING", lastSeen?.v, lastSeen?.t, "touch test: not met yet; latest close");
+    }
+
+    // INCONCLUSIVE when the close that would decide a claim is too old for the decision date (bars that end early).
+    static Verdict? Stale(double value, DateTime t, DateTime decided) =>
+        (decided.Date - t.Date).TotalDays > MaxStaleDays
+            ? new("INCONCLUSIVE", value, t, $"latest close {t:yyyy-MM-dd} is more than {MaxStaleDays} days before {decided:yyyy-MM-dd}: bars too old to decide")
+            : null;
+
+    // Fundamentals field or nroe: the latest fiscal year ending after madeAt (and by `by`) in --fundamentals/<T>.fundamentals.json.
+    // Point in time by fiscal-year end (not filing date), so the touch/at test does not apply.
+    static Verdict FundamentalsClaim(Prediction p, string metric, string op, double target, DateTime? by, DateTime asOf, string? fundDir,
+        (bool off, string? arg) amend, Dictionary<string, (Fundamentals? f, string path, string? error)> funds, List<string> notes)
+    {
+        if (fundDir is null) return new("INCONCLUSIVE", null, null, "no --fundamentals directory given");
+        if (!funds.TryGetValue(p.Ticker, out var fe))
+        {
+            var path = Path.Combine(fundDir, $"{p.Ticker}.fundamentals.json");
+            if (!File.Exists(path)) fe = (null, path, $"{path} not found");
+            else
+            {
+                try
+                {
+                    var f = Fundamentals.Load(path);
+                    if (!amend.off && Amendments.PathFor(path, f.Ticker, amend.arg) is { } ap)
+                    {
+                        var doc = Amendments.Load(ap);
+                        if (amend.arg is null || Directory.Exists(amend.arg) || Amendments.For(doc, f)) Amendments.Apply(f, doc);
+                    }
+                    if (f.Amendments.Count > 0) notes.Add($"{path}: {Amendments.Warning(f)}");
+                    fe = (f, path, null);
+                }
+                catch (Exception ex) when (ex is not UsageException) { fe = (null, path, ex is RefusalException ? ex.Message : $"{path}: {Kit.Describe(ex)}"); }
+            }
+            funds[p.Ticker] = fe;
+        }
+        if (fe.f is not { } fd) return new("INCONCLUSIVE", null, null, fe.error);
+        bool passed = by is { } b0 && b0 < asOf;
+        int idx = fd.Years.FindLastIndex(y => y.End is { } e && e > p.MadeAt && (by is null || e <= by));
+        if (idx < 0)
+            return passed ? new("INCONCLUSIVE", null, null, $"no fiscal year ending after {p.MadeAt:yyyy-MM-dd} and by {by:yyyy-MM-dd} in {fe.path}")
+                : new("PENDING", null, null, $"no fiscal year ending after {p.MadeAt:yyyy-MM-dd} in {fe.path} yet");
+        var yr = fd.Years[idx];
+        double? value = metric == "nroe" ? Out.R(Analytics.PerYear(fd, true)[idx].Nroe) : yr[metric];
+        if (value is not { } val) return new("INCONCLUSIVE", null, yr.End, $"{metric} not available for FY{yr.Fy} in {fe.path}");
+        var raw = metric == "nroe" ? Analytics.PerYear(fd, true)[idx].Nroe!.Value : val;
+        var src = $"FY{yr.Fy} in {fe.path}";
+        if (Met(raw, op, target)) return new("SUPPORTED", val, yr.End, src);
+        return passed ? new("REJECTED", val, yr.End, src) : new("PENDING", val, yr.End, src + "; not met yet, a later fiscal year before the deadline may change it");
+    }
+
+    static List<(DateTime t, double c)> Dated(Dictionary<string, List<(DateTime t, double c)>> bars, string symbol) =>
+        bars.TryGetValue(symbol, out var s) ? s.Where(x => x.t.Year > 1900).ToList() : [];
+
+    static (DateTime t, double c)? At(List<(DateTime t, double c)> s, DateTime d)
+    {
+        (DateTime t, double c)? r = null;
+        foreach (var x in s) { if (x.t > d) break; r = x; }
+        return r;
+    }
+
+    static Prediction Load(string path)
+    {
+        JsonNode? n;
+        try { n = JsonNode.Parse(File.ReadAllText(path)); }
+        catch (JsonException ex) { throw new UsageException($"{path}: invalid JSON ({ex.Message})"); }
+        if (n is not JsonObject o) throw new UsageException($"{path}: expected a prediction object (see shared/templates/prediction.example.json)");
+        string Req(JsonObject x, string where, string k) => J.Str(x[k])?.Trim() is { Length: > 0 } v ? v : throw new UsageException($"{where}: \"{k}\" is required");
+        string? Opt(JsonObject x, string k) => J.Str(x[k])?.Trim() is { Length: > 0 } v ? v : null;
+        DateTime Day(string where, string k, string v) =>
+            DateTime.TryParse(v, CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal | DateTimeStyles.AssumeUniversal, out var d) ? d.Date
+            : throw new UsageException($"{where}: \"{k}\" '{v}' is not a date (use yyyy-MM-dd)");
+        double? Positive(string k) => o[k] is null ? null
+            : J.Num(o[k]) is { } v && double.IsFinite(v) && v > 0 ? v : throw new UsageException($"{path}: \"{k}\" must be a positive number");
+
+        var id = Req(o, path, "id");
+        var ticker = Req(o, path, "ticker").ToUpperInvariant();
+        var madeAt = Day(path, "madeAt", Req(o, path, "madeAt"));
+        var priceAtCall = Positive("priceAtCall") ?? throw new UsageException($"{path}: \"priceAtCall\" is required");
+        var reviewBy = Opt(o, "reviewBy") is { } rbs ? Day(path, "reviewBy", rbs) : (DateTime?)null;
+        if (o["claims"] is not JsonArray arr) throw new UsageException($"{path}: \"claims\" must be an array");
+        var claims = new List<Claim>();
+        for (int i = 0; i < arr.Count; i++)
+        {
+            var where = $"{path}: claims[{i}]";
+            if (arr[i] is not JsonObject c) throw new UsageException($"{where} must be an object");
+            var cid = Req(c, where, "id");
+            where = $"{path}: claims[{i}] ({cid})";
+            var text = Req(c, where, "text");
+            var metric = Opt(c, "metric");
+            var by = Opt(c, "by") is { } bys ? Day(where, "by", bys) : (DateTime?)null;
+            if (metric is null or "text") { claims.Add(new Claim(cid, text, metric, null, null, by, null)); continue; }
+            if (!PriceMetrics.Contains(metric) && metric != "nroe" && !K.All.Contains(metric))
+                throw new UsageException($"{where}: \"metric\" '{metric}' is not price, totalReturn, excessReturn, nroe, a fundamentals field or text");
+            var op = Opt(c, "op");
+            if (op is null || !Ops.Contains(op)) throw new UsageException($"{where}: \"op\" must be ge, gt, le, lt or eq");
+            double? target = c["target"] is null ? null : J.Num(c["target"]) ?? throw new UsageException($"{where}: \"target\" '{c["target"]}' is not a number");
+            if (target is null && metric != "nroe") throw new UsageException($"{where}: \"target\" is required for metric {metric}");
+            var test = Opt(c, "test");
+            if (test is not null && !Tests.Contains(test)) throw new UsageException($"{where}: \"test\" must be touch or at");
+            if (PriceMetrics.Contains(metric)) test ??= DefaultTest(metric, op);
+            else if (test is not null)
+                throw new UsageException($"{where}: \"test\" applies to price, totalReturn and excessReturn only (fundamentals claims use the fiscal year by the deadline)");
+            claims.Add(new Claim(cid, text, metric, op, target, by, test));
+        }
+        return new Prediction(path, id, ticker, Opt(o, "action"), Opt(o, "kind"), madeAt, reviewBy, priceAtCall,
+            Opt(o, "benchmark")?.ToUpperInvariant(), Positive("benchmarkAtCall"), claims);
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
 // portfolio: diversification audit + band rebalancing proposal
 // ---------------------------------------------------------------------------------------------
 
@@ -1343,7 +2263,7 @@ static class Portfolio
         bool tilt = J.Bool(st?["tiltByScore"], "tiltByScore") ?? false;
         string benchmark = J.Str(st?["benchmark"]) ?? "SPY";
         string account = (J.Str(doc["accountType"]) ?? "taxable").ToLowerInvariant();
-        var asOf = J.Str(doc["asOf"]) is { } ao ? DateTime.Parse(ao, CultureInfo.InvariantCulture) : DateTime.UtcNow.Date;
+        var asOf = J.Str(doc["asOf"]) is { } ao ? J.UtcDate(ao) : DateTime.UtcNow.Date;
         var inputWarnings = new List<string>();
         double cash = J.Num(doc["cash"]) ?? 0;
         if (J.Num(doc["cash"]) is null) inputWarnings.Add("cash not supplied: assumed 0");
@@ -1493,10 +2413,16 @@ static class Portfolio
         if (keep.Count > 0 && 1.0 / keep.Count > cap)
             warnings.Add($"with {keep.Count} names equal weight is {1.0 / keep.Count:P1}, above the {cap:P1} cap - add names (run value-candidate-screener) rather than forcing sales to cash");
 
-        var lossSales = (doc["lossSales"] as JsonArray)?.Select(x => (sym: J.Str(x!["symbol"])!.ToUpperInvariant(), date: DateTime.Parse(J.Str(x["date"])!, CultureInfo.InvariantCulture))).ToList() ?? [];
-        var recentBuys = (doc["recentBuys"] as JsonArray)?.Select(x => (sym: J.Str(x!["symbol"])!.ToUpperInvariant(), date: DateTime.Parse(J.Str(x["date"])!, CultureInfo.InvariantCulture))).ToList() ?? [];
+        var lossSales = (doc["lossSales"] as JsonArray)?.Select(x => (sym: J.Str(x!["symbol"])!.ToUpperInvariant(), date: J.UtcDate(J.Str(x["date"])!))).ToList() ?? [];
+        var recentBuys = (doc["recentBuys"] as JsonArray)?.Select(x => (sym: J.Str(x!["symbol"])!.ToUpperInvariant(), date: J.UtcDate(J.Str(x["date"])!))).ToList() ?? [];
         double cashAvail = cash - total * cashReserve;
         var hBy = holdings.ToDictionary(h => h.Symbol);
+
+        // Wash-sale window (IRS): a loss sale is disallowed if the same security is bought within 30 days before or after it.
+        // Selling at a loss today: purchases in the 30 days up to asOf are a risk (later purchases are covered by the
+        // "do not repurchase for 31 days" note). Buying today: loss sales in the 30 days up to asOf are a risk.
+        // Entries dated after asOf have not happened yet and are ignored.
+        bool InLast30Days(DateTime d) => (asOf - d).TotalDays is >= 0 and <= 30;
 
         JsonObject Trade(Holding h, string side, double notional, string reason)
         {
@@ -1513,11 +2439,11 @@ static class Portfolio
                 var gainOnSale = (h.Mv - cb) * notional / h.Mv;
                 t["estRealizedGain"] = Math.Round(gainOnSale, 2);
                 if (account == "taxable" && gainOnSale > 0) notes.Add("realizes a gain: in a taxable account prefer high-basis / long-term lots, or widen the band for this name");
-                if (gainOnSale < 0 && recentBuys.Any(b => b.sym == h.Symbol && Math.Abs((asOf - b.date).TotalDays) <= 30))
+                if (gainOnSale < 0 && recentBuys.Any(b => b.sym == h.Symbol && InLast30Days(b.date)))
                     notes.Add("WASH SALE RISK: loss sale within 30 days of a purchase of the same security - loss may be disallowed");
                 if (gainOnSale < 0) notes.Add("loss sale: do not repurchase (any account, incl. IRA) for 31 days");
             }
-            if (side == "buy" && lossSales.FirstOrDefault(s => s.sym == h.Symbol && (asOf - s.date).TotalDays <= 30) is { sym: not null } ls)
+            if (side == "buy" && lossSales.FirstOrDefault(s => s.sym == h.Symbol && InLast30Days(s.date)) is { sym: not null } ls)
                 { notes.Add($"WASH SALE RISK: sold at a loss on {ls.date:yyyy-MM-dd}; defer buy until {ls.date.AddDays(31):yyyy-MM-dd}"); t["deferUntil"] = ls.date.AddDays(31).ToString("yyyy-MM-dd"); }
             t["taxNotes"] = new JsonArray(notes.Select(x => (JsonNode?)x).ToArray());
             return t;
@@ -1671,15 +2597,17 @@ static class AlpacaBars
                         + (string.IsNullOrEmpty(token) ? "" : $"&page_token={Uri.EscapeDataString(token)}");
                 using var resp = await http.GetAsync(url);
                 requests++;
-                if ((int)resp.StatusCode == 429)
+                int status = (int)resp.StatusCode;
+                if (status == 429 || status >= 500)
                 {
-                    if (++retries > 5) throw new RefusalException("Alpaca rate limit (429) persisted after 5 retries");
-                    await Task.Delay(3000 * retries);
+                    if (++retries > 5) throw new HttpRequestException($"Alpaca returned {status} after 5 retries: {await resp.Content.ReadAsStringAsync()}");
+                    await Kit.RetryDelay(3.0 * retries);
                     token ??= ""; // keep the loop alive for a first-page retry
                     continue;
                 }
                 retries = 0;
-                if (!resp.IsSuccessStatusCode) throw new RefusalException($"Alpaca returned {(int)resp.StatusCode}: {await resp.Content.ReadAsStringAsync()}");
+                // bad keys, bad symbol, plan limits: an error, not a refusal for missing data
+                if (!resp.IsSuccessStatusCode) throw new HttpRequestException($"Alpaca returned {status}: {await resp.Content.ReadAsStringAsync()}");
                 var doc = JsonNode.Parse(await resp.Content.ReadAsStringAsync())!;
                 foreach (var kv in doc["bars"]?.AsObject() ?? new JsonObject())
                 {

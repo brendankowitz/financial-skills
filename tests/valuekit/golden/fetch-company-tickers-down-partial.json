@@ -1,0 +1,31 @@
+{
+  "status": "partial",
+  "outDir": "work",
+  "ok": 1,
+  "requested": 3,
+  "results": [
+    {
+      "ticker": "KO",
+      "status": "ok",
+      "source": "data-branch",
+      "file": "work/KO.fundamentals.json",
+      "years": 10,
+      "notes": [
+        "unusualItems is not available from XBRL: review the 10-K (or news) and set after-tax unusual gains (+) / losses (-) per year before trusting NROE.",
+        "totalDebt excludes operating-lease liabilities."
+      ]
+    },
+    {
+      "ticker": "MSFT",
+      "status": "error",
+      "reason": "EDGAR unavailable: HttpRequestException: SEC returned HTTP 503 for {VALUEKIT_SEC_URL}/files/company_tickers.json",
+      "dataBranch": "not on data branch (404)"
+    },
+    {
+      "ticker": "SNA",
+      "status": "error",
+      "reason": "EDGAR unavailable: HttpRequestException: SEC returned HTTP 503 for {VALUEKIT_SEC_URL}/files/company_tickers.json",
+      "dataBranch": "not on data branch (404)"
+    }
+  ]
+}

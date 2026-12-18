@@ -1,0 +1,297 @@
+{
+  "asOf": "2026-07-15",
+  "predictions": [
+    {
+      "id": "KO-2026-01-05-a1",
+      "ticker": "KO",
+      "action": "BUY",
+      "kind": "evaluate",
+      "file": "{fx}/retro/predictions/KO-2026-01-05-a1.json",
+      "madeAt": "2026-01-05",
+      "reviewBy": "2026-06-01",
+      "reviewStatus": "overdue",
+      "daysElapsed": 191,
+      "priceAtCall": 60,
+      "priceNow": 69,
+      "priceNowDate": "2026-07-01",
+      "totalReturn": 0.15,
+      "benchmark": "SPY",
+      "benchmarkAtCall": 500,
+      "benchmarkNow": 550,
+      "benchmarkReturn": 0.1,
+      "excessReturn": 0.05,
+      "maxDrawdown": 0.1,
+      "bestClose": {
+        "value": 72,
+        "date": "2026-06-01"
+      },
+      "worstClose": {
+        "value": 54,
+        "date": "2026-03-02"
+      },
+      "claims": [
+        {
+          "id": "c1",
+          "text": "Price reaches 70",
+          "metric": "price",
+          "op": "ge",
+          "target": 70,
+          "by": "2026-12-31",
+          "test": "touch",
+          "verdict": "SUPPORTED",
+          "evidence": {
+            "value": 72,
+            "date": "2026-06-01",
+            "note": "touch test: first close meeting price ge 70"
+          }
+        },
+        {
+          "id": "c2",
+          "text": "Price reaches 80 by mid-year",
+          "metric": "price",
+          "op": "ge",
+          "target": 80,
+          "by": "2026-06-05",
+          "test": "touch",
+          "verdict": "REJECTED",
+          "evidence": {
+            "value": 72,
+            "date": "2026-06-01",
+            "note": "touch test: never met by 2026-06-05; value at the last close on or before it"
+          }
+        },
+        {
+          "id": "c3",
+          "text": "Total return of 30%",
+          "metric": "totalReturn",
+          "op": "ge",
+          "target": 0.3,
+          "by": "2026-12-31",
+          "test": "at",
+          "verdict": "PENDING",
+          "evidence": {
+            "value": 0.15,
+            "date": "2026-07-01",
+            "note": "at-deadline test: latest close; decided at the last close on or before 2026-12-31"
+          }
+        },
+        {
+          "id": "c4",
+          "text": "Beats SPY by more than 8 points",
+          "metric": "excessReturn",
+          "op": "gt",
+          "target": 0.08,
+          "by": "2026-12-31",
+          "test": "at",
+          "verdict": "PENDING",
+          "evidence": {
+            "value": 0.05,
+            "date": "2026-07-01",
+            "note": "at-deadline test: latest close; decided at the last close on or before 2026-12-31"
+          }
+        },
+        {
+          "id": "c5",
+          "text": "Dividend is not cut (judged from filings)",
+          "metric": "text",
+          "op": null,
+          "target": null,
+          "by": "2026-12-31",
+          "test": null,
+          "verdict": "JUDGE",
+          "evidence": {
+            "value": null,
+            "date": null,
+            "note": "no mechanical metric: judge with cited evidence"
+          }
+        },
+        {
+          "id": "c6",
+          "text": "NROE stays above RR in the next 10-K",
+          "metric": "nroe",
+          "op": "gt",
+          "target": 0.1,
+          "by": "2027-03-31",
+          "test": null,
+          "verdict": "PENDING",
+          "evidence": {
+            "value": 0.1,
+            "date": "2026-06-30",
+            "note": "target defaulted to rr 0.1; FY2026 in {fx}/retro/fundamentals/KO.fundamentals.json; not met yet, a later fiscal year before the deadline may change it"
+          }
+        }
+      ],
+      "summary": {
+        "supported": 1,
+        "rejected": 1,
+        "pending": 3,
+        "inconclusive": 0,
+        "judge": 1
+      }
+    },
+    {
+      "id": "KO-2026-03-02-s1",
+      "ticker": "KO",
+      "action": "SELL",
+      "kind": "evaluate",
+      "file": "{fx}/retro/predictions/KO-2026-03-02-s1.json",
+      "madeAt": "2026-03-02",
+      "reviewBy": "2026-12-31",
+      "reviewStatus": "not-yet",
+      "daysElapsed": 135,
+      "priceAtCall": 54,
+      "priceNow": 69,
+      "priceNowDate": "2026-07-01",
+      "totalReturn": 0.2778,
+      "benchmark": null,
+      "benchmarkAtCall": null,
+      "benchmarkNow": null,
+      "benchmarkReturn": null,
+      "excessReturn": null,
+      "maxDrawdown": 0.0417,
+      "bestClose": {
+        "value": 72,
+        "date": "2026-06-01"
+      },
+      "worstClose": {
+        "value": 54,
+        "date": "2026-03-02"
+      },
+      "claims": [
+        {
+          "id": "c1",
+          "text": "Falls to 50 within two months",
+          "metric": "price",
+          "op": "le",
+          "target": 50,
+          "by": "2026-05-01",
+          "test": "at",
+          "verdict": "REJECTED",
+          "evidence": {
+            "value": 66,
+            "date": "2026-05-01",
+            "note": "at-deadline test: value at the last close on or before 2026-05-01"
+          }
+        },
+        {
+          "id": "c2",
+          "text": "Underperforms the market",
+          "metric": "excessReturn",
+          "op": "lt",
+          "target": 0,
+          "by": "2026-12-31",
+          "test": "at",
+          "verdict": "INCONCLUSIVE",
+          "evidence": {
+            "value": null,
+            "date": null,
+            "note": "no benchmark and benchmarkAtCall in the prediction"
+          }
+        }
+      ],
+      "summary": {
+        "supported": 0,
+        "rejected": 1,
+        "pending": 0,
+        "inconclusive": 1,
+        "judge": 0
+      }
+    },
+    {
+      "id": "MSFT-2026-06-01-w1",
+      "ticker": "MSFT",
+      "action": "WATCH",
+      "kind": "screen",
+      "file": "{fx}/retro/predictions/MSFT-2026-06-01-w1.json",
+      "madeAt": "2026-06-01",
+      "reviewBy": "2026-07-10",
+      "reviewStatus": "due",
+      "daysElapsed": 44,
+      "priceAtCall": 400,
+      "priceNow": null,
+      "priceNowDate": null,
+      "totalReturn": null,
+      "benchmark": null,
+      "benchmarkAtCall": null,
+      "benchmarkNow": null,
+      "benchmarkReturn": null,
+      "excessReturn": null,
+      "maxDrawdown": null,
+      "bestClose": null,
+      "worstClose": null,
+      "claims": [
+        {
+          "id": "c1",
+          "text": "Stays above 1",
+          "metric": "price",
+          "op": "ge",
+          "target": 1,
+          "by": "2026-07-10",
+          "test": "touch",
+          "verdict": "INCONCLUSIVE",
+          "evidence": {
+            "value": null,
+            "date": null,
+            "note": "no dated bars for MSFT"
+          }
+        }
+      ],
+      "summary": {
+        "supported": 0,
+        "rejected": 0,
+        "pending": 0,
+        "inconclusive": 1,
+        "judge": 0
+      }
+    }
+  ],
+  "totals": {
+    "predictions": 3,
+    "supported": 1,
+    "rejected": 2,
+    "pending": 3,
+    "inconclusive": 2,
+    "judge": 1,
+    "hitRate": 0.3333,
+    "byAction": {
+      "BUY": {
+        "predictions": 1,
+        "supported": 1,
+        "rejected": 1,
+        "pending": 3,
+        "inconclusive": 0,
+        "judge": 1,
+        "hitRate": 0.5
+      },
+      "SELL": {
+        "predictions": 1,
+        "supported": 0,
+        "rejected": 1,
+        "pending": 0,
+        "inconclusive": 1,
+        "judge": 0,
+        "hitRate": 0
+      },
+      "WATCH": {
+        "predictions": 1,
+        "supported": 0,
+        "rejected": 0,
+        "pending": 0,
+        "inconclusive": 1,
+        "judge": 0,
+        "hitRate": null
+      }
+    }
+  },
+  "notes": [
+    "price-only returns: dividends are not included (totalReturn = priceNow / priceAtCall - 1)",
+    "prices are the last close on or before each date in the supplied bars; bars without timestamps are ignored",
+    "maxDrawdown runs from priceAtCall through every close since madeAt",
+    "reviewStatus: not-yet before reviewBy, due up to 30 days after it, overdue later",
+    "claims without a mechanical metric get verdict JUDGE: the agent judges them, citing evidence",
+    "test touch: met at any close from madeAt to min(by, asOf), the first such close is the evidence; test at: the value at the last close on or before by, decided only once by has passed (PENDING before); default touch for price ge/gt, at for everything else",
+    "fundamentals claims use the latest fiscal year ending after madeAt and on or before by (fiscal-year end, not filing date)",
+    "MSFT-2026-06-01-w1: no dated bars for MSFT - price and return claims are INCONCLUSIVE"
+  ],
+  "disclaimer": "A measurement of past calls for learning, not advice. hitRate = supported / (supported + rejected) mechanical claims."
+}

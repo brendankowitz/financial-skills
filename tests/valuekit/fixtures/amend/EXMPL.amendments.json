@@ -1,0 +1,8 @@
+{
+  "ticker": "EXMPL",
+  "amendments": [
+    {"fy": "2024", "field": "unusualItems", "value": -8.5,
+     "source": "EXMPL 10-K FY2024 note 9 (illustrative)", "date": "2026-12-18",
+     "note": "after-tax restructuring charge, one-off: added back to normalised earnings", "by": "agent"}
+  ]
+}

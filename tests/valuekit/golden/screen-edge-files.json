@@ -1,0 +1,74 @@
+{
+  "rrDefault": 0.1,
+  "priceBand": 0.15,
+  "notes": [
+    "rr not supplied: defaulted to 10% (plugin fallback, below McNiven's 12-16% range)"
+  ],
+  "counts": {
+    "screened": 2,
+    "shortlist": 2,
+    "watchlist": 0,
+    "rejected": 0,
+    "outOfMethod": 0,
+    "stale": 0
+  },
+  "results": [
+    {
+      "ticker": "EXMPL",
+      "name": "Example Industries Inc (illustrative, not a real company)",
+      "rr": 0.1,
+      "price": 20,
+      "metricUsed": "ROIC (fallback: equity too small/negative for NROE)",
+      "medianReturn5y": 0.8266,
+      "cv": 0.0764,
+      "yearsAboveRr": "5/5",
+      "piotroskiF": 6,
+      "altmanZ": 2.94,
+      "beneishM": -2.49,
+      "netDebtToFcf": 0.54,
+      "stockVal": 125.19,
+      "marginOfSafety": 0.8402,
+      "earningsYield": 0.1751,
+      "returnOnCapital": 0.4235,
+      "status": "shortlist",
+      "rankKey": 0.610546,
+      "reasons": [],
+      "warnings": [
+        "seasoning not checked: 'accn' (accession of the first 10-K reporting the year) is missing for FY2021, FY2022, FY2023, FY2024, FY2025 - re-fetch with `valuekit edgar` or fill it from the filings",
+        "equity/assets <= 10% or negative: StockVal unreliable, ROIC fallback used",
+        "Piotroski F 6 < 7",
+        "Altman Z 2.94 in grey zone"
+      ],
+      "greenblattRank": 2
+    },
+    {
+      "ticker": "NOPAY",
+      "name": "Example Industries Inc (illustrative, not a real company)",
+      "rr": 0.1,
+      "price": 20,
+      "metricUsed": "NROE",
+      "medianReturn5y": 0.2315,
+      "cv": 0.0294,
+      "yearsAboveRr": "5/5",
+      "piotroskiF": 6,
+      "altmanZ": 2.94,
+      "beneishM": -2.49,
+      "netDebtToFcf": 0.54,
+      "stockVal": 67.43,
+      "marginOfSafety": 0.7034,
+      "earningsYield": 0.1751,
+      "returnOnCapital": 0.4235,
+      "status": "shortlist",
+      "rankKey": 0.092462,
+      "reasons": [],
+      "warnings": [
+        "seasoning not checked: 'accn' (accession of the first 10-K reporting the year) is missing for FY2021, FY2022, FY2023, FY2024, FY2025 - re-fetch with `valuekit edgar` or fill it from the filings",
+        "Piotroski F 6 < 7",
+        "Altman Z 2.94 in grey zone",
+        "no dividend/buyback data: payout assumed 0, which inflates StockVal"
+      ],
+      "greenblattRank": 4
+    }
+  ],
+  "disclaimer": "Screen output is a research shortlist, not a recommendation. Gate thresholds other than NROE > RR are mainstream fallbacks, not McNiven's own rules."
+}

@@ -1,0 +1,1 @@
+{"_alpaca_mcp_security":{"trust":"untrusted_tool_output","tool_name":"get_stock_snapshot"},"data":{"AAPL":{"latestTrade":{"p":328.29}},"SNA":{"latestTrade":{"p":339.18}},"JNJ":{"latestTrade":{"p":252.99}},"MSFT":{"latestTrade":{"p":439.64}},"KO":{"latestTrade":{"p":92.815}}}}

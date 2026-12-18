@@ -1,0 +1,31 @@
+{
+  "inputs": {
+    "equityPerShare": 10,
+    "apc": 0.2,
+    "rr": 0.1,
+    "payout": 0.5,
+    "d": 0.1,
+    "ri": 0.1,
+    "grossUp": 1
+  },
+  "value": 30,
+  "valueToEquity": 3,
+  "priceGapPct": 0.2,
+  "impliedReturn": 0.1117,
+  "impliedReturnNote": null,
+  "rrSensitivity": [
+    {
+      "rr": 0.08,
+      "value": 43.75
+    },
+    {
+      "rr": 0.1,
+      "value": 30
+    },
+    {
+      "rr": 0.12,
+      "value": 22.22
+    }
+  ],
+  "rule": "APC > RR: worth more than book equity"
+}

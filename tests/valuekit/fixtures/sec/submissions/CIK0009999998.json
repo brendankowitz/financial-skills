@@ -1,0 +1,10 @@
+{
+ "cik": "0009999998",
+ "name": "FAKE NO TEN-K CORP (synthetic)",
+ "sic": "3570",
+ "sicDescription": "Computer & office equipment",
+ "tickers": [
+  "FAKEN"
+ ],
+ "fiscalYearEnd": "1231"
+}

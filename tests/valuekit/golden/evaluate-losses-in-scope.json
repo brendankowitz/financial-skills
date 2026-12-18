@@ -1,0 +1,248 @@
+{
+  "ticker": "LOSS3",
+  "name": "",
+  "asOf": "2026-12-18",
+  "price": 20,
+  "latestFiscalYearEnd": "2025-12-31",
+  "dataSource": "",
+  "dataFetchedAt": null,
+  "rating": "SELL",
+  "ratingReasons": [
+    "NROE below RR for 2 consecutive years: McNiven's value test fails"
+  ],
+  "communityBandRating": "n/a",
+  "score": 0.9,
+  "confidence": {
+    "value": 31.8,
+    "grade": "Very Low",
+    "requiredDiscountForBuy": null,
+    "premiumForSell": 0.75,
+    "components": {
+      "dataCompleteness": 0.17,
+      "nroeStability": 0,
+      "modelAgreement": 0.5,
+      "newsCertainty": 0.6
+    },
+    "meaning": "confidence in model inputs, not the probability that the rating is right"
+  },
+  "valuation": {
+    "method": "StockVal (McNiven)",
+    "equityPerShare": 9,
+    "rr": 0.1,
+    "payoutMedian": 0,
+    "payoutIncludesBuybacks": true,
+    "returnsMetric": "NROE",
+    "nroeMedian5y": -0.0127,
+    "nroeLatest": -0.0645,
+    "nroeCv": 4.9121,
+    "nroeTrendPerYear": -0.0463,
+    "scenarios": {
+      "bear": {
+        "apc": 0,
+        "rr": 0.12,
+        "value": 0,
+        "vsPrice": -1
+      },
+      "base": {
+        "apc": -0.0386,
+        "rr": 0.1,
+        "value": 0,
+        "vsPrice": -1,
+        "apcSource": "median haircut toward latest (falling NROE)"
+      },
+      "bull": {
+        "apc": -0.0127,
+        "rr": 0.09,
+        "value": 0,
+        "vsPrice": -1
+      }
+    },
+    "baseValueUsed": 0,
+    "upsidePct": -1,
+    "baseGapPct": -1,
+    "downsidePct": -1,
+    "priceRiskDownsidePct": null,
+    "marginOfSafety": null,
+    "impliedReturn": null,
+    "impliedReturnNote": "undefined: no positive capital base or APC",
+    "rrSensitivity": [
+      {
+        "rr": 0.08,
+        "value": 0
+      },
+      {
+        "rr": 0.1,
+        "value": 0
+      },
+      {
+        "rr": 0.12,
+        "value": 0
+      }
+    ]
+  },
+  "crossChecks": {
+    "ownerEarningsDcf": null,
+    "dcfStartingGrowth": 0,
+    "fcfPerShare": null,
+    "reverseDcfImpliedGrowth": null,
+    "multiplesValue": null
+  },
+  "subScores": [
+    {
+      "name": "profitabilityVsHurdle",
+      "weight": 20,
+      "score": 0,
+      "evidence": "5y median NROE -1.3% vs RR 10.0% (spread -11.3 pts), CV 4.91"
+    },
+    {
+      "name": "valuationMarginOfSafety",
+      "weight": 20,
+      "score": 0,
+      "evidence": "no positive base value"
+    },
+    {
+      "name": "businessQualityMoat",
+      "weight": 15,
+      "score": 0,
+      "evidence": "NROE > RR in 0/4 years; moat n/a/5, runway n/a/5"
+    },
+    {
+      "name": "financialStrength",
+      "weight": 15,
+      "score": null,
+      "evidence": "Piotroski n/a/9, Altman n/a (n/a), net debt/FCF n/a"
+    },
+    {
+      "name": "growthReinvestment",
+      "weight": 10,
+      "score": 5.7,
+      "evidence": "equity/share CAGR n/a, revenue CAGR n/a, sustainable growth -3.9%"
+    },
+    {
+      "name": "managementCapitalAllocation",
+      "weight": 10,
+      "score": null,
+      "evidence": "share count CAGR n/a; capital allocation n/a/5, management n/a/5"
+    },
+    {
+      "name": "newsCatalystSentiment",
+      "weight": 5,
+      "score": null,
+      "evidence": "no news input"
+    },
+    {
+      "name": "riskForensic",
+      "weight": 5,
+      "score": null,
+      "evidence": "Beneish M n/a, max drawdown n/a, volatility n/a"
+    }
+  ],
+  "forensics": {
+    "piotroskiF": null,
+    "piotroskiSignalsTested": 0,
+    "piotroskiSignals": {
+      "roaPositive": null,
+      "cfoPositive": null,
+      "roaImproving": null,
+      "accruals": null,
+      "leverageFalling": null,
+      "currentRatioRising": null,
+      "noDilution": null,
+      "grossMarginRising": null,
+      "assetTurnoverRising": null
+    },
+    "altmanZ": null,
+    "altmanZone": "n/a",
+    "beneishM": null,
+    "beneishParts": {
+      "DSRI": null,
+      "GMI": null,
+      "AQI": null,
+      "SGI": null,
+      "DEPI": null,
+      "SGAI": null,
+      "LVGI": null,
+      "TATA": null
+    }
+  },
+  "priceRisk": {
+    "annualVolatility": null,
+    "maxDrawdown": null,
+    "observations": 0,
+    "barsPerYear": 52
+  },
+  "history": [
+    {
+      "fy": "2022",
+      "nroe": 0.05,
+      "payout": 0,
+      "equityPerShare": null,
+      "roic": null,
+      "debtToEquity": null,
+      "interestCover": null,
+      "fcf": null,
+      "grossMargin": null,
+      "operatingMargin": null,
+      "revenue": null,
+      "netIncome": 5,
+      "unusualItems": null
+    },
+    {
+      "fy": "2023",
+      "nroe": 0.0392,
+      "payout": 0,
+      "equityPerShare": null,
+      "roic": null,
+      "debtToEquity": null,
+      "interestCover": null,
+      "fcf": null,
+      "grossMargin": null,
+      "operatingMargin": null,
+      "revenue": null,
+      "netIncome": 4,
+      "unusualItems": null
+    },
+    {
+      "fy": "2024",
+      "nroe": -0.08,
+      "payout": null,
+      "equityPerShare": null,
+      "roic": null,
+      "debtToEquity": null,
+      "interestCover": null,
+      "fcf": null,
+      "grossMargin": null,
+      "operatingMargin": null,
+      "revenue": null,
+      "netIncome": -8,
+      "unusualItems": null
+    },
+    {
+      "fy": "2025",
+      "nroe": -0.0645,
+      "payout": null,
+      "equityPerShare": null,
+      "roic": null,
+      "debtToEquity": null,
+      "interestCover": null,
+      "fcf": null,
+      "grossMargin": null,
+      "operatingMargin": null,
+      "revenue": null,
+      "netIncome": -6,
+      "unusualItems": null
+    }
+  ],
+  "flags": [],
+  "warnings": [
+    "only 4 years of data; McNiven's review period is 5",
+    "no unusual-item adjustments supplied: NROE equals reported ROE",
+    "missing core fields in the review period: revenue (FY2022, FY2023, FY2024, FY2025); operatingIncome (FY2022, FY2023, FY2024, FY2025); totalAssets (FY2022, FY2023, FY2024, FY2025); totalLiabilities (FY2022, FY2023, FY2024, FY2025); totalDebt (FY2022, FY2023, FY2024, FY2025); cash (FY2022, FY2023, FY2024, FY2025); cfo (FY2022, FY2023, FY2024, FY2025); capex (FY2022, FY2023, FY2024, FY2025); sharesDiluted (FY2022, FY2023, FY2024, FY2025) - affected metrics are omitted, not zero-filled",
+    "payout known for only 2 of 4 review years",
+    "fewer than two valuation models available: model agreement set to a neutral 0.5",
+    "insufficient balance-sheet data for Altman Z",
+    "Beneish: too many missing inputs: DSRI,GMI,AQI,SGI,DEPI,SGAI,LVGI,TATA",
+    "no price history supplied: volatility/drawdown omitted"
+  ],
+  "disclaimer": "Educational model output, not financial advice. Values are conditional on APC and RR assumptions and are highly sensitive to RR."
+}

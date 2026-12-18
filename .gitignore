@@ -425,5 +425,14 @@ FodyWeavers.xsd
 # Official VS Code C# Dev Kit Extension exclusion
 #*.lscache
 
-# value-investing skill working files (fundamentals, bars, reports)
+# value-investing skill scratch: launcher, setup log and any local SEC contact (`valuekit config --local`).
+# Never commit these. value-work/ itself is scratch too.
 value-work/
+value-work/.kit/
+
+# value-journal/ is the skills' workspace (research, ledger, predictions, retros, learnings). It is personal
+# research: repo-based agents commit it only if the user wants that. To keep it out of git, uncomment:
+# value-journal/
+
+# skill bundles built by tools/package_skills.py
+dist/

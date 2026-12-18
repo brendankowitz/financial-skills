@@ -1,0 +1,21 @@
+{
+  "status": "ok",
+  "outDir": "work",
+  "ok": 1,
+  "requested": 1,
+  "results": [
+    {
+      "ticker": "KO",
+      "status": "ok",
+      "source": "edgar",
+      "file": "work/KO.fundamentals.json",
+      "years": 10,
+      "notes": [
+        "fallback XBRL concept used: totalLiabilities<-assets minus total equity (FY2016, FY2017, FY2018, FY2019, FY2020, FY2021, FY2022, FY2023, FY2024, FY2025) - check comparability, e.g. basic vs diluted shares or equity incl. non-controlling interest",
+        "unusualItems is not available from XBRL: review the 10-K (or news) and set after-tax unusual gains (+) / losses (-) per year before trusting NROE.",
+        "totalDebt excludes operating-lease liabilities."
+      ],
+      "dataBranch": "no data branch configured (VALUEKIT_DATA_URL unset)"
+    }
+  ]
+}

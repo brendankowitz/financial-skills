@@ -1,0 +1,45 @@
+{
+ "cik": 9999998,
+ "entityName": "FAKE NO TEN-K CORP (synthetic)",
+ "facts": {
+  "us-gaap": {
+   "NetIncomeLoss": {
+    "label": "synthetic",
+    "units": {
+     "USD": [
+      {
+       "start": "2024-01-01",
+       "end": "2024-03-31",
+       "val": 30,
+       "accn": "0009999999-00-000050",
+       "form": "10-Q",
+       "filed": "2024-05-01"
+      },
+      {
+       "start": "2024-01-01",
+       "end": "2024-12-31",
+       "val": 100,
+       "accn": "0009999999-00-000051",
+       "form": "10-Q",
+       "filed": "2025-02-01"
+      }
+     ]
+    }
+   },
+   "Assets": {
+    "label": "synthetic",
+    "units": {
+     "USD": [
+      {
+       "end": "2024-12-31",
+       "val": 4000,
+       "accn": "0009999999-00-000052",
+       "form": "10-K",
+       "filed": "2025-02-01"
+      }
+     ]
+    }
+   }
+  }
+ }
+}

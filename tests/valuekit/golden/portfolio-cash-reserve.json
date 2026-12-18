@@ -1,0 +1,144 @@
+{
+  "asOf": "2026-12-18",
+  "accountType": "taxable",
+  "totals": {
+    "invested": 2000,
+    "cash": 2000,
+    "cashPct": 0.5
+  },
+  "settings": {
+    "targetN": 2,
+    "targetWeight": 0.5,
+    "cap": 1,
+    "band": 0.2,
+    "sectorCap": 0.25,
+    "industryCap": 0.15,
+    "minSectors": 8,
+    "tiltByScore": false
+  },
+  "concentration": {
+    "holdings": 2,
+    "hhi": 0.5,
+    "effectiveN": 2,
+    "topWeights": [
+      {
+        "symbol": "A",
+        "weight": 0.5
+      },
+      {
+        "symbol": "B",
+        "weight": 0.5
+      }
+    ],
+    "sectors": {
+      "Industrials": 1
+    },
+    "industries": {
+      "Machinery": 1
+    }
+  },
+  "risk": {},
+  "correlation": {
+    "averagePairwise": null,
+    "diversificationRatio": null
+  },
+  "riskContributions": [],
+  "valueOverlay": {
+    "weightedScore": null,
+    "weightInSellRated": 0,
+    "unrated": 0
+  },
+  "scorecard": [
+    {
+      "rule": "holdings count",
+      "value": 2,
+      "threshold": ">= 2 (extreme diversification); >= 30 minimum",
+      "status": "pass",
+      "detail": null
+    },
+    {
+      "rule": "effective N (1/HHI)",
+      "value": 2,
+      "threshold": ">= 0.7 x N and >= 30",
+      "status": "fail",
+      "detail": null
+    },
+    {
+      "rule": "position cap",
+      "value": 0.5,
+      "threshold": "<= 100.0% (2x target)",
+      "status": "pass",
+      "detail": null
+    },
+    {
+      "rule": "position floor",
+      "value": 0.5,
+      "threshold": ">= 25.00% (0.5x target)",
+      "status": "pass",
+      "detail": null
+    },
+    {
+      "rule": "sector count",
+      "value": 1,
+      "threshold": ">= 8 of 11 GICS sectors",
+      "status": "fail",
+      "detail": null
+    },
+    {
+      "rule": "sector cap",
+      "value": 1,
+      "threshold": "<= 25%",
+      "status": "fail",
+      "detail": "Industrials 100%"
+    },
+    {
+      "rule": "industry cap",
+      "value": 1,
+      "threshold": "<= 15%",
+      "status": "fail",
+      "detail": "Machinery 100%"
+    },
+    {
+      "rule": "weight in SELL-rated names",
+      "value": 0,
+      "threshold": "<= 10%",
+      "status": "pass",
+      "detail": null
+    }
+  ],
+  "proposedTrades": [
+    {
+      "symbol": "A",
+      "side": "buy",
+      "notional": 500,
+      "approxQty": 5,
+      "fullExit": false,
+      "reason": "weight 33.33% below band edge 40.00% (target 50.00%); add to edge; cash routed to underweight (toward target)",
+      "taxNotes": []
+    },
+    {
+      "symbol": "B",
+      "side": "buy",
+      "notional": 500,
+      "approxQty": 5,
+      "fullExit": false,
+      "reason": "weight 33.33% below band edge 40.00% (target 50.00%); add to edge; cash routed to underweight (toward target)",
+      "taxNotes": []
+    }
+  ],
+  "after": {
+    "holdings": 2,
+    "hhi": 0.5,
+    "effectiveN": 2,
+    "maxWeight": 0.5,
+    "maxSector": 1,
+    "cashAfter": 1000
+  },
+  "warnings": [
+    "A: less than ~1 year of bars - excluded from risk model",
+    "B: less than ~1 year of bars - excluded from risk model",
+    "risk model needs weekly bars for at least 2 holdings"
+  ],
+  "status": "PROPOSAL - NOT EXECUTED",
+  "disclaimer": "Educational output, not financial or tax advice. Trades are proposals for a paper account; nothing was executed."
+}

@@ -1,0 +1,152 @@
+{
+  "rrDefault": 0.1,
+  "priceBand": 0.15,
+  "notes": [],
+  "counts": {
+    "screened": 6,
+    "shortlist": 0,
+    "watchlist": 1,
+    "rejected": 3,
+    "outOfMethod": 2,
+    "stale": 0
+  },
+  "results": [
+    {
+      "ticker": "NEGIC",
+      "name": "Example Industries Inc (illustrative, not a real company)",
+      "rr": 0.1,
+      "price": 20,
+      "metricUsed": "ROIC (fallback: equity too small/negative for NROE)",
+      "medianReturn5y": 0.206,
+      "cv": 0.0164,
+      "yearsAboveRr": "4/4",
+      "piotroskiF": 6,
+      "altmanZ": 2.94,
+      "beneishM": -2.49,
+      "netDebtToFcf": 0.21,
+      "stockVal": null,
+      "marginOfSafety": null,
+      "earningsYield": 0.1822,
+      "returnOnCapital": 0.4674,
+      "status": "watchlist",
+      "rankKey": 0.106021,
+      "reasons": [],
+      "warnings": [
+        "seasoning not checked: 'accn' (accession of the first 10-K reporting the year) is missing for FY2021, FY2022, FY2023, FY2024, FY2025 - re-fetch with `valuekit edgar` or fill it from the filings",
+        "equity/assets <= 10% or negative: StockVal unreliable, ROIC fallback used",
+        "Piotroski F 6 < 7",
+        "Altman Z 2.94 in grey zone",
+        "no positive StockVal value (missing equity/shares or negative returns): price gate not tested"
+      ],
+      "greenblattRank": 2
+    },
+    {
+      "ticker": "DSTRS",
+      "name": "Example Industries Inc (illustrative, not a real company)",
+      "rr": 0.1,
+      "price": 20,
+      "metricUsed": "NROE",
+      "medianReturn5y": 0.2315,
+      "cv": 0.0294,
+      "yearsAboveRr": "5/5",
+      "piotroskiF": 6,
+      "altmanZ": 1.75,
+      "beneishM": -2.49,
+      "netDebtToFcf": 0.54,
+      "stockVal": 48.61,
+      "marginOfSafety": 0.5885,
+      "earningsYield": 0.1751,
+      "returnOnCapital": 0.4235,
+      "status": "rejected",
+      "rankKey": 0.077364,
+      "reasons": [
+        "Altman Z 1.75 < 1.81 (distress)"
+      ],
+      "warnings": [
+        "seasoning not checked: 'accn' (accession of the first 10-K reporting the year) is missing for FY2021, FY2022, FY2023, FY2024, FY2025 - re-fetch with `valuekit edgar` or fill it from the filings",
+        "Piotroski F 6 < 7"
+      ]
+    },
+    {
+      "ticker": "NEGFCF",
+      "name": "Example Industries Inc (illustrative, not a real company)",
+      "rr": 0.1,
+      "price": 20,
+      "metricUsed": "NROE",
+      "medianReturn5y": 0.2315,
+      "cv": 0.0294,
+      "yearsAboveRr": "5/5",
+      "piotroskiF": 5,
+      "altmanZ": 2.94,
+      "beneishM": -1.99,
+      "stockVal": 48.61,
+      "marginOfSafety": 0.5885,
+      "earningsYield": 0.1751,
+      "returnOnCapital": 0.4235,
+      "status": "rejected",
+      "rankKey": 0.077364,
+      "reasons": [
+        "leverage: net debt with non-positive FCF"
+      ],
+      "warnings": [
+        "seasoning not checked: 'accn' (accession of the first 10-K reporting the year) is missing for FY2021, FY2022, FY2023, FY2024, FY2025 - re-fetch with `valuekit edgar` or fill it from the filings",
+        "Piotroski F 5 < 7",
+        "Altman Z 2.94 in grey zone"
+      ]
+    },
+    {
+      "ticker": "PIOTW",
+      "name": "Example Industries Inc (illustrative, not a real company)",
+      "rr": 0.1,
+      "price": 20,
+      "metricUsed": "NROE",
+      "medianReturn5y": 0.22,
+      "cv": 0.1122,
+      "yearsAboveRr": "5/5",
+      "piotroskiF": 2,
+      "altmanZ": 2.91,
+      "beneishM": -2.41,
+      "netDebtToFcf": 1.46,
+      "stockVal": 36.91,
+      "marginOfSafety": 0.4581,
+      "earningsYield": 0.1726,
+      "returnOnCapital": 0.4639,
+      "status": "rejected",
+      "rankKey": 0.054974,
+      "reasons": [
+        "Piotroski F 2 <= 3"
+      ],
+      "warnings": [
+        "seasoning not checked: 'accn' (accession of the first 10-K reporting the year) is missing for FY2021, FY2022, FY2023, FY2024, FY2025 - re-fetch with `valuekit edgar` or fill it from the filings",
+        "Altman Z 2.91 in grey zone"
+      ]
+    },
+    {
+      "ticker": "NROEG",
+      "name": "Example Industries Inc (illustrative, not a real company)",
+      "rr": 0.1,
+      "price": 20,
+      "status": "out-of-method",
+      "reasons": [
+        "track record: only 2 of the last 5 fiscal years report both net income and equity (3 required)"
+      ],
+      "warnings": [
+        "seasoning not checked: 'accn' (accession of the first 10-K reporting the year) is missing for FY2021, FY2022, FY2023, FY2024, FY2025 - re-fetch with `valuekit edgar` or fill it from the filings"
+      ]
+    },
+    {
+      "ticker": "TWOYR",
+      "name": "Example Industries Inc (illustrative, not a real company)",
+      "rr": 0.1,
+      "price": 20,
+      "status": "out-of-method",
+      "reasons": [
+        "track record: only 2 of the last 2 fiscal years report both net income and equity (3 required)"
+      ],
+      "warnings": [
+        "seasoning not checked: 'accn' (accession of the first 10-K reporting the year) is missing for FY2024, FY2025 - re-fetch with `valuekit edgar` or fill it from the filings"
+      ]
+    }
+  ],
+  "disclaimer": "Screen output is a research shortlist, not a recommendation. Gate thresholds other than NROE > RR are mainstream fallbacks, not McNiven's own rules."
+}

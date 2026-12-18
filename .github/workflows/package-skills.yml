@@ -1,0 +1,60 @@
+# Builds dist/value-investing.zip, the self-contained skill bundle for uploading to Claude.ai (which Claude Duet
+# inherits), the Claude API Skills endpoint, or any agent that loads a single skill folder.
+# Pull requests and pushes to main only build and smoke-test the bundle (a check; nothing is published).
+# The download for users is the GitHub release: a v* tag attaches the zip to its release.
+name: package-skills
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+    paths: ['plugins/**', 'tools/package_skills.py', 'NOTICE', '.github/workflows/package-skills.yml']
+  pull_request:
+    paths: ['plugins/**', 'tools/package_skills.py', 'NOTICE', '.github/workflows/package-skills.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Build the bundle
+        run: python tools/package_skills.py --out dist
+      - name: Smoke test the bundled calculator
+        run: |
+          mkdir -p /tmp/bundle && cd /tmp/bundle && unzip -q "$GITHUB_WORKSPACE/dist/value-investing.zip"
+          python value-investing/shared/scripts/valuekit.py stockval --equity 10 --apc 0.2 --rr 0.1 --payout 0.5 \
+            | python -c 'import json,sys; assert abs(json.load(sys.stdin)["value"]-30)<1e-9'
+      # Hand-off to the release job only; workflow artifacts expire and need a GitHub login, so they are not a download channel.
+      - if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/upload-artifact@v4
+        with:
+          name: value-investing-skill
+          retention-days: 1
+          path: dist/value-investing.zip
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: value-investing-skill
+          path: dist
+      - name: Attach to release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 \
+            || gh release create "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --notes "Skill bundle: upload value-investing.zip as a custom skill."
+          gh release upload "$GITHUB_REF_NAME" dist/value-investing.zip --clobber --repo "$GITHUB_REPOSITORY"

@@ -1,0 +1,29 @@
+{
+ "ticker": "KO",
+ "name": "retro test fixture (illustrative)",
+ "source": "synthetic test fixture",
+ "sharesOutstanding": 10,
+ "years": [
+  {
+   "fy": "2024",
+   "end": "2024-06-30",
+   "accn": "r1",
+   "netIncome": 9,
+   "equity": 95
+  },
+  {
+   "fy": "2025",
+   "end": "2025-06-30",
+   "accn": "r2",
+   "netIncome": 9.5,
+   "equity": 100
+  },
+  {
+   "fy": "2026",
+   "end": "2026-06-30",
+   "accn": "r3",
+   "netIncome": 10,
+   "equity": 100
+  }
+ ]
+}

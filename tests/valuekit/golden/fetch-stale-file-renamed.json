@@ -1,0 +1,15 @@
+{
+  "status": "failed",
+  "outDir": "work",
+  "ok": 0,
+  "requested": 1,
+  "results": [
+    {
+      "ticker": "KO",
+      "status": "missing",
+      "dataBranch": "data branch copy is 30 days old (max 10)",
+      "reason": "data branch copy unusable (see dataBranch) and --source data rules out EDGAR",
+      "previousFile": "renamed to work/KO.fundamentals.json.stale"
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "status": "partial",
+  "outDir": "work",
+  "ok": 1,
+  "requested": 2,
+  "results": [
+    {
+      "ticker": "KO",
+      "status": "missing",
+      "dataBranch": "data branch copy unusable (UnauthorizedAccessException: Access to the path '{tmp}/work/KO.fundamentals.json' is denied.)",
+      "reason": "data branch copy unusable (see dataBranch) and --source data rules out EDGAR"
+    },
+    {
+      "ticker": "SNA",
+      "status": "ok",
+      "source": "data-branch",
+      "file": "work/SNA.fundamentals.json",
+      "years": 10,
+      "notes": [
+        "unusualItems is not available from XBRL: review the 10-K (or news) and set after-tax unusual gains (+) / losses (-) per year before trusting NROE.",
+        "totalDebt excludes operating-lease liabilities.",
+        "missing in at least one of the last 5 years: capex - fill from the filing or a secondary source if material."
+      ]
+    }
+  ]
+}

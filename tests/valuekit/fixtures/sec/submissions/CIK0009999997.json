@@ -1,0 +1,10 @@
+{
+ "cik": "0009999997",
+ "name": "FAKE IPO CORP (synthetic)",
+ "sic": "7372",
+ "sicDescription": "Prepackaged software",
+ "tickers": [
+  "FAKEI"
+ ],
+ "fiscalYearEnd": "1231"
+}

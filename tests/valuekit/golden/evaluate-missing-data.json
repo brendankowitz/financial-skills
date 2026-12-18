@@ -1,0 +1,263 @@
+{
+  "ticker": "EXMPL",
+  "name": "Example Industries Inc (illustrative, not a real company)",
+  "asOf": "2026-12-18",
+  "price": 20,
+  "latestFiscalYearEnd": "2025-12-31",
+  "dataSource": "Hand-filled from 10-K filings FY2021-FY2025 (list URLs per field in notes when using web research)",
+  "dataFetchedAt": "2026-12-18T00:00:00Z",
+  "rating": "HOLD",
+  "ratingReasons": [
+    "would qualify for BUY, but payout is unknown (assumed 0, which inflates value) - fill the data and re-run"
+  ],
+  "communityBandRating": "BUY",
+  "score": 86.6,
+  "confidence": {
+    "value": 69.8,
+    "grade": "Medium",
+    "requiredDiscountForBuy": 0.3,
+    "premiumForSell": 0.35,
+    "components": {
+      "dataCompleteness": 0.7219,
+      "nroeStability": 0.9706,
+      "modelAgreement": 0.5,
+      "newsCertainty": 0.6
+    },
+    "meaning": "confidence in model inputs, not the probability that the rating is right"
+  },
+  "valuation": {
+    "method": "StockVal (McNiven)",
+    "equityPerShare": 12.59,
+    "rr": 0.1,
+    "payoutMedian": 0,
+    "payoutIncludesBuybacks": true,
+    "returnsMetric": "NROE",
+    "nroeMedian5y": 0.2315,
+    "nroeLatest": 0.2315,
+    "nroeCv": 0.0294,
+    "nroeTrendPerYear": 0.0023,
+    "scenarios": {
+      "bear": {
+        "apc": 0.2187,
+        "rr": 0.12,
+        "value": 41.81,
+        "vsPrice": 1.0905
+      },
+      "base": {
+        "apc": 0.2315,
+        "rr": 0.1,
+        "value": 67.43,
+        "vsPrice": 2.3713,
+        "apcSource": "5y median NROE"
+      },
+      "bull": {
+        "apc": 0.2315,
+        "rr": 0.09,
+        "value": 83.25,
+        "vsPrice": 3.1623
+      }
+    },
+    "baseValueUsed": 67.43,
+    "upsidePct": 3.1623,
+    "baseGapPct": 2.3713,
+    "downsidePct": 1.0905,
+    "priceRiskDownsidePct": null,
+    "marginOfSafety": 0.7034,
+    "impliedReturn": 0.1836,
+    "impliedReturnNote": null,
+    "rrSensitivity": [
+      {
+        "rr": 0.08,
+        "value": 105.35
+      },
+      {
+        "rr": 0.1,
+        "value": 67.43
+      },
+      {
+        "rr": 0.12,
+        "value": 46.82
+      }
+    ]
+  },
+  "crossChecks": {
+    "ownerEarningsDcf": null,
+    "dcfStartingGrowth": 0.15,
+    "fcfPerShare": null,
+    "reverseDcfImpliedGrowth": null,
+    "multiplesValue": null
+  },
+  "subScores": [
+    {
+      "name": "profitabilityVsHurdle",
+      "weight": 20,
+      "score": 90.7,
+      "evidence": "5y median NROE 23.1% vs RR 10.0% (spread 13.1 pts), CV 0.03"
+    },
+    {
+      "name": "valuationMarginOfSafety",
+      "weight": 20,
+      "score": 100,
+      "evidence": "base value 67.43 vs price 20.00: margin of safety 70.3%"
+    },
+    {
+      "name": "businessQualityMoat",
+      "weight": 15,
+      "score": 100,
+      "evidence": "NROE > RR in 5/5 years; moat n/a/5, runway n/a/5"
+    },
+    {
+      "name": "financialStrength",
+      "weight": 15,
+      "score": 58.3,
+      "evidence": "Piotroski 6/9, Altman 2.94 (grey), net debt/FCF n/a"
+    },
+    {
+      "name": "growthReinvestment",
+      "weight": 10,
+      "score": 83.2,
+      "evidence": "equity/share CAGR 11.9%, revenue CAGR 8.0%, sustainable growth 23.1%"
+    },
+    {
+      "name": "managementCapitalAllocation",
+      "weight": 10,
+      "score": 70.8,
+      "evidence": "share count CAGR -0.8%; capital allocation n/a/5, management n/a/5"
+    },
+    {
+      "name": "newsCatalystSentiment",
+      "weight": 5,
+      "score": null,
+      "evidence": "no news input"
+    },
+    {
+      "name": "riskForensic",
+      "weight": 5,
+      "score": 100,
+      "evidence": "Beneish M -2.49, max drawdown n/a, volatility n/a"
+    }
+  ],
+  "forensics": {
+    "piotroskiF": 6,
+    "piotroskiSignalsTested": 9,
+    "piotroskiSignals": {
+      "roaPositive": true,
+      "cfoPositive": true,
+      "roaImproving": false,
+      "accruals": true,
+      "leverageFalling": true,
+      "currentRatioRising": true,
+      "noDilution": true,
+      "grossMarginRising": false,
+      "assetTurnoverRising": false
+    },
+    "altmanZ": 2.94,
+    "altmanZone": "grey",
+    "beneishM": -2.49,
+    "beneishParts": {
+      "DSRI": 1,
+      "GMI": 1,
+      "AQI": 1,
+      "SGI": 1.08,
+      "DEPI": 1.103,
+      "SGAI": 1,
+      "LVGI": 0.967,
+      "TATA": -0.023
+    }
+  },
+  "priceRisk": {
+    "annualVolatility": null,
+    "maxDrawdown": null,
+    "observations": 0,
+    "barsPerYear": 52
+  },
+  "history": [
+    {
+      "fy": "2021",
+      "nroe": 0.22,
+      "payout": null,
+      "equityPerShare": 8,
+      "roic": 0.276,
+      "debtToEquity": null,
+      "interestCover": 21.6,
+      "fcf": null,
+      "grossMargin": 0.45,
+      "operatingMargin": 0.2376,
+      "revenue": 1000,
+      "netIncome": 176,
+      "unusualItems": null
+    },
+    {
+      "fy": "2022",
+      "nroe": 0.2315,
+      "payout": null,
+      "equityPerShare": 8.95,
+      "roic": 0.2714,
+      "debtToEquity": null,
+      "interestCover": 24,
+      "fcf": null,
+      "grossMargin": 0.45,
+      "operatingMargin": 0.2443,
+      "revenue": 1080,
+      "netIncome": 195.4,
+      "unusualItems": null
+    },
+    {
+      "fy": "2023",
+      "nroe": 0.2187,
+      "payout": null,
+      "equityPerShare": 10.02,
+      "roic": 0.2672,
+      "debtToEquity": null,
+      "interestCover": 26.6,
+      "fcf": null,
+      "grossMargin": 0.45,
+      "operatingMargin": 0.251,
+      "revenue": 1166.4,
+      "netIncome": 216.9,
+      "unusualItems": 12
+    },
+    {
+      "fy": "2024",
+      "nroe": 0.2315,
+      "payout": null,
+      "equityPerShare": 11.21,
+      "roic": 0.2635,
+      "debtToEquity": null,
+      "interestCover": 29.5,
+      "fcf": null,
+      "grossMargin": 0.45,
+      "operatingMargin": 0.2579,
+      "revenue": 1259.7,
+      "netIncome": 240.7,
+      "unusualItems": null
+    },
+    {
+      "fy": "2025",
+      "nroe": 0.2315,
+      "payout": null,
+      "equityPerShare": 12.55,
+      "roic": 0.2603,
+      "debtToEquity": null,
+      "interestCover": 32.8,
+      "fcf": null,
+      "grossMargin": 0.45,
+      "operatingMargin": 0.2651,
+      "revenue": 1360.5,
+      "netIncome": 267.2,
+      "unusualItems": null
+    }
+  ],
+  "flags": [],
+  "warnings": [
+    "rr not supplied: defaulted to 10% (plugin fallback, below McNiven's 12-16% range) - choose RR deliberately",
+    "seasoning not checked: 'accn' (accession of the first 10-K reporting the year) is missing for FY2021, FY2022, FY2023, FY2024, FY2025 - re-fetch with `valuekit edgar` or fill it from the filings",
+    "missing core fields in the review period: totalDebt (FY2021, FY2022, FY2023, FY2024, FY2025); capex (FY2021, FY2022, FY2023, FY2024, FY2025); dividendsPaid (FY2021, FY2022, FY2023, FY2024, FY2025) - affected metrics are omitted, not zero-filled",
+    "no dividend/buyback data: payout assumed 0, i.e. all earnings treated as reinvested - this RAISES StockVal; supply dividendsPaid/buybacks (0 if truly none)",
+    "fewer than two valuation models available: model agreement set to a neutral 0.5",
+    "no price history supplied: volatility/drawdown omitted",
+    "All money values in the same unit (here: millions USD); sharesDiluted/sharesOutstanding in millions to match.",
+    "unusualItems: after-tax, positive = gain removed from earnings; FY2023 includes a 12.0 gain on sale of a division (10-K note 4)."
+  ],
+  "disclaimer": "Educational model output, not financial advice. Values are conditional on APC and RR assumptions and are highly sensitive to RR."
+}

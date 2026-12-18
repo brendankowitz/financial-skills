@@ -1,0 +1,64 @@
+{
+  "status": "ok",
+  "outDir": "work",
+  "ok": 5,
+  "requested": 5,
+  "results": [
+    {
+      "ticker": "AAPL",
+      "status": "ok",
+      "source": "data-branch",
+      "file": "work/AAPL.fundamentals.json",
+      "years": 10,
+      "notes": [
+        "unusualItems is not available from XBRL: review the 10-K (or news) and set after-tax unusual gains (+) / losses (-) per year before trusting NROE.",
+        "totalDebt excludes operating-lease liabilities."
+      ]
+    },
+    {
+      "ticker": "KO",
+      "status": "ok",
+      "source": "data-branch",
+      "file": "work/KO.fundamentals.json",
+      "years": 10,
+      "notes": [
+        "unusualItems is not available from XBRL: review the 10-K (or news) and set after-tax unusual gains (+) / losses (-) per year before trusting NROE.",
+        "totalDebt excludes operating-lease liabilities."
+      ]
+    },
+    {
+      "ticker": "MSFT",
+      "status": "ok",
+      "source": "data-branch",
+      "file": "work/MSFT.fundamentals.json",
+      "years": 10,
+      "notes": [
+        "unusualItems is not available from XBRL: review the 10-K (or news) and set after-tax unusual gains (+) / losses (-) per year before trusting NROE.",
+        "totalDebt excludes operating-lease liabilities."
+      ]
+    },
+    {
+      "ticker": "JNJ",
+      "status": "ok",
+      "source": "data-branch",
+      "file": "work/JNJ.fundamentals.json",
+      "years": 10,
+      "notes": [
+        "unusualItems is not available from XBRL: review the 10-K (or news) and set after-tax unusual gains (+) / losses (-) per year before trusting NROE.",
+        "totalDebt excludes operating-lease liabilities."
+      ]
+    },
+    {
+      "ticker": "SNA",
+      "status": "ok",
+      "source": "data-branch",
+      "file": "work/SNA.fundamentals.json",
+      "years": 10,
+      "notes": [
+        "unusualItems is not available from XBRL: review the 10-K (or news) and set after-tax unusual gains (+) / losses (-) per year before trusting NROE.",
+        "totalDebt excludes operating-lease liabilities.",
+        "missing in at least one of the last 5 years: capex - fill from the filing or a secondary source if material."
+      ]
+    }
+  ]
+}

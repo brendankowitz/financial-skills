@@ -1,0 +1,8 @@
+{
+  "status": "refused",
+  "scope": "out-of-method",
+  "reason": "out-of-method: NROEG: track record: only 2 of the last 5 fiscal years report both net income and equity (3 required) - outside StockVal's scope, do not rate it",
+  "reasons": [
+    "track record: only 2 of the last 5 fiscal years report both net income and equity (3 required)"
+  ]
+}

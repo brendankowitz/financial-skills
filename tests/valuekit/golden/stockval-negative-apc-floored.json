@@ -1,0 +1,31 @@
+{
+  "inputs": {
+    "equityPerShare": 10,
+    "apc": -0.2,
+    "rr": 0.1,
+    "payout": 0.5,
+    "d": -0.1,
+    "ri": -0.1,
+    "grossUp": 1
+  },
+  "value": 0,
+  "valueToEquity": 0,
+  "priceGapPct": null,
+  "impliedReturn": null,
+  "impliedReturnNote": null,
+  "rrSensitivity": [
+    {
+      "rr": 0.08,
+      "value": 0
+    },
+    {
+      "rr": 0.1,
+      "value": 0
+    },
+    {
+      "rr": 0.12,
+      "value": 0
+    }
+  ],
+  "rule": "APC <= 0: no earnings-based value (StockVal floored at 0)"
+}

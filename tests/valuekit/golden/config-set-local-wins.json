@@ -1,0 +1,9 @@
+{
+  "status": "ok",
+  "version": "0.2.0",
+  "secUserAgent": "Local Person local@localhost.invalid",
+  "secUserAgentSource": "{tmp}/value-work/.kit/config.json",
+  "localConfig": "{tmp}/value-work/.kit/config.json",
+  "globalConfig": "{tmp}/config.json",
+  "dataUrl": null
+}

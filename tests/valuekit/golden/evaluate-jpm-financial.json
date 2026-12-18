@@ -1,0 +1,341 @@
+{
+  "ticker": "JPM",
+  "name": "JPMORGAN CHASE & CO",
+  "asOf": "2026-12-18",
+  "price": 300,
+  "latestFiscalYearEnd": "2025-12-31",
+  "dataSource": "SEC EDGAR companyfacts CIK0000019617",
+  "dataFetchedAt": "2026-12-18T01:56:31Z",
+  "rating": "SELL",
+  "ratingReasons": [
+    "price 43% above base value (SELL threshold 35% at Medium confidence)"
+  ],
+  "communityBandRating": "REDUCE",
+  "score": 44.3,
+  "confidence": {
+    "value": 70.9,
+    "grade": "Medium",
+    "requiredDiscountForBuy": 0.3,
+    "premiumForSell": 0.35,
+    "components": {
+      "dataCompleteness": 0.8479,
+      "nroeStability": 0.8885,
+      "modelAgreement": 0.5,
+      "newsCertainty": 0.6
+    },
+    "meaning": "confidence in model inputs, not the probability that the rating is right"
+  },
+  "valuation": {
+    "method": "StockVal (McNiven)",
+    "equityPerShare": 136.48,
+    "rr": 0.12,
+    "payoutMedian": 0.5749,
+    "payoutIncludesBuybacks": true,
+    "returnsMetric": "NROE",
+    "nroeMedian5y": 0.1613,
+    "nroeLatest": 0.1613,
+    "nroeCv": 0.1115,
+    "nroeTrendPerYear": 0.0031,
+    "scenarios": {
+      "bear": {
+        "apc": 0.0959,
+        "rr": 0.14,
+        "value": 80.93,
+        "vsPrice": -0.7302
+      },
+      "base": {
+        "apc": 0.1613,
+        "rr": 0.12,
+        "value": 210.36,
+        "vsPrice": -0.2988,
+        "apcSource": "5y median NROE"
+      },
+      "bull": {
+        "apc": 0.1676,
+        "rr": 0.11,
+        "value": 254.23,
+        "vsPrice": -0.1526
+      }
+    },
+    "baseValueUsed": 210.36,
+    "upsidePct": -0.1526,
+    "baseGapPct": -0.2988,
+    "downsidePct": -0.7302,
+    "priceRiskDownsidePct": null,
+    "marginOfSafety": -0.4261,
+    "impliedReturn": 0.0951,
+    "impliedReturnNote": null,
+    "rrSensitivity": [
+      {
+        "rr": 0.1,
+        "value": 277.61
+      },
+      {
+        "rr": 0.12,
+        "value": 210.36
+      },
+      {
+        "rr": 0.14,
+        "value": 167.47
+      }
+    ]
+  },
+  "crossChecks": {
+    "ownerEarningsDcf": null,
+    "dcfStartingGrowth": 0.0686,
+    "fcfPerShare": null,
+    "reverseDcfImpliedGrowth": null,
+    "multiplesValue": null
+  },
+  "subScores": [
+    {
+      "name": "profitabilityVsHurdle",
+      "weight": 20,
+      "score": 41.3,
+      "evidence": "5y median NROE 16.1% vs RR 12.0% (spread 4.1 pts), CV 0.11"
+    },
+    {
+      "name": "valuationMarginOfSafety",
+      "weight": 20,
+      "score": 0,
+      "evidence": "base value 210.36 vs price 300.00: margin of safety -42.6%"
+    },
+    {
+      "name": "businessQualityMoat",
+      "weight": 15,
+      "score": 70,
+      "evidence": "NROE > RR in 7/10 years; moat n/a/5, runway n/a/5"
+    },
+    {
+      "name": "financialStrength",
+      "weight": 15,
+      "score": 33.3,
+      "evidence": "Piotroski 3/9, Altman n/a (n/a), net debt/FCF n/a"
+    },
+    {
+      "name": "growthReinvestment",
+      "weight": 10,
+      "score": 60.9,
+      "evidence": "equity/share CAGR 7.3%, revenue CAGR 7.3%, sustainable growth 6.9%"
+    },
+    {
+      "name": "managementCapitalAllocation",
+      "weight": 10,
+      "score": 100,
+      "evidence": "share count CAGR -3.1%; capital allocation n/a/5, management n/a/5"
+    },
+    {
+      "name": "newsCatalystSentiment",
+      "weight": 5,
+      "score": null,
+      "evidence": "no news input"
+    },
+    {
+      "name": "riskForensic",
+      "weight": 5,
+      "score": null,
+      "evidence": "Beneish M n/a, max drawdown n/a, volatility n/a"
+    }
+  ],
+  "forensics": {
+    "piotroskiF": 3,
+    "piotroskiSignalsTested": 7,
+    "piotroskiSignals": {
+      "roaPositive": true,
+      "cfoPositive": false,
+      "roaImproving": false,
+      "accruals": false,
+      "leverageFalling": false,
+      "currentRatioRising": null,
+      "noDilution": true,
+      "grossMarginRising": null,
+      "assetTurnoverRising": false
+    },
+    "altmanZ": null,
+    "altmanZone": "n/a",
+    "beneishM": null,
+    "beneishParts": {
+      "DSRI": null,
+      "GMI": null,
+      "AQI": null,
+      "SGI": 1.028,
+      "DEPI": null,
+      "SGAI": null,
+      "LVGI": null,
+      "TATA": 0.046
+    }
+  },
+  "priceRisk": {
+    "annualVolatility": null,
+    "maxDrawdown": null,
+    "observations": 0,
+    "barsPerYear": 52
+  },
+  "history": [
+    {
+      "fy": "2016",
+      "nroe": 0.0973,
+      "payout": 0.7099,
+      "equityPerShare": 68.89,
+      "roic": null,
+      "debtToEquity": 0.1355,
+      "interestCover": 4.5,
+      "fcf": null,
+      "grossMargin": null,
+      "operatingMargin": 0.4593,
+      "revenue": 96569000000,
+      "netIncome": 24733000000,
+      "unusualItems": null
+    },
+    {
+      "fy": "2017",
+      "nroe": 0.0959,
+      "payout": 0.9984,
+      "equityPerShare": 71.49,
+      "roic": null,
+      "debtToEquity": 0.2026,
+      "interestCover": 3.6,
+      "fcf": null,
+      "grossMargin": null,
+      "operatingMargin": 0.4943,
+      "revenue": 100705000000,
+      "netIncome": 24441000000,
+      "unusualItems": null
+    },
+    {
+      "fy": "2018",
+      "nroe": 0.1268,
+      "payout": 0.9266,
+      "equityPerShare": 75.14,
+      "roic": 1.0389,
+      "debtToEquity": 0.2701,
+      "interestCover": 2.9,
+      "fcf": null,
+      "grossMargin": null,
+      "operatingMargin": 0.5681,
+      "revenue": 108783000000,
+      "netIncome": 32474000000,
+      "unusualItems": null
+    },
+    {
+      "fy": "2019",
+      "nroe": 0.1407,
+      "payout": 0.9976,
+      "equityPerShare": 80.9,
+      "roic": 1.4659,
+      "debtToEquity": 0.1566,
+      "interestCover": 2.7,
+      "fcf": null,
+      "grossMargin": null,
+      "operatingMargin": 0.6193,
+      "revenue": 115720000000,
+      "netIncome": 36431000000,
+      "unusualItems": null
+    },
+    {
+      "fy": "2020",
+      "nroe": 0.1078,
+      "payout": 0.6593,
+      "equityPerShare": 90.48,
+      "roic": null,
+      "debtToEquity": 0.1618,
+      "interestCover": 4.6,
+      "fcf": null,
+      "grossMargin": null,
+      "operatingMargin": 0.3816,
+      "revenue": 119951000000,
+      "netIncome": 29131000000,
+      "unusualItems": null
+    },
+    {
+      "fy": "2021",
+      "nroe": 0.1686,
+      "payout": 0.6469,
+      "equityPerShare": 97.18,
+      "roic": null,
+      "debtToEquity": 0.1822,
+      "interestCover": 11.7,
+      "fcf": null,
+      "grossMargin": null,
+      "operatingMargin": 0.5353,
+      "revenue": 121649000000,
+      "netIncome": 48334000000,
+      "unusualItems": null
+    },
+    {
+      "fy": "2022",
+      "nroe": 0.1285,
+      "payout": 0.4439,
+      "equityPerShare": 98.43,
+      "roic": null,
+      "debtToEquity": 0.1506,
+      "interestCover": 2.8,
+      "fcf": null,
+      "grossMargin": null,
+      "operatingMargin": 0.5615,
+      "revenue": 128695000000,
+      "netIncome": 37676000000,
+      "unusualItems": null
+    },
+    {
+      "fy": "2023",
+      "nroe": 0.1598,
+      "payout": 0.47,
+      "equityPerShare": 111.41,
+      "roic": null,
+      "debtToEquity": 0.1364,
+      "interestCover": 1.8,
+      "fcf": null,
+      "grossMargin": null,
+      "operatingMargin": 0.904,
+      "revenue": 158104000000,
+      "netIncome": 49552000000,
+      "unusualItems": null
+    },
+    {
+      "fy": "2024",
+      "nroe": 0.1739,
+      "payout": 0.5749,
+      "equityPerShare": 119.75,
+      "roic": null,
+      "debtToEquity": 0.1534,
+      "interestCover": null,
+      "fcf": null,
+      "grossMargin": null,
+      "operatingMargin": 0.4229,
+      "revenue": 177556000000,
+      "netIncome": 58471000000,
+      "unusualItems": null
+    },
+    {
+      "fy": "2025",
+      "nroe": 0.1613,
+      "payout": 0.8452,
+      "equityPerShare": 130.3,
+      "roic": 0.6837,
+      "debtToEquity": 0.1787,
+      "interestCover": null,
+      "fcf": null,
+      "grossMargin": null,
+      "operatingMargin": 0.3979,
+      "revenue": 182447000000,
+      "netIncome": 57048000000,
+      "unusualItems": null
+    }
+  ],
+  "flags": [],
+  "warnings": [
+    "seasoning not checked: 'accn' (accession of the first 10-K reporting the year) is missing for FY2021, FY2022, FY2023, FY2024, FY2025 - re-fetch with `valuekit edgar` or fill it from the filings",
+    "no unusual-item adjustments supplied: NROE equals reported ROE",
+    "missing core fields in the review period: capex (FY2021, FY2022, FY2023, FY2024, FY2025) - affected metrics are omitted, not zero-filled",
+    "fewer than two valuation models available: model agreement set to a neutral 0.5",
+    "Altman Z not applied to financial companies",
+    "Beneish: too many missing inputs: DSRI,GMI,AQI,DEPI,SGAI,LVGI",
+    "no price history supplied: volatility/drawdown omitted",
+    "unusualItems is not available from XBRL: review the 10-K (or news) and set after-tax unusual gains (+) / losses (-) per year before trusting NROE.",
+    "totalDebt excludes operating-lease liabilities.",
+    "SIC 6021 is a financial company: Altman Z, gross margin and debt/FCF tests are not meaningful.",
+    "missing in at least one of the last 5 years: capex - fill from the filing or a secondary source if material."
+  ],
+  "disclaimer": "Educational model output, not financial advice. Values are conditional on APC and RR assumptions and are highly sensitive to RR."
+}

@@ -1,0 +1,4 @@
+{
+  "status": "refused",
+  "reason": "APCA_API_KEY_ID / APCA_API_SECRET_KEY not set: use the Alpaca MCP get_stock_bars tool and save its output instead"
+}
