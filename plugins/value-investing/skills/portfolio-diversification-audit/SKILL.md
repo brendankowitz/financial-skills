@@ -74,7 +74,7 @@ Work in `./value-work/audit-<date>/`.
    - Otherwise call Alpaca `get_stock_bars` with `timeframe: "1Week"`, `adjustment: "all"`,
      `days: 1095` and `limit: 10000`, in batches of about 30 symbols plus `SPY`.
    - Follow `next_page_token`, and save each raw response as `<work>/bars-<n>.json`.
-   - Names with fewer than 52 weekly bars are excluded from the risk model (the report says so).
+   - Names with less than about a year of bars are excluded from the risk model (the report says so). All bar files must use the same timeframe; valuekit infers the bars per year from the timestamps.
 
 4. **Build `portfolio.json`.**
    - Follow `shared/templates/portfolio.example.json`: holdings with sector, industry, rating and

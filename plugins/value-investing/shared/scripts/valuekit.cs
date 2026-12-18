@@ -396,17 +396,20 @@ static class Forensic
         static double? Div(double? a, double? b) => a is { } x && b is { } y && y != 0 ? x / y : null;
         static bool? Gt(double? a, double? b) => a is { } x && b is { } y ? x > y : null;
 
-        var roaT = Div(t[K.NetIncome], t[K.TotalAssets]); var roaP = Div(p[K.NetIncome], p[K.TotalAssets]);
+        // Piotroski (2000) scales by beginning-of-year assets; t-2 assets are used for the prior year when available.
+        var pp = f.Years.Count >= 3 ? f.Years[^3] : null;
+        var roaT = Div(t[K.NetIncome], p[K.TotalAssets]); var roaP = Div(p[K.NetIncome], pp?[K.TotalAssets] ?? p[K.TotalAssets]);
         sig["roaPositive"] = roaT is { } r ? r > 0 : null;
         sig["cfoPositive"] = t[K.Cfo] is { } c ? c > 0 : null;
         sig["roaImproving"] = Gt(roaT, roaP);
         sig["accruals"] = Gt(t[K.Cfo], t[K.NetIncome]);
-        var levT = Div(t[K.LongTermDebt] ?? t[K.TotalDebt], t[K.TotalAssets]); var levP = Div(p[K.LongTermDebt] ?? p[K.TotalDebt], p[K.TotalAssets]);
+        var levKey = t[K.LongTermDebt] is not null && p[K.LongTermDebt] is not null ? K.LongTermDebt : K.TotalDebt; // same field both years
+        var levT = Div(t[levKey], t[K.TotalAssets]); var levP = Div(p[levKey], p[K.TotalAssets]);
         sig["leverageFalling"] = levT is { } lt && levP is { } lp ? lt <= lp : null;
         sig["currentRatioRising"] = Gt(Div(t[K.CurrentAssets], t[K.CurrentLiabilities]), Div(p[K.CurrentAssets], p[K.CurrentLiabilities]));
         sig["noDilution"] = t[K.SharesDiluted] is { } st && p[K.SharesDiluted] is { } sp ? st <= sp * 1.005 : null;
         sig["grossMarginRising"] = Gt(Div(t[K.GrossProfit], t[K.Revenue]), Div(p[K.GrossProfit], p[K.Revenue]));
-        sig["assetTurnoverRising"] = Gt(Div(t[K.Revenue], t[K.TotalAssets]), Div(p[K.Revenue], p[K.TotalAssets]));
+        sig["assetTurnoverRising"] = Gt(Div(t[K.Revenue], p[K.TotalAssets]), Div(p[K.Revenue], pp?[K.TotalAssets] ?? p[K.TotalAssets]));
 
         var tested = sig.Values.Count(v => v.HasValue);
         if (tested < 6) return new(null, tested, sig);
@@ -468,7 +471,7 @@ static class Forensic
 
 static class Prices
 {
-    // Accepts: [1,2,3] | [{"c":..}] | {"bars":{"SYM":[...]}} | {"data":{"bars":...}} | {"SYM":[...]}
+    // Accepts: [1,2,3] | [{"t":..,"c":..}] | {"bars":{"SYM":[...]}} | {"symbol":"SYM","bars":[...]} | {"data":{...}} | {"SYM":[...]} | [doc, doc]
     public static Dictionary<string, List<(DateTime t, double c)>> Bars(params JsonNode?[] docs)
     {
         var res = new Dictionary<string, List<(DateTime, double)>>(StringComparer.OrdinalIgnoreCase);
@@ -490,9 +493,16 @@ static class Prices
         void Walk(JsonNode? n)
         {
             n = J.Unwrap(n);
-            if (n is JsonArray docArr) { foreach (var d in docArr) Walk(d); return; }
+            if (n is JsonArray docArr)
+            {
+                // A bare array of bars (or closes) is one unnamed series; otherwise it is a list of documents.
+                if (docArr.Count > 0 && (docArr[0] is JsonObject b0 && (b0["c"] ?? b0["close"]) is not null || J.Num(docArr[0]) is not null)) AddSeries("_", docArr);
+                else foreach (var d in docArr) Walk(d);
+                return;
+            }
             if (n is not JsonObject o) return;
             if (o["bars"] is JsonObject bars) { foreach (var kv in bars) if (kv.Value is JsonArray a) AddSeries(kv.Key, a); return; }
+            if (o["bars"] is JsonArray single) { AddSeries(J.Str(o["symbol"]) ?? "_", single); return; } // single-symbol endpoint
             foreach (var kv in o) if (kv.Value is JsonArray a) AddSeries(kv.Key, a);
         }
         foreach (var d in docs) Walk(d);
@@ -595,7 +605,8 @@ static class Edgar
         [K.Ppe] = ["PropertyPlantAndEquipmentNet", "PropertyPlantAndEquipmentAndFinanceLeaseRightOfUseAssetAfterAccumulatedDepreciationAndAmortization"],
         ["ltdNoncurrent"] = ["LongTermDebtNoncurrent", "LongTermDebtAndCapitalLeaseObligations"],
         ["ltdTotal"] = ["LongTermDebt", "DebtInstrumentCarryingAmount"],
-        ["ltdCurrent"] = ["LongTermDebtCurrent", "DebtCurrent"],
+        ["ltdCurrent"] = ["LongTermDebtCurrent"],
+        ["debtCurrent"] = ["DebtCurrent"], // by definition already includes short-term borrowings / commercial paper
         ["shortTerm"] = ["ShortTermBorrowings", "CommercialPaper"],
     };
 
@@ -707,9 +718,11 @@ static class Edgar
 
         foreach (var end in fyEnds)
         {
-            var y = new Year { Fy = end.ToString("yyyy-MM-dd")[..4], End = end };
+            var label = (end.Month == 1 && end.Day <= 7 ? end.Year - 1 : end.Year).ToString(CultureInfo.InvariantCulture);
+            if (fund.Years.Any(x => x.Fy == label)) label = end.ToString("yyyy-MM");
+            var y = new Year { Fy = label, End = end };
             foreach (var (k, tags) in Flow) if (k is not ("costOfRevenue" or "pretaxIncome")) y[k] = Pick(tags, end, true, k == K.SharesDiluted ? "shares" : "USD");
-            foreach (var (k, tags) in Instant) if (k is not ("ltdNoncurrent" or "ltdTotal" or "ltdCurrent" or "shortTerm" or "equityInclNci")) y[k] = Pick(tags, end, false);
+            foreach (var (k, tags) in Instant) if (k is not ("ltdNoncurrent" or "ltdTotal" or "ltdCurrent" or "debtCurrent" or "shortTerm" or "equityInclNci")) y[k] = Pick(tags, end, false);
             y[K.GrossProfit] ??= y[K.Revenue] is { } rev && Pick(Flow["costOfRevenue"], end, true) is { } cost ? rev - cost : null;
             // EBIT proxy when no operating-income line is tagged: pre-tax income + interest expense.
             y[K.OperatingIncome] ??= Pick(Flow["pretaxIncome"], end, true) is { } pti ? pti + (y[K.InterestExpense] ?? 0) : null;
@@ -718,6 +731,7 @@ static class Edgar
             var ltdNc = Pick(Instant["ltdNoncurrent"], end, false);
             var ltdCur = Pick(Instant["ltdCurrent"], end, false);
             var st = Pick(Instant["shortTerm"], end, false);
+            if (ltdCur is null && Pick(Instant["debtCurrent"], end, false) is { } dc) { ltdCur = dc; st = null; } // DebtCurrent already includes short-term debt
             var ltdTot = Pick(Instant["ltdTotal"], end, false);
             y[K.LongTermDebt] = ltdNc ?? ltdTot;
             y[K.TotalDebt] = ltdNc is { } nc ? nc + (ltdCur ?? 0) + (st ?? 0)
@@ -1249,15 +1263,20 @@ static class Portfolio
 
         // --- Risk model (weekly returns on dates common to all covered symbols)
         var warnings = new List<string>();
-        var covered = holdings.Where(h => bars.TryGetValue(h.Symbol, out var b) && b.Count >= 53).Select(h => h.Symbol).ToList();
-        foreach (var h in holdings.Where(h => !covered.Contains(h.Symbol))) warnings.Add($"{h.Symbol}: fewer than 52 weekly bars - excluded from risk model");
+        var covered = holdings.Where(h => bars.TryGetValue(h.Symbol, out var b) && b.Count >= 27 && (b[^1].t - b[0].t).TotalDays >= 330).Select(h => h.Symbol).ToList();
+        foreach (var h in holdings.Where(h => !covered.Contains(h.Symbol))) warnings.Add($"{h.Symbol}: less than ~1 year of bars - excluded from risk model");
         JsonObject risk = new();
         var rcRows = new JsonArray();
         double? avgCorr = null, dr = null;
         if (covered.Count >= 2)
         {
             var dates = covered.Select(s => bars[s].Select(x => x.t).ToHashSet()).Aggregate((x, y) => { x.IntersectWith(y); return x; }).OrderBy(d => d).ToList();
-            if (dates.Count < 53) warnings.Add($"only {dates.Count} common weekly dates across holdings - risk statistics are noisy");
+            var gaps = dates.Zip(dates.Skip(1), (a, b) => (b - a).TotalDays).ToList();
+            double ppy = gaps.Count > 0 ? Math.Round(365.25 / Stat.Median(gaps)!.Value) : 52;
+            if (ppy >= 200) ppy = 252;
+            if (dates.Count < 27) warnings.Add($"only {dates.Count} common bar dates across holdings - risk model skipped (are all bar files the same timeframe and period?)");
+            else {
+            if (dates.Count < 53) warnings.Add($"only {dates.Count} common bar dates across holdings - risk statistics are noisy");
             var idx = covered.Select(s => bars[s].Where(x => dates.Contains(x.t)).OrderBy(x => x.t).Select(x => x.c).ToArray()).ToArray();
             int T = dates.Count - 1, N = covered.Count;
             var R = new double[T, N];
@@ -1275,17 +1294,17 @@ static class Portfolio
             for (int i = 0; i < N; i++)
             {
                 var pct = wc[i] * Sw[i] / varP;
-                rcRows.Add(new JsonObject { ["symbol"] = covered[i], ["weight"] = Out.R(wc[i]), ["riskContributionPct"] = Out.R(pct), ["ratio"] = Out.R(pct / wc[i], 2), ["annualVol"] = Out.R(Math.Sqrt(S[i, i] * 52)), ["flag"] = pct > 2 * wc[i] });
+                rcRows.Add(new JsonObject { ["symbol"] = covered[i], ["weight"] = Out.R(wc[i]), ["riskContributionPct"] = Out.R(pct), ["ratio"] = Out.R(pct / wc[i], 2), ["annualVol"] = Out.R(Math.Sqrt(S[i, i] * ppy)), ["flag"] = pct > 2 * wc[i] });
             }
 
             // Historical series of current weights.
             var pr = new double[T]; for (int t = 0; t < T; t++) for (int j = 0; j < N; j++) pr[t] += wc[j] * R[t, j];
             var nav = new List<double> { 1 }; foreach (var r in pr) nav.Add(nav[^1] * (1 + r));
-            double annRet = Math.Pow(nav[^1], 52.0 / T) - 1, annVol = Stat.StDev(pr) * Math.Sqrt(52);
+            double annRet = Math.Pow(nav[^1], ppy / T) - 1, annVol = Stat.StDev(pr) * Math.Sqrt(ppy);
             var downside = pr.Where(r => r < 0).ToList();
-            double ddev = downside.Count > 1 ? Math.Sqrt(downside.Sum(r => r * r) / pr.Length) * Math.Sqrt(52) : double.NaN;
-            risk["observationsWeeks"] = T; risk["ledoitWolfShrinkage"] = Out.R(shrink);
-            risk["annualVolatilityModel"] = Out.R(sigP * Math.Sqrt(52)); risk["annualVolatilityHistorical"] = Out.R(annVol);
+            double ddev = downside.Count > 1 ? Math.Sqrt(downside.Sum(r => r * r) / pr.Length) * Math.Sqrt(ppy) : double.NaN;
+            risk["observations"] = T; risk["barsPerYear"] = ppy; risk["ledoitWolfShrinkage"] = Out.R(shrink);
+            risk["annualVolatilityModel"] = Out.R(sigP * Math.Sqrt(ppy)); risk["annualVolatilityHistorical"] = Out.R(annVol);
             risk["annualReturnHistorical"] = Out.R(annRet); risk["maxDrawdown"] = Out.R(Prices.MaxDrawdown(nav));
             risk["sharpe"] = Out.R((annRet - rf) / annVol, 2); risk["sortino"] = Out.R((annRet - rf) / ddev, 2);
             risk["coverageWeight"] = Out.R(ws);
@@ -1298,12 +1317,13 @@ static class Portfolio
                     double mb = br.Average(), mp = pr.Average(), cov = 0, vb = 0;
                     for (int t = 0; t < T; t++) { cov += (pr[t] - mp) * (br[t] - mb); vb += (br[t] - mb) * (br[t] - mb); }
                     risk["beta"] = Out.R(cov / vb, 2);
-                    risk["trackingError"] = Out.R(Stat.StDev(pr.Zip(br, (p, b) => p - b).ToList()) * Math.Sqrt(52));
+                    risk["trackingError"] = Out.R(Stat.StDev(pr.Zip(br, (p, b) => p - b).ToList()) * Math.Sqrt(ppy));
                     risk["benchmark"] = benchmark;
                 }
                 else warnings.Add($"benchmark {benchmark} bars do not cover all portfolio dates - beta omitted");
             }
             else warnings.Add($"no bars for benchmark {benchmark} - beta/tracking error omitted");
+            }
         }
         else warnings.Add("risk model needs weekly bars for at least 2 holdings");
 
@@ -1362,7 +1382,8 @@ static class Portfolio
             var t = new JsonObject
             {
                 ["symbol"] = h.Symbol, ["side"] = side, ["notional"] = Math.Round(notional, 2),
-                ["approxQty"] = price is > 0 ? Math.Floor(notional / price.Value * 1000) / 1000 : null, ["reason"] = reason,
+                ["approxQty"] = side == "sell" && notional >= h.Mv - 0.01 ? h.Qty : price is > 0 ? Math.Floor(notional / price.Value * 1000) / 1000 : null,
+                ["fullExit"] = side == "sell" && notional >= h.Mv - 0.01, ["reason"] = reason,
             };
             var notes = new List<string>();
             if (side == "sell" && h.CostBasis is { } cb && h.Mv > 0)
@@ -1425,7 +1446,7 @@ static class Portfolio
         foreach (var t in trades) after[t["symbol"]!.ToString()] += (t["side"]!.ToString() == "buy" ? 1 : -1) * J.Num(t["notional"])!.Value;
         var afterInv = after.Values.Where(v => v > 0.01).Sum();
         var aw = after.Where(kv => kv.Value > 0.01).ToDictionary(kv => kv.Key, kv => kv.Value / afterInv);
-        double aHhi = aw.Values.Sum(x => x * x);
+        double? aHhi = aw.Count > 0 ? aw.Values.Sum(x => x * x) : null;
         var aSect = aw.GroupBy(kv => hBy[kv.Key].Sector).ToDictionary(g => g.Key, g => g.Sum(x => x.Value));
 
         return new JsonObject
@@ -1448,8 +1469,8 @@ static class Portfolio
             ["proposedTrades"] = new JsonArray(trades.Select(t => (JsonNode?)t).ToArray()),
             ["after"] = new JsonObject
             {
-                ["holdings"] = aw.Count, ["hhi"] = Out.R(aHhi), ["effectiveN"] = Out.R(1 / aHhi, 1), ["maxWeight"] = Out.R(aw.Values.Max()),
-                ["maxSector"] = Out.R(aSect.Values.Max()), ["cashAfter"] = Math.Round(total - afterInv, 2),
+                ["holdings"] = aw.Count, ["hhi"] = Out.R(aHhi), ["effectiveN"] = Out.R(1 / aHhi, 1), ["maxWeight"] = Out.R(aw.Count > 0 ? aw.Values.Max() : null),
+                ["maxSector"] = Out.R(aSect.Count > 0 ? aSect.Values.Max() : null), ["cashAfter"] = Math.Round(total - afterInv, 2),
             },
             ["warnings"] = new JsonArray(warnings.Select(x => (JsonNode?)x).ToArray()),
             ["status"] = "PROPOSAL - NOT EXECUTED",
