@@ -1,0 +1,100 @@
+# Score, confidence and rating
+
+`valuekit evaluate` implements everything in this file. Use it to explain the output and to fill the
+qualitative inputs. The weights and thresholds are this plugin's design choices (fallback). Only the
+NROE-vs-RR test comes from McNiven.
+
+## Composite score (0–100)
+
+| Sub-score | Weight | How it is scaled |
+|---|---|---|
+| Profitability vs hurdle (McNiven core) | 20 | 5-year median NROE − RR: ≤ 0 pts → 0, +5 pts → 50, ≥ +15 pts → 100. When CV(NROE) > 0.35, multiplied by max(0.5, 1 − (CV − 0.35)) |
+| Valuation / margin of safety | 20 | (base value − price) / base value: ≤ −15% → 0, 0% → 40, ≥ +40% → 100 |
+| Business quality / moat | 15 | Average of (years with NROE > RR, out of up to 10) and the rubric (moat + runway) |
+| Financial strength | 15 | Average of Piotroski F × 11.1, Altman zone (safe 100, grey 50, distress 0) and net debt/FCF (≤ 0 → 100, ≥ 4 → 0) |
+| Growth & reinvestment | 10 | Equity-per-share CAGR, revenue CAGR and sustainable growth (APC × retention), each mapped −5% → 0, 0% → 25, ≥ 15% → 100; plus the TAM rubric |
+| Management & capital allocation | 10 | Rubric (capital allocation, management) plus share-count CAGR (−3% → 100, 0% → 60, +3% → 0) |
+| News / catalyst / sentiment | 5 | (news.score + 100) / 2 |
+| Risk / forensic | 5 | Beneish M (≤ −2.22 → 100, ≥ −1.78 → 0), max drawdown (10% → 100, 60% → 0), volatility (15% → 100, 60% → 0) |
+
+A missing sub-score is **re-weighted away**, not scored as 0, and it lowers data completeness. The exception is Valuation, which scores 0 when there is no positive base value.
+
+### Qualitative rubric (0–5 each; put it in `context.json` → `qualitative`)
+
+Score from evidence you found in filings, transcripts or web research, and write that evidence into
+`qualitative.evidence`. When you have no evidence, leave the item out; do not guess.
+
+| Item | 0–1 | 2–3 | 4–5 |
+|---|---|---|---|
+| `moat` | Commodity product; margins swing with the cycle | Some brand, scale or switching cost; spread over RR not tested through a downturn | NROE − RR spread held for 5–10 years including a downturn; stable gross margin; pricing power evident |
+| `runway` | Mature, shrinking or capital-starved | Moderate reinvestment at fair returns | High retention reinvested at ROE > RR (McNiven's RI term), with room to keep doing it |
+| `tam` | Losing share in a shrinking market | Growing with the market | Taking share in a growing market; growing segments are a rising share of revenue |
+| `capitalAllocation` | Buybacks above value, value-destroying M&A, dilution | Mixed record | Buybacks below value, acquisitions earning above RR, no "unnecessary dividends" (McNiven) |
+| `management` | Misses guidance, misaligned pay, governance issues | Average | Meaningful insider ownership, credible guidance record, pay tied to per-share value |
+
+## Overrides
+
+| Trigger | Effect |
+|---|---|
+| Beneish M > −1.78 | Score capped at 49; cannot be BUY until a human reviews it (`overridesReviewed: true`) |
+| Altman Z < 1.81 (non-financials) | Score capped at 49 and rating **SELL** until reviewed |
+| Any `news.redFlags` | Score capped at 49 and rating **SELL** until reviewed |
+| Equity/assets ≤ 10% or negative equity (financials: equity ≤ 0 only) | ROIC fallback valuation for every scenario: E = invested capital/share, APC = ROIC, minus net debt/share. Confidence capped at Low |
+| Payout unknown (no dividend or buyback data), or latest-year `totalDebt` unknown | Cannot be BUY. Rated HOLD until the data is filled in |
+
+## Confidence (0–100)
+
+Confidence is the average of four components:
+
+- **Data completeness:** core fields present over the last 5 years, the number of years, and the
+  sub-scores available.
+- **NROE stability:** 1 − CV.
+- **Model agreement:** 1 − CV across StockVal base, the owner-earnings DCF and an optional multiples
+  value.
+- **News certainty:** low 0.85, medium 0.60, high 0.30, extreme 0.10.
+
+The default RR of 10% is a plugin fallback and sits below McNiven's 12–16% range. Choose RR deliberately; valuekit warns
+when it is defaulted.
+
+| Value | Grade |
+|---|---|
+| ≥ 75 | High |
+| 55–75 | Medium |
+| 35–55 | Low |
+| < 35 | Very Low |
+
+Confidence measures the **quality of the inputs, not the probability of being right**. Point
+forecasts of 12-month returns are not accurate. Say this in every report.
+
+## Rating (margin of safety widens with uncertainty)
+
+The thresholds follow the logic of Morningstar's Uncertainty Rating, as summarised in the source research: the
+5-star discount widens from 20% (Low uncertainty) to 30%, 40%, 50% and 75% (Extreme). This plugin maps
+Morningstar's five tiers onto four confidence grades:
+- High, Medium and Low use Morningstar's Low, Medium and High tiers.
+- Very Low allows no BUY at all, which replaces the 50% and 75% tiers.
+- Very Low's 75% SELL premium is Morningstar's Very High tier; its Extreme 300% premium is not used.
+
+These are plugin fallbacks, not McNiven's rules.
+
+| Confidence | BUY needs a discount of | SELL at a premium of |
+|---|---|---|
+| High | ≥ 20% below base value | ≥ 25% above |
+| Medium | ≥ 30% | ≥ 35% |
+| Low | ≥ 40% | ≥ 55% |
+| Very Low | No BUY (watchlist only) | ≥ 75% |
+
+- **BUY:** score ≥ 70, the required discount is met, and no override is active.
+- **SELL:** any of the following:
+  - the price is above the premium threshold;
+  - NROE has been below RR for 2 consecutive years (McNiven's value test fails);
+  - a distress or red-flag override is active.
+- **HOLD:** everything else.
+- `communityBandRating` gives the simpler Strawman ±15% view. Report both when they disagree, and
+  explain the difference (usually the confidence-based discount).
+
+## Upside and downside
+
+- `upsidePct` = bull value ÷ price − 1. `baseGapPct` = base ÷ price − 1. `downsidePct` = bear ÷ price − 1.
+- `priceRiskDownsidePct` = the historical maximum drawdown: a market-based "how bad can it get" figure.
+- These are model outputs conditional on APC and RR. **They are not probabilities.**

@@ -1,0 +1,18 @@
+{
+  "name": "financial-skills",
+  "owner": {
+    "name": "Brendan Kowitz"
+  },
+  "metadata": {
+    "description": "Brendan Kowitz's marketplace of financial-analysis skills for Claude Code and GitHub Copilot CLI.",
+    "version": "0.1.0"
+  },
+  "plugins": [
+    {
+      "name": "value-investing",
+      "description": "Value investing built on Brian McNiven's StockVal method: candidate screener, company evaluator (score, upside/downside, confidence, BUY/HOLD/SELL) and portfolio diversification audit. Works with SEC EDGAR/web research and the Alpaca paper-trading MCP.",
+      "version": "0.1.0",
+      "source": "./plugins/value-investing"
+    }
+  ]
+}

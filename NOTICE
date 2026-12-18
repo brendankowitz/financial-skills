@@ -1,0 +1,11 @@
+financial-skills
+================
+
+plugins/value-investing is an original work by Brendan Kowitz, licensed under the MIT License
+(see plugins/value-investing/LICENSE).
+
+The StockVal valuation formula and the concepts of normalised ROE, the 5-year review period and the
+required-return range are attributed to Brian McNiven (Concise Guide to Value Investing, Wiley 2008;
+Market Wise, 2006; A Wonderful Company at a Fair Price, 2002). Only brief attributed quotations are used; no substantial text from those books is reproduced.
+This project is not affiliated with, endorsed by, or sponsored by Brian McNiven, StockVal, Wiley,
+Alpaca, Morningstar or the SEC. Names are used only to describe methodology provenance and compatibility.

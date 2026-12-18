@@ -1,0 +1,10 @@
+{
+  "version": "2",
+  "plugins": [
+    {
+      "id": "value-investing",
+      "displayName": "value-investing",
+      "source": "./plugins/value-investing"
+    }
+  ]
+}
