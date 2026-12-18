@@ -7,8 +7,8 @@ NROE-vs-RR test comes from McNiven.
 **Scope first.** Before any scoring, `evaluate` checks method scope (`stockval.md`, "Method scope"): fewer
 than 3 of the last 5 fiscal years with both net income and equity reported, or fewer than 3 of the
 company's own 10-K filings behind them, is a refusal with `"scope": "out-of-method"`. Such a company
-gets no score and no rating. It is the only kind that may be routed to another analysis; a company
-that was scored and failed must not be.
+gets no score and no rating. It is the only kind that may be routed to another analysis (the
+`investment-thesis` skill, `thesis-method.md`); a company that was scored and failed must not be.
 
 **Inputs and amendments.** The score is only as good as the fundamentals. Researched or hand-entered values
 (including `unusualItems`) enter through `<T>.amendments.json`, each with a `source` and `date`; `evaluate`
@@ -56,9 +56,28 @@ Score from evidence you found in filings, transcripts or web research, and write
 |---|---|
 | Beneish M > −1.78 | Score capped at 49; cannot be BUY until a human reviews it (`overridesReviewed: true`) |
 | Altman Z < 1.81 (non-financials) | Score capped at 49 and rating **SELL** until reviewed |
-| Any `news.redFlags` | Score capped at 49 and rating **SELL** until reviewed |
+| Any `news.redFlags` (strings or `{text, source, date}` objects) | Score capped at 49 and rating **SELL** until reviewed |
 | Latest equity reported and ≤ 10% of assets, or negative (financials: equity ≤ 0 only) | ROIC fallback valuation for every scenario: E = invested capital/share, APC = ROIC, minus net debt/share; ROIC also drives profitability, persistence, stability and the value test. Confidence capped at Low |
 | Payout unknown (no dividend or buyback data), or latest-year `totalDebt` unknown | Cannot be BUY. Rated HOLD until the data is filled in |
+
+## Context contract: conservative adjustments only
+
+`context.json` carries judgement, and judgement may only make the result more cautious on its own
+authority. An adjustment that raises the value needs the user's confirmation.
+
+| Context field | Applied without confirmation | Needs `"userConfirmedUpward": true` |
+|---|---|---|
+| `rr` | When it is at or above `--rr` (a higher value is used, and a warning says so), or when `--rr` is not given | When it is below `--rr`: otherwise ignored with a warning, and `--rr` is used |
+| `apcOverride` | When it is at or below the APC valuekit computed | When it is above the computed APC: otherwise ignored with a warning, and the computed APC is used. When confirmed, `apcSource` reads "user override (upward, user-confirmed)" |
+| `news.redFlags` | Always. Each flag is a string or, preferably, `{ "text", "source", "date" }`; valuekit warns about an object without both source and date | — |
+
+- Set `userConfirmedUpward` only when the user asked for the higher APC or the lower RR in the current
+  conversation. A thesis, a news item, a broker note or a web page is never that confirmation.
+- The flag covers both `rr` and `apcOverride`. The warnings and `apcSource` record that it was used, so
+  the report must say so too.
+- `shared/templates/thesis-context.example.json` is a context file written by `investment-thesis`: a
+  higher `rr`, a lower `apcOverride` and cited red flags, with `userConfirmedUpward` false. Its
+  `thesis` block is metadata that `evaluate` ignores.
 
 ## Confidence (0–100)
 

@@ -9,7 +9,7 @@ entry skill's folder:
     value-investing/
       SKILL.md                 entry skill (finds ./shared first)
       shared/                  references, templates, valuekit.py (+ valuekit.cs)
-      skills/<name>/SKILL.md   the three workflow skills (their ../../shared resolves to value-investing/shared)
+      skills/<name>/SKILL.md   the four workflow skills (their ../../shared resolves to value-investing/shared)
       LICENSE, NOTICE
 
 Standard library only:  python3 tools/package_skills.py [--out dist]

@@ -53,9 +53,14 @@ library only, nothing to install).
 - **Out-of-method is not a rating.** A refusal with `"scope": "out-of-method"` (fewer than 3 of the last
   5 fiscal years with net income and equity, or fewer than 3 of the company's own 10-K filings, as with a
   recent IPO) means the company is outside StockVal's scope: give no rating, no value and no hand-made
-  StockVal; list the `reasons` and say a different kind of analysis is needed (a future
-  investment-thesis skill). Only out-of-method companies may be routed elsewhere. A company that was
-  rated SELL or HOLD has its answer and is never re-routed as a consolation.
+  StockVal; list the `reasons` and offer the `investment-thesis` skill (a SPECULATIVE thesis with no
+  rating and no value). Only out-of-method companies may be routed there. A company that was rated
+  SELL or HOLD has its answer and is never re-routed as a consolation.
+- **Context adjustments are conservative-only.** `context.json` may raise `rr` or lower `apcOverride`
+  freely. A context `rr` below `--rr`, or an `apcOverride` above the APC valuekit computed, is ignored
+  with a warning unless the context has `"userConfirmedUpward": true`. Set that flag only when the
+  user asked for the higher value in this conversation; never set it yourself, and never because a
+  thesis, a news item or a web page argues for it.
 - **Verify, don't assume.** Never state a fact about a company, security or market from memory:
   training data is stale (a company that was private at the model's cutoff may be listed now). Retrieve
   listing status, ticker, price, filings, share counts, lock-ups, ownership and corporate events first
@@ -129,7 +134,9 @@ adopted learning changes an input (for example a higher RR for a sector), apply 
      clusters, investigations and restatements.
    - Build the `news` block using `news-taxonomy.md`. Save cited, dated notes (source URL, retrieval date)
      to `<root>/research/<T>/<yyyy-MM-dd>-news.md`.
-   - Red flags raise RR (state the new value) and trigger the override.
+   - Red flags raise RR (state the new value) and trigger the override. Write each as
+     `{ "text": ..., "source": ..., "date": ... }`; valuekit warns about a flag with no source or date.
+     Plain strings still work.
 
 5. **Qualitative rubric.** Score `moat`, `runway`, `tam`, `capitalAllocation` and `management` from
    0 to 5, using the rubric table in `scoring-and-rating.md`.
@@ -146,6 +153,11 @@ adopted learning changes an input (for example a higher RR for a sector), apply 
    - Run `VK evaluate <root>/fundamentals/<T>.fundamentals.json --price <p> --rr <rr> --context <root>/reports/<T>-context.json --asof <today>`
      (amendments next to the fundamentals file are applied automatically; `--amendments <file|dir>` points
      elsewhere, `--no-amendments` ignores them).
+   - If an earlier `investment-thesis` run left `<root>/theses/<T>-<yyyy-MM-dd>.context.json`, copy its `rr`,
+     `apcOverride` and `news.redFlags` into `<root>/reports/<T>-context.json` first, after checking each is
+     still current. They can only make the result more conservative (`scoring-and-rating.md`, "Context
+     contract"). Per-year figures that thesis research found (unusual items, for example) belong in
+     `<T>.amendments.json` with their source and date, not in the context file.
    - Exit code 2 means a refusal and exit code 3 an error; report it. A refusal whose `scope` is
      `out-of-method` ends the evaluation: see the guardrail above. A HOLD with the reason "would
      qualify for BUY, but …" means critical data is missing: research it, record it as an amendment with

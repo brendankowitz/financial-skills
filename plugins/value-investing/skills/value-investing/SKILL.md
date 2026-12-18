@@ -5,9 +5,10 @@ description: >
   diversification checks), built to work even when this skill is loaded on its own. Sets up the
   valuekit calculator (a single Python 3 standard-library script, no installs), gets fundamentals from
   SEC EDGAR (or the agent's own web tools), gets prices and news from the Alpaca MCP, and routes to
-  the screener, evaluator or portfolio audit. Includes a complete screen workflow for a handful of
-  tickers. Use for any request to screen, value, rate or audit US stocks or a portfolio with value
-  investing, StockVal or McNiven.
+  the screener, evaluator, portfolio audit or, for companies the method cannot value, the speculative
+  investment thesis. Includes a complete screen workflow for a handful of tickers. Use for any request
+  to screen, value, rate or audit US stocks or a portfolio with value investing, StockVal or McNiven,
+  and for a thesis on a new IPO or a company without a record.
 ---
 
 # Value investing (entry skill)
@@ -41,9 +42,9 @@ Build. It works in four situations:
 - **Out-of-method is not a rating.** A company without the record StockVal needs (fewer than 3 of the
   last 5 fiscal years with net income and equity, or fewer than 3 of its own 10-K filings, e.g. a recent
   IPO) is `out-of-method`: never rate or value it, by valuekit or by hand. Say it is outside StockVal's
-  scope (a future investment-thesis skill is the place for it). Only out-of-method companies may be
-  routed elsewhere; a company that failed a value gate has its answer and is never re-routed as a
-  consolation.
+  scope and offer the `investment-thesis` skill, which writes a SPECULATIVE thesis with no rating and
+  no value. Only out-of-method companies may be routed there; a company that failed a value gate has
+  its answer and is never re-routed as a consolation.
 - Never invent an SEC contact and never reuse an address you happen to know. Ask the user.
 - Use the Alpaca connector the user already set up; never try to install or configure one. Orders and
   watchlists only on a connector that passes the paper check (Step 1d: live evidence beats the name),
@@ -69,7 +70,7 @@ Step 1 first and come back) and:
    learnings never loosen a safety rule.
 3. Predictions due for review are checked in Step 1e, once `VK` and the Alpaca connector are ready.
 4. Use `<root>/fundamentals/`, `<root>/market/` and `<root>/reports/` for everything valuekit reads and
-   writes (pass `--out-dir <root>/fundamentals`; the default `value-work/fundamentals` is scratch). Never store keys, the SEC contact or account numbers there.
+   writes, `<root>/research/<T>/` for cited research notes and `<root>/theses/` for investment theses (pass `--out-dir <root>/fundamentals`; the default `value-work/fundamentals` is scratch). Never store keys, the SEC contact or account numbers there.
 
 **Fresh and recent, everywhere in these skills.** A *fresh* price is an Alpaca snapshot taken this
 session, on the current trading day. *Recent* news is the last 90 days. Fresh fundamentals have
@@ -267,6 +268,11 @@ or a sandbox that blocks `sec.gov`; there, use the agent's web tools and build m
 | Screen a large universe or an index, with news and filing checks and an Alpaca watchlist | Read and follow `$ROOT/skills/value-candidate-screener/SKILL.md` |
 | Value, score or rate one company (BUY/HOLD/SELL report) | Read and follow `$ROOT/skills/company-value-evaluator/SKILL.md` |
 | Review, de-risk or rebalance a portfolio | Read and follow `$ROOT/skills/portfolio-diversification-audit/SKILL.md` |
+| A thesis, or a view on a speculative, unprofitable or pre-profit company, a new IPO, or any company reported as `out-of-method` | Check scope with `VK facts <TICKER>` (`methodScope.status`). `out-of-method`: read and follow `$ROOT/skills/investment-thesis/SKILL.md`. `in-method`: the evaluator row above applies, whatever the user called the company |
+
+Unprofitable or "speculative" does not decide the route; the record does. A loss-making company with
+three of its own 10-Ks goes to the evaluator, and a company that the screener rejected or the evaluator
+rated HOLD or SELL is never sent to the thesis skill for a second opinion.
 
 Those skills refer to `shared/...` relative to `$ROOT`, and their `VK` is this `VK`.
 
@@ -291,6 +297,9 @@ Use the workspace from Step 0: fundamentals in `<root>/fundamentals/`, prices in
    - `error` with "not found in SEC company_tickers.json": the company is a foreign filer or not a
      company (an ETF, for example). Report it and skip it, or build a manual file for a foreign filer
      (top-level `"source": "manual"`, see `shared/references/data-sources.md`) and record the sources.
+   - `error` with "no annual 10-K net income facts found": the company has not filed a 10-K yet (a
+     recent IPO). It is out-of-method: `VK facts <TICKER>` shows what it has filed, and
+     `investment-thesis` is the only route for it.
    - **The shell has no network, or SEC is blocked:** use your own web-fetch/search tool to read SEC
      companyfacts (`https://data.sec.gov/api/xbrl/companyfacts/CIK##########.json`), the 10-K or the
      company's IR page, then write `<root>/fundamentals/<TICKER>.fundamentals.json` from
@@ -311,8 +320,9 @@ Use the workspace from Step 0: fundamentals in `<root>/fundamentals/`, prices in
    - Each row has `status` (`shortlist`, `watchlist`, `rejected`, `out-of-method` or `stale`), `reasons`,
      `warnings`, `stockVal`, `marginOfSafety` and the forensic scores.
    - `out-of-method` rows (too short a record, or fewer than 3 of the company's own 10-Ks) are outside
-     StockVal's scope: list them separately with their reasons and no value. `rejected` rows failed a
-     gate: report the gate, do not send them anywhere else. `stale` rows have a latest fiscal year more than
+     StockVal's scope: list them separately with their reasons and no value, and offer
+     `investment-thesis` for them. `rejected` rows failed a gate: report the gate, do not send them
+     anywhere else. `stale` rows have a latest fiscal year more than
      15 months old: not ranked; refetch (a newer 10-K may exist) or report them as stale.
 5. **Report.** Use a table: ticker, status, price, StockVal, margin of safety, 5-year median NROE vs
    RR, F/Z/M, and the main reason or warning.
@@ -326,7 +336,8 @@ Use the workspace from Step 0: fundamentals in `<root>/fundamentals/`, prices in
      `<root>/reports/screen-<yyyy-MM-dd>.json`.
 6. **Next step.** Offer `company-value-evaluator` for the shortlist and the top watchlist names, and
    offer to fetch Alpaca `get_news` (last 90 days) for red flags. Never offer to evaluate an
-   `out-of-method` name with StockVal. Append a `screen` entry to `<root>/ledger.jsonl` (schema in
+   `out-of-method` name with StockVal; offer `investment-thesis` for it instead, and never for a
+   `rejected` name. Append a `screen` entry to `<root>/ledger.jsonl` (schema in
    `workspace.md`) with the tickers, the statuses, the RR and the files. Write a prediction record for the shortlist and for notable watchlist and rejected names
    (`workspace.md` section 7).
 
@@ -346,9 +357,9 @@ figures from memory.
 - If a ticker is missing, say so. Manual EDGAR extraction is in `shared/references/data-sources.md`
   and is slow, so offer it but don't start it unasked.
 
-**Arithmetic.** Each file has `years[]` in ascending order and `sharesOutstanding`. Money and shares must use one
-consistent unit within a file (EDGAR output is raw USD and raw share counts; a hand-built file may use
-millions for both). Apply any `<T>.amendments.json` entries to the matching year and field yourself and
+**Arithmetic.** Each file has `years[]` in ascending order and `sharesOutstanding`. Units: any unit,
+consistent within a file (EDGAR output is raw USD and raw share counts; a hand-built file may use, for
+example, millions for both money and shares). Amendments use the file's unit. Apply any `<T>.amendments.json` entries to the matching year and field yourself and
 say so. Use the last 5 years as the review period.
 
 | Quantity | Formula |
@@ -372,7 +383,8 @@ Check your arithmetic against this example: E 10, APC 0.20, RR 0.10, payout 0.5 
   (an IPO's first 10-K is one filing, however many comparative years it shows). If any year lacks `accn`
   and fewer than 3 distinct values are known, say "seasoning not checked".
 - An out-of-method company is outside StockVal's scope: do not value or rate it. It is the only kind of
-  company that may be routed to another analysis.
+  company that may be routed to another analysis (`investment-thesis`). That skill
+  needs the calculator for `VK facts` and `VK implied`: in manual mode, say so and stop.
 
 **Gates in manual mode** (these mirror `VK screen`; use the 5 computable NROEs as the series):
 
@@ -394,16 +406,18 @@ Check your arithmetic against this example: E 10, APC 0.20, RR 0.10, payout 0.5 
 
 ## Step 5: end of session
 
-1. Append ledger entries for anything done this session (`screen`, `evaluate`, `audit`, `prediction`,
+1. Append ledger entries for anything done this session (`screen`, `evaluate`, `audit`, `thesis`, `prediction`,
    `retro`, `trade-proposed`, `trade-confirmed`, `note`) to `<root>/ledger.jsonl`. After every retro,
    update `<root>/learnings.md` as `workspace.md` section 7 says: change the current list at the top
    (new `hypothesis`, promotion to `adopted` at 3 independent retros, `retired` with the reason) and
    append a dated history entry below it, never deleting one. After every confirmed SELL, TRIM or
-   rebalance the retrospective is mandatory (`portfolio-diversification-audit`, `workspace.md` section 7).
+   rebalance (speculation-sleeve trims included) the retrospective is mandatory
+   (`portfolio-diversification-audit`, `workspace.md` section 7); so is one for every thesis past its expiry
+   or with a kill criterion met (its prediction's `reviewBy` is the expiry, so Step 1e finds it).
 2. Update `<root>/INDEX.md` (one line per new artifact, open items, review-by dates).
 3. Get results out (`workspace.md`, section 8). If the store is session-only, list every file the user
    should download (`INDEX.md`, `ledger.jsonl`, `learnings.md`, new `predictions/`, `retros/`, `research/`,
-   `reports/`, any `*.amendments.json`); on the Claude API copy them to `$OUTPUT_DIR`; on a cloud checkout, commit only if
+   `reports/`, `theses/`, any `*.amendments.json`); on the Claude API copy them to `$OUTPUT_DIR`; on a cloud checkout, commit only if
    the user asked.
 
 ## Data sources and freshness
@@ -411,6 +425,7 @@ Check your arithmetic against this example: E 10, APC 0.20, RR 0.10, payout 0.5 
 | Data | First choice | Fallback |
 |---|---|---|
 | Fundamentals | `VK fetch` / `VK edgar` (SEC EDGAR, with the user's own SEC contact) | The agent's web tools on SEC companyfacts, the 10-K or IR pages, as a `"source": "manual"` file with provenance in `<T>.amendments.json` |
+| What a company has filed and reported (any form; no valuation) | `VK facts <TICKER>`: SEC EDGAR submissions and companyfacts (needs the user's SEC contact) | The filings themselves on EDGAR, read with the agent's web tools |
 | Price, bars, news, corporate actions | Alpaca MCP: `get_stock_snapshot`, `get_stock_bars`, `get_news`, `get_corporate_actions` | Web research, with the source cited |
 | Assets and watchlists | Alpaca MCP: `get_asset`, `get_all_assets`, `get_watchlists`, `create_watchlist` | — |
 

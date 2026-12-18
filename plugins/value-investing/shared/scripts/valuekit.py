@@ -14,6 +14,10 @@
 #   python3 valuekit.py config [--sec-user-agent "Name email@x"] [--local] [--clear]
 #   python3 valuekit.py version
 #   python3 valuekit.py stockval --equity 10 --apc 0.20 --rr 0.10 --payout 0.5 [--price 25]
+#   python3 valuekit.py facts AAPL|fundamentals.json [--user-agent "Name email@x"] [--out facts.json]   (description only, no valuation)
+#   python3 valuekit.py implied --price 50 --shares 1e9 [--net-cash 0] [--rr 0.10] [--terminal-multiple 15 | --terminal-growth 0.03]
+#                              [--years 10] [--fcf F] [--revenue R [--margin-target 0.25] [--revenue-growth 0.30]]   (reverse DCF: what the
+#                              price requires you to believe; never a fair value)
 #   python3 valuekit.py evaluate fundamentals.json --price 123.45 [--rr 0.10] [--context ctx.json] [--asof 2026-12-18]
 #                              [--amendments file|dir | --no-amendments]
 #   python3 valuekit.py screen f1.json|dir ... --prices prices.json [--rr 0.10] [--band 0.15] [--rr-overrides f.json]
@@ -642,6 +646,8 @@ USAGE = """usage:
   valuekit fetch <TICKER[,TICKER...]> [--tickers-file f] [--out-dir value-work/fundamentals] [--source auto|data|edgar] [--max-age-days 10] [--years 10] [--user-agent "Name email"] [--replace-manual]
   valuekit edgar <TICKER[,TICKER...]> [--tickers-file f] [--years 10] [--user-agent "Name email"] [--out-dir dir] [--replace-manual]
   valuekit stockval --equity E --apc A --rr R --payout P [--price P] [--gross-up 1.0]
+  valuekit facts <TICKER|fundamentals.json> [--user-agent "Name email"] [--out facts.json]   (description only - not a valuation)
+  valuekit implied --price P --shares N [--net-cash C] [--rr 0.10] [--terminal-multiple 15 | --terminal-growth 0.03] [--years 10] [--fcf F] [--revenue R [--margin-target m] [--revenue-growth g]]   (what the price requires you to believe - not a valuation)
   valuekit evaluate <fundamentals.json> --price P [--rr 0.10] [--context ctx.json] [--asof yyyy-MM-dd] [--amendments file|dir | --no-amendments]
   valuekit screen <fundamentals.json|dir...> --prices prices.json [--rr 0.10] [--band 0.15] [--rr-overrides f.json] [--asof yyyy-MM-dd] [--amendments file|dir | --no-amendments]
   valuekit portfolio <portfolio.json> --bars bars.json [--bars more.json ...]
@@ -669,7 +675,7 @@ def run(argv):
     if cmd in ("version", "--version"):
         out_write({"name": "valuekit", "version": VERSION, "runtime": "Python " + platform.python_version(), "rid": _rid()})
         return 0
-    commands = {"stockval": cmd_stockval, "evaluate": cmd_evaluate, "screen": cmd_screen, "portfolio": cmd_portfolio, "retro": cmd_retro, "bars": cmd_bars}
+    commands = {"stockval": cmd_stockval, "facts": cmd_facts, "implied": cmd_implied, "evaluate": cmd_evaluate, "screen": cmd_screen, "portfolio": cmd_portfolio, "retro": cmd_retro, "bars": cmd_bars}
     if cmd in commands:
         commands[cmd](a)
         return 0
@@ -2008,21 +2014,13 @@ def cmd_edgar(a):
 def edgar_fetch_many(tickers, ua, years, out_dir):
     """Fetches each ticker from SEC EDGAR. With out_dir, writes files and returns per-ticker summaries; otherwise returns the fundamentals."""
     headers = {"User-Agent": ua, "Accept": "application/json"}
-    ticker_map = _sec_get_json(headers, "%s/files/company_tickers.json" % sec_www(), 7 * 86400)[0]
-    if not isinstance(ticker_map, dict):
-        raise DotNetError("InvalidOperationException", "The node must be of type 'JsonObject'.")
-    cik_by_ticker = CIDict()
-    for v in ticker_map.values():
-        if v is None or jget(v, "ticker") is None or jget(v, "title") is None or j_num(jget(v, "cik_str")) is None:
-            raise null_ref()
-        cik = int(j_num(v["cik_str"]))
-        cik_by_ticker[node_str(v["ticker"]).replace(".", "-")] = (("-" if cik < 0 else "") + str(abs(cik)).zfill(10), node_str(v["title"]))
+    cik_by_ticker = _sec_cik_map(headers)
 
     results = []
     for ticker in tickers:
         ct = cik_by_ticker.get(ticker.replace(".", "-"))
         if ct is None:
-            results.append({"ticker": ticker, "status": "error", "reason": "ticker not found in SEC company_tickers.json (foreign filer, ETF or delisted?)"})
+            results.append({"ticker": ticker, "status": "error", "reason": EDGAR_NOT_FOUND})
             continue
         try:
             f = _edgar_build(headers, ticker, ct[0], ct[1], years)
@@ -2039,6 +2037,23 @@ def edgar_fetch_many(tickers, ua, years, out_dir):
         except Exception as ex:  # noqa: BLE001 - mirrors `catch (Exception ex) when (ex is not UsageException)`
             results.append({"ticker": ticker, "status": "error", "reason": message_of(ex)})
     return results
+
+
+EDGAR_NOT_FOUND = "ticker not found in SEC company_tickers.json (foreign filer, ETF or delisted?)"
+
+
+def _sec_cik_map(headers):
+    """SEC's ticker map (dots written as dashes): ticker -> (10-digit CIK, company title)."""
+    ticker_map = _sec_get_json(headers, "%s/files/company_tickers.json" % sec_www(), 7 * 86400)[0]
+    if not isinstance(ticker_map, dict):
+        raise DotNetError("InvalidOperationException", "The node must be of type 'JsonObject'.")
+    cik_by_ticker = CIDict()
+    for v in ticker_map.values():
+        if v is None or jget(v, "ticker") is None or jget(v, "title") is None or j_num(jget(v, "cik_str")) is None:
+            raise null_ref()
+        cik = int(j_num(v["cik_str"]))
+        cik_by_ticker[node_str(v["ticker"]).replace(".", "-")] = (("-" if cik < 0 else "") + str(abs(cik)).zfill(10), node_str(v["title"]))
+    return cik_by_ticker
 
 
 def _edgar_build(headers, ticker, cik, title, years):
@@ -2236,7 +2251,7 @@ def _sec_get_json(headers, url, max_age_seconds):
             continue
         if status == 403:
             raise DotNetError("HttpRequestException", "SEC returned 403: the User-Agent lacks real contact details, or SEC is throttling or blocking this network "
-                              "(common for cloud and sandbox IPs) - use `valuekit fetch` (data branch) or retry later")
+                              "(common for cloud and sandbox IPs) - retry later, or build a manual fundamentals file from the filings")
         if not 200 <= status < 300:
             raise DotNetError("HttpRequestException", "SEC returned HTTP %d for %s" % (status, url))
         text = body_text(body)
@@ -2249,6 +2264,439 @@ def _sec_get_json(headers, url, max_age_seconds):
         except OSError as ex:
             raise _io_error(ex, cache) from None
         return node, _utcnow()
+
+
+# =============================================================================================
+# facts: descriptive dump of what a company has filed and reported. No valuation, no rating.
+# =============================================================================================
+
+FACTS_PURPOSE = "description only - not a valuation"
+FACTS_FLOW_KEYS = [("revenue", K.REVENUE), ("netIncome", K.NET_INCOME), ("operatingCashFlow", K.CFO), ("capex", K.CAPEX)]
+FACTS_KEY_FORMS = ["10-K", "10-Q", "S-1", "S-1/A", "424B4", "8-K"]
+FACTS_DEBT_PARTS = ["ltdNoncurrent", "ltdTotal", "ltdCurrent", "debtCurrent", "shortTerm"]
+
+# One reported value with its source. start is None for balance-sheet (instant) values; form/filed/tag are None when
+# the value comes from a fundamentals file rather than from SEC companyfacts.
+Reported = namedtuple("Reported", "tag idx start end val form filed accn")
+
+
+def _days(f):
+    return None if f.start is None else total_days(f.end - f.start)
+
+
+class _Figures:
+    def __init__(self):
+        self.flows = {}  # name -> (annual, quarter, latest)
+        self.cash = self.equity = self.debt = self.shares = None
+        self.runway_capex = self.prior_annual_revenue = self.prior_quarter_revenue = None
+
+
+def cmd_facts(a):
+    if len(a.positional) != 1:
+        raise UsageError("facts: exactly one ticker or fundamentals.json required")
+    arg = a.positional[0]
+    doc = _facts_from_file(arg) if os.path.isfile(arg) or lower_inv(arg).endswith(".json") else _facts_from_edgar(a)
+    path = a.text("out")
+    if path is not None:
+        write_all_text(path, file_json(doc))
+    out_write(doc)
+
+
+def _better(f, best, longest):
+    if f.end != best.end:
+        return f.end > best.end
+    if longest and _days(f) != _days(best):
+        return _days(f) > _days(best)
+    if f.idx != best.idx:
+        return f.idx < best.idx  # the earlier tag in the fallback list wins
+    return f.filed > best.filed  # then the latest filing (restatements)
+
+
+def _best(xs, ok, longest=False):
+    """The fact with the latest period end among those accepted; with `longest`, the longest period ending then."""
+    best = None
+    for f in xs:
+        if ok(f) and (best is None or _better(f, best, longest)):
+            best = f
+    return best
+
+
+def _is_annual(f):
+    d = _days(f)
+    return d is not None and 330 <= d <= 400
+
+
+def _is_quarter(f):
+    d = _days(f)
+    return d is not None and 80 <= d <= 100
+
+
+def _near(a, b):
+    return abs(total_days(a - b)) <= 10
+
+
+def _add_years(d, n):
+    """DateTime.AddYears: Feb 29 becomes Feb 28 in a non-leap year."""
+    try:
+        return d.replace(year=d.year + n)
+    except ValueError:
+        return d.replace(year=d.year + n, day=28)
+
+
+def _any(_):
+    return True
+
+
+def _facts_from_edgar(a):
+    tickers = kit_tickers(a, "facts")
+    if len(tickers) != 1:
+        raise UsageError("facts: exactly one ticker or fundamentals.json required")
+    ticker = tickers[0]
+    ua = sec_user_agent(a)[0]
+    if ua is None:
+        raise UsageError("SEC requires a descriptive User-Agent with contact details: pass --user-agent \"Your Name your@email\", "
+                         "set SEC_USER_AGENT, or run `valuekit config --sec-user-agent \"Your Name your@email\"` once")
+    headers = {"User-Agent": ua, "Accept": "application/json"}
+    ct = _sec_cik_map(headers).get(ticker.replace(".", "-"))
+    if ct is None:
+        raise DotNetError("InvalidOperationException", "%s: %s" % (ticker, EDGAR_NOT_FOUND))
+    cik, title = ct
+    facts, facts_at = _sec_get_json(headers, "%s/api/xbrl/companyfacts/CIK%s.json" % (sec_data(), cik), 12 * 3600)
+    subs = _sec_get_json(headers, "%s/submissions/CIK%s.json" % (sec_data(), cik), 12 * 3600)[0]
+    gaap = jget(jget(facts, "facts"), "us-gaap")
+    if not isinstance(gaap, dict):
+        raise DotNetError("InvalidOperationException", "no us-gaap facts (IFRS/foreign filer?) - use the web-research fallback")
+
+    # Every form counts here (10-K, 10-Q, S-1, 424B4, ...): the point is what has been reported, and where.
+    def read(concept, unit, tag, idx):
+        lst = []
+        arr = jget(jget(concept, "units"), unit)
+        for x in arr if isinstance(arr, list) else []:
+            if x is None:
+                continue
+            val = j_num(jget(x, "val"))
+            if val is None:
+                continue
+            end_s, filed_s, start_s = node_str(jget(x, "end")), node_str(jget(x, "filed")), node_str(jget(x, "start"))
+            end = None if end_s is None else try_parse_date(end_s, False)
+            filed = None if filed_s is None else try_parse_date(filed_s, False)
+            if end is None or filed is None:
+                continue
+            start = None if start_s is None else try_parse_date(start_s, False)
+            lst.append(Reported(tag, idx, start, end, val, node_str(jget(x, "form")), filed, node_str(jget(x, "accn"))))
+        return lst
+
+    def all_facts(tags, flow, unit="USD"):
+        return [f for i, t in enumerate(tags) for f in read(gaap.get(t), unit, t, i) if flow == (f.start is not None)]
+
+    fig = _Figures()
+    notes = []
+    for name, key in FACTS_FLOW_KEYS:
+        xs = all_facts(EDGAR_FLOW[key], True)
+        fig.flows[name] = (_best(xs, _is_annual), _best(xs, _is_quarter), _best(xs, _any, longest=True))
+        if name == "revenue":
+            ra, rq = fig.flows[name][0], fig.flows[name][1]
+            if ra is not None:
+                fig.prior_annual_revenue = _best(xs, lambda f: _is_annual(f) and _near(f.end, _add_years(ra.end, -1)))
+            if rq is not None:
+                fig.prior_quarter_revenue = _best(xs, lambda f: _is_quarter(f) and _near(f.end, _add_years(rq.end, -1)))
+        cf = fig.flows["operatingCashFlow"][2] if "operatingCashFlow" in fig.flows else None
+        if name == "capex" and cf is not None:
+            fig.runway_capex = _best(xs, lambda f: f.start == cf.start and f.end == cf.end)
+    fig.cash = _best(all_facts(EDGAR_INSTANT[K.CASH], False), _any)
+    fig.equity = _best(all_facts(EDGAR_INSTANT[K.EQUITY], False), _any)
+
+    # Total debt on the latest date any debt concept is reported, combined as `edgar` combines it for a fiscal year.
+    debt = {k: all_facts(EDGAR_INSTANT[k], False) for k in FACTS_DEBT_PARTS}
+    latest_debt = _best([f for k in FACTS_DEBT_PARTS for f in debt[k]], _any)
+    if latest_debt is not None:
+        def at(k):
+            return _best(debt[k], lambda f: f.end == latest_debt.end)
+
+        nc, cur, st, tot = at("ltdNoncurrent"), at("ltdCurrent"), at("shortTerm"), at("ltdTotal")
+        dc = at("debtCurrent")
+        if cur is None and dc is not None:
+            cur, st = dc, None  # DebtCurrent already includes short-term debt
+        parts = [nc, cur, st] if nc is not None else [tot, st] if tot is not None else [cur, st] if cur is not None else [st]
+        used = [f for f in parts if f is not None]
+        first = used[0]
+        fig.debt = Reported("derived: " + " + ".join(f.tag for f in used), 0, None, latest_debt.end, total(f.val for f in used), first.form, first.filed, first.accn)
+        notes.append("totalDebt excludes operating-lease liabilities.")
+    else:
+        notes.append("totalDebt: no debt concept is tagged - unknown, not zero.")
+
+    # Shares outstanding from the latest filing's cover page (dei); several classes on the same filing are summed.
+    cover = read(jget(jget(jget(facts, "facts"), "dei"), "EntityCommonStockSharesOutstanding"), "shares", "dei:EntityCommonStockSharesOutstanding", 0)
+    latest_cover = None
+    for f in cover:
+        if latest_cover is None or f.filed > latest_cover.filed:
+            latest_cover = f
+    if latest_cover is not None:
+        same_filing = [f for f in cover if f.accn == latest_cover.accn]
+        end = max(f.end for f in same_filing)
+        fig.shares = latest_cover._replace(end=end, val=total(f.val for f in same_filing if f.end == end))
+
+    scope_reasons, scope_warning = [], None
+    try:
+        scope_reasons, scope_warning = method_scope(_edgar_build(headers, ticker, cik, title, 10))
+    except DotNetError as ex:
+        if ex.type_name != "InvalidOperationException":
+            raise
+        scope_reasons.append("track record: %s - no fiscal year has been reported in the company's own 10-K (%d required)" % (ex, SCOPE_MIN_YEARS))
+
+    fye = node_str(jget(subs, "fiscalYearEnd"))
+    head = {
+        "purpose": FACTS_PURPOSE, "ticker": ticker, "name": title, "cik": cik, "sic": j_int(jget(subs, "sic")),
+        "sicDescription": node_str(jget(subs, "sicDescription")),
+        "fiscalYearEnd": "%s-%s" % (fye[:2], fye[2:]) if fye is not None and len(fye) == 4 else fye,
+        "source": "SEC EDGAR companyfacts and submissions CIK%s" % cik, "fetchedAt": facts_at.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "units": "USD as filed (whole dollars, not millions); shares in units",
+        "filings": _facts_filings(subs, notes),
+    }
+    notes.insert(0, "figures are as reported in the cited filing (form, accn, filed): nothing is normalised, adjusted or forecast.")
+    notes.insert(1, "cash-flow lines in a 10-Q are year-to-date, so their `quarter` figure is usually the first fiscal quarter: read `latestPeriod` for the newest.")
+    return _facts_render(head, fig, scope_reasons, scope_warning, notes)
+
+
+def _facts_filings(subs, notes):
+    rec = jget(jget(subs, "filings"), "recent")
+    forms, dates = (jget(rec, "form"), jget(rec, "filingDate")) if isinstance(rec, dict) else (None, None)
+    if not isinstance(forms, list) or not isinstance(dates, list):
+        notes.append("the SEC submissions index lists no filings: filing history not available.")
+        return None
+    rows = [(node_str(x) or "", (node_str(dates[i]) or "") if i < len(dates) else "") for i, x in enumerate(forms)]
+    files = jget(jget(subs, "filings"), "files")
+    older = isinstance(files, list) and len(files) > 0
+    if older:
+        notes.append("older filings are paged outside the SEC's recent list and are not counted in `filings`.")
+
+    def edge(form, last):
+        ds = sorted(d for f, d in rows if f == form and d)
+        return None if not ds else ds[-1] if last else ds[0]
+
+    by_form = {}
+    for f, _ in rows:
+        by_form[f] = by_form.get(f, 0) + 1
+    return {
+        "listed": len(rows), "olderFilingsNotListed": older,
+        "own10K": sum(1 for f, _ in rows if f.startswith("10-K") and not f.endswith("/A")),
+        "forms": {k: {"count": sum(1 for f, _ in rows if f == k), "first": edge(k, False), "last": edge(k, True)} for k in FACTS_KEY_FORMS},
+        "byForm": {k: by_form[k] for k in sorted(by_form)},
+    }
+
+
+def _facts_from_file(path):
+    f = Fundamentals.load(path)
+    fig = _Figures()
+    dated = [y for y in f.years if y.end is not None]
+    ly = dated[-1] if dated else None
+    py = dated[-2] if len(dated) > 1 else None
+
+    def of(y, k):
+        return None if y is None or y[k] is None else Reported(None, 0, None, y.end, y[k], None, None, y.accn)
+
+    for name, key in FACTS_FLOW_KEYS:
+        fig.flows[name] = (of(ly, key), None, of(ly, key))
+    fig.prior_annual_revenue = of(py, K.REVENUE)
+    fig.runway_capex = of(ly, K.CAPEX)
+    fig.cash, fig.equity, fig.debt = of(ly, K.CASH), of(ly, K.EQUITY), of(ly, K.TOTAL_DEBT)
+    if f.shares_outstanding is not None and ly is not None:
+        fig.shares = Reported(None, 0, None, ly.end, f.shares_outstanding, None, None, None)
+    scope_reasons, scope_warning = method_scope(f)
+    head = {
+        "purpose": FACTS_PURPOSE, "ticker": f.ticker, "name": f.name, "cik": f.cik, "sic": f.sic, "sicDescription": f.sic_description,
+        "fiscalYearEnd": None if ly is None else "%02d-%02d" % (ly.end.month, ly.end.day), "source": "fundamentals file (%s)" % f.source,
+        "fetchedAt": f.fetched_at, "units": "the fundamentals file's own units (files written by valuekit edgar/fetch: whole USD, shares in units; hand-filled files: see their notes)", "filings": None,
+    }
+    notes = ["figures come from the fundamentals file's latest fiscal year (annual only): form and filing date are not recorded there, and `accn` is the "
+             "first 10-K that reported the year. For filing history and interim figures run `valuekit facts <TICKER>`."]
+    notes.extend(f.notes)
+    return _facts_render(head, fig, scope_reasons, scope_warning, notes)
+
+
+def _fact_json(f):
+    if f is None:
+        return None
+    return {
+        "value": f.val, "periodStart": None if f.start is None else ymd(f.start), "periodEnd": ymd(f.end),
+        "form": f.form, "filed": None if f.filed is None else ymd(f.filed), "accn": f.accn, "concept": f.tag,
+    }
+
+
+def _growth_json(now, prior):
+    if now is None or prior is None or not prior.val > 0:
+        return None
+    return {"value": R(now.val / prior.val - 1), "periodEnd": ymd(now.end), "priorPeriodEnd": ymd(prior.end)}
+
+
+def _facts_runway(fig):
+    """Cash runway: only when the latest reported cash-flow period burned cash. An estimate, labelled as one."""
+    cfo = fig.flows["operatingCashFlow"][2]
+    if cfo is None:
+        return None, "not computable: no operating cash flow reported"
+    capex = fig.runway_capex
+    fcf = cfo.val - abs(capex.val if capex is not None else 0)
+    if fcf >= 0:
+        return None, "not applicable: operating cash flow minus capex is not negative in the latest reported period"
+    cash = fig.cash
+    if cash is None:
+        return None, "not computable: no cash balance reported"
+    days = coalesce(_days(cfo), 365.0)
+    burn = div(-fcf * 365, days)
+    years = div(cash.val, burn)
+    return {
+        "estimate": True,
+        "basis": "cash / annualised burn; burn = -(operating cash flow - |capex|) over the latest reported cash-flow period x 365 / days in the period",
+        "periodStart": None if cfo.start is None else ymd(cfo.start), "periodEnd": ymd(cfo.end), "periodDays": days,
+        "operatingCashFlow": cfo.val, "capex": None if capex is None else capex.val, "freeCashFlow": fcf, "annualisedBurn": R(burn, 2),
+        "cash": cash.val, "cashAsOf": ymd(cash.end), "years": R(years, 2), "months": R(years * 12, 1),
+        "caveats": "an estimate, not a forecast: it ignores cash raised or spent after the cash date, undrawn credit, seasonality and any change in the burn rate"
+                   + ("; capex is not reported for the period, so operating cash flow alone was used" if capex is None else ""),
+    }, None
+
+
+def _facts_render(head, fig, scope_reasons, scope_warning, notes):
+    figures = {}
+    for name, _ in FACTS_FLOW_KEYS:
+        annual, quarter, latest = fig.flows[name]
+        figures[name] = {"annual": _fact_json(annual), "quarter": _fact_json(quarter), "latestPeriod": _fact_json(latest)}
+    figures["cash"] = _fact_json(fig.cash)
+    figures["totalDebt"] = _fact_json(fig.debt)
+    figures["equity"] = _fact_json(fig.equity)
+    figures["sharesOutstanding"] = _fact_json(fig.shares)
+    if fig.cash is not None and fig.debt is not None and fig.cash.end != fig.debt.end:
+        notes.append("totalDebt is as of %s and cash as of %s: do not net them without checking the filings." % (ymd(fig.debt.end), ymd(fig.cash.end)))
+    runway, runway_note = _facts_runway(fig)
+    out_of_method = len(scope_reasons) > 0
+    head["figures"] = figures
+    head["revenueGrowth"] = {
+        "annualYoY": _growth_json(fig.flows["revenue"][0], fig.prior_annual_revenue),
+        "quarterYoY": _growth_json(fig.flows["revenue"][1], fig.prior_quarter_revenue),
+    }
+    head["cashRunway"] = runway
+    head["cashRunwayNote"] = runway_note
+    head["methodScope"] = {
+        "status": "out-of-method" if out_of_method else "in-method",
+        "reasons": list(scope_reasons),
+        "warning": scope_warning,
+        "next": "outside StockVal's scope: do not rate or value it. The investment-thesis skill is the only route for it." if out_of_method
+                else "inside StockVal's scope: use `valuekit screen` / `valuekit evaluate`. A thesis is not a substitute for a failed value gate.",
+    }
+    head["notes"] = list(notes)
+    head["disclaimer"] = "Descriptive facts from filings, not a valuation, rating or recommendation. Educational use only - not financial advice."
+    return head
+
+
+# =============================================================================================
+# implied: reverse DCF. What the current price requires you to believe - never what the company is worth.
+# =============================================================================================
+
+
+def cmd_implied(a):
+    price, shares = a.req("price"), a.req("shares")
+    net_cash, rr = coalesce(a.num("net-cash"), 0.0), coalesce(a.num("rr"), 0.10)
+    years = a.integer("years", 10)
+    multiple_arg, growth = a.num("terminal-multiple"), a.num("terminal-growth")
+    fcf_now, revenue, margin, rev_growth = a.num("fcf"), a.num("revenue"), a.num("margin-target"), a.num("revenue-growth")
+    if price <= 0 or shares <= 0:
+        raise UsageError("implied: --price and --shares must be positive")
+    if years < 1 or years > 50:
+        raise UsageError("implied: --years must be between 1 and 50")
+    if rr <= 0 or rr >= 1:
+        raise UsageError("implied: --rr must be between 0 and 1")
+    if multiple_arg is not None and growth is not None:
+        raise UsageError("implied: give --terminal-multiple or --terminal-growth, not both")
+    if multiple_arg is not None and multiple_arg <= 0:
+        raise UsageError("implied: --terminal-multiple must be positive")
+    if growth is not None and rr - growth <= 1e-9:
+        raise UsageError("implied: --terminal-growth must be below --rr")
+    if revenue is None and (margin is not None or rev_growth is not None):
+        raise UsageError("implied: --margin-target and --revenue-growth need --revenue")
+    if revenue is not None and margin is None and rev_growth is None:
+        raise UsageError("implied: --revenue needs --margin-target and/or --revenue-growth")
+    if revenue is not None and revenue <= 0:
+        raise UsageError("implied: --revenue must be positive")
+    if margin is not None and (margin <= 0 or margin > 1):
+        raise UsageError("implied: --margin-target must be above 0 and at most 1")
+    if rev_growth is not None and rev_growth <= -1:
+        raise UsageError("implied: --revenue-growth must be above -100%")
+
+    cap = price * shares
+    ev = cap - net_cash
+    if ev <= 0:
+        raise Refusal("net cash %s covers the market capitalisation %s: the price requires no future cash flow, so there is nothing to solve" % (f_num(net_cash), f_num(cap)))
+
+    def multiple(r):
+        """Terminal value in year n as a multiple of that year's free cash flow: given, or Gordon growth (1 + g) / (r - g)."""
+        if growth is not None:
+            return (1 + growth) / (r - growth) if r - growth > 1e-9 else None
+        return coalesce(multiple_arg, 15.0)
+
+    def fcf(r, n):
+        """No free cash flow is assumed before year n, so the enterprise value compounds at rr until the terminal year."""
+        m = multiple(r)
+        return None if m is None else ev * pow_(1 + r, n) / m
+
+    def cagr_to(end, start, n):
+        return pow_(end / start, 1.0 / n) - 1 if is_pos(end) and is_pos(start) else None
+
+    def revenue_at(f):
+        return f / margin if f is not None and margin is not None else None
+
+    need = fcf(rr, years)
+    grid = []
+    for d in (-0.02, 0.0, 0.02):
+        for n in (7, 10, 15):
+            r = rr + d
+            f = fcf(r, n) if r > 0 else None
+            grid.append({
+                "rr": R(r), "years": n, "requiredFcf": R(f, 2), "impliedFcfCagr": R(cagr_to(f, fcf_now, n)),
+                "requiredRevenue": R(revenue_at(f), 2), "impliedRevenueCagr": R(cagr_to(revenue_at(f), revenue, n)),
+            })
+
+    rev = None
+    if revenue is not None:
+        rev = {"revenueNow": revenue}
+        if margin is not None:
+            rev["atFcfMargin"] = {
+                "fcfMargin": margin, "requiredRevenue": R(need / margin, 2), "impliedRevenueCagr": R(cagr_to(need / margin, revenue, years)),
+                "revenueMultipleOfToday": R(need / margin / revenue, 2),
+            }
+        if rev_growth is not None:
+            rev_n = revenue * pow_(1 + rev_growth, years)
+            rev["atRevenueGrowth"] = {"revenueGrowth": rev_growth, "revenueInYear": R(rev_n, 2), "requiredFcfMargin": R(div(need, rev_n))}
+
+    if is_pos(fcf_now):
+        cagr_note = None
+    elif fcf_now is None:
+        cagr_note = "no --fcf supplied: growth from today's free cash flow is not computed"
+    else:
+        cagr_note = "today's free cash flow is not positive: a growth rate from it is undefined - the company must first reach break-even"
+    out_write({
+        "purpose": "what the current price requires you to believe - not a valuation",
+        "inputs": {
+            "price": price, "shares": shares, "marketCap": cap, "netCash": net_cash, "enterpriseValue": ev, "rr": rr, "years": years,
+            "terminal": {"method": "growth", "terminalGrowth": growth, "multipleOfFcf": R(multiple(rr))} if growth is not None
+                        else {"method": "multiple", "multipleOfFcf": coalesce(multiple_arg, 15.0)},
+            "fcfNow": fcf_now,
+        },
+        "required": {
+            "year": years, "freeCashFlow": R(need, 2), "freeCashFlowPerShare": R(need / shares),
+            "fcfYieldOnTodaysMarketCap": R(need / cap),
+            "impliedFcfCagr": R(cagr_to(need, fcf_now, years)),
+            "impliedFcfCagrNote": cagr_note,
+        },
+        "revenue": rev,
+        "sensitivity": grid,
+        "assumptions": [
+            "enterprise value = price x shares - net cash",
+            "no free cash flow is paid out before the terminal year, so the whole enterprise value must compound at rr until then",
+            "in the terminal year the business is worth the stated multiple of that year's free cash flow",
+            "no further share issuance: dilution raises the cash flow the company must earn for today's price to hold",
+        ],
+        "notProvided": "No fair value, target price or expected value: this is arithmetic on the current price, not an estimate of what the company is worth.",
+        "disclaimer": "Educational arithmetic, not financial advice. Whether these beliefs are reasonable is a judgement this command does not make.",
+    })
 
 
 # =============================================================================================
@@ -2297,15 +2745,35 @@ def cmd_evaluate(a):
         price = j_num(jget(ctx, "price"))
     if price is None:
         raise UsageError("--price required (use Alpaca get_stock_snapshot)")
-    rr_given = a.num("rr")
-    if rr_given is None:
-        rr_given = j_num(jget(ctx, "rr"))
+    # Conservative-only context: next to --rr, a context rr may raise the required return freely, but lowers it only
+    # with "userConfirmedUpward": true (a lower rr raises the value). Without --rr the context rr is the rr.
+    rr_arg, rr_ctx = a.num("rr"), j_num(jget(ctx, "rr"))
+    rr_given = coalesce(rr_arg, rr_ctx)
+    rr_note = None
+    if rr_arg is not None and rr_ctx is not None and rr_ctx > rr_arg:
+        rr_given = rr_ctx
+        rr_note = "context rr %s is above --rr %s: the higher (more conservative) value is used" % (f_pct(rr_ctx, 1), f_pct(rr_arg, 1))
+    elif rr_arg is not None and rr_ctx is not None and rr_ctx < rr_arg:
+        if _upward_confirmed(ctx):
+            rr_given = rr_ctx
+            rr_note = "context rr %s is below --rr %s and is used because userConfirmedUpward is set" % (f_pct(rr_ctx, 1), f_pct(rr_arg, 1))
+        else:
+            rr_note = ("context rr %s is below --rr %s: ignored, --rr is used (a lower rr raises the value; it needs \"userConfirmedUpward\": true "
+                       "in the context after the user confirms)" % (f_pct(rr_ctx, 1), f_pct(rr_arg, 1)))
     s = a.text("asof")
     as_of = utc_date(s) if s is not None else _utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
     res = evaluate_compute(f, ctx, price, coalesce(rr_given, 0.10), as_of)
     if rr_given is None:
         res["warnings"].insert(0, "rr not supplied: defaulted to 10% (plugin fallback, below McNiven's 12-16% range) - choose RR deliberately")
+    if rr_note is not None:
+        res["warnings"].insert(0, rr_note)
     out_write(res)
+
+
+def _upward_confirmed(ctx):
+    """Context adjustments that raise the value (an apcOverride above the computed base APC, an rr below --rr) apply only
+    when the user has confirmed them; adjustments that lower it (thesis-sourced or not) always apply."""
+    return coalesce(j_bool(jget(ctx, "userConfirmedUpward"), "userConfirmedUpward"), False)
 
 
 def evaluate_compute(f, ctx, price, rr, as_of):
@@ -2392,7 +2860,13 @@ def evaluate_compute(f, ctx, price, rr, as_of):
         warnings.append("equity/share unavailable (latest equity or shares missing): no StockVal scenarios produced")
     med, sd_s, last_s, recent_s = med_ret, stdev(ret5), ret5[-1], mean_of(take_last(ret5, 2))
     # Base APC: the 5y median, haircut halfway toward the latest year when returns are falling.
-    base_apc = coalesce(apc_override, (med + last_s) / 2 if last_s < med else med)
+    computed_apc = (med + last_s) / 2 if last_s < med else med
+    apc_upward = apc_override is not None and apc_override > computed_apc
+    if apc_upward and not _upward_confirmed(ctx):
+        warnings.append("apcOverride %s is above the computed base APC %s: ignored, the computed APC is used (an upward override needs "
+                        "\"userConfirmedUpward\": true in the context after the user confirms)" % (f_pct(apc_override, 1), f_pct(computed_apc, 1)))
+        apc_override = None
+    base_apc = coalesce(apc_override, computed_apc)
     bear_apc = cmax(0, cmin(min(ret_all), med - (0 if sd_s != sd_s else sd_s)))
     bull_apc = cmax(med, recent_s)
     rr_bear, rr_bull = rr + 0.02, cmax(0.04, rr - 0.01)
@@ -2520,13 +2994,22 @@ def evaluate_compute(f, ctx, price, rr, as_of):
     composite = total(w * s for _, w, s, _ in available) / total(w for _, w, _, _ in available)
 
     # --- Overrides
+    # A red flag is a string, or {text, source, date} (the form thesis-sourced flags use, so each one is cited).
     red_flags_node = jget(news, "redFlags")
     red_flags = []
     if isinstance(red_flags_node, list):
         for x in red_flags_node:
             if x is None:
                 raise null_ref()
-            red_flags.append(node_str(x))
+            if not isinstance(x, dict):
+                red_flags.append(node_str(x))
+                continue
+            src, date = j_str(x.get("source")), j_str(x.get("date"))
+            blank = [c is None or c.strip() == "" for c in (src, date)]
+            cite = ", ".join(c for c, b in zip((src, date), blank) if not b)
+            if any(blank):
+                warnings.append("news.redFlags[%d]: a red flag needs both source and date - cite it" % len(red_flags))
+            red_flags.append(coalesce(j_str(x.get("text")), "(no text)") + (" (%s)" % cite if cite else ""))
     rv = j_bool(jget(ctx, "overridesReviewed"), "overridesReviewed")
     reviewed = False if rv is None else rv
     beneish_flag, distress = m is not None and m > -1.78, zone == "distress"
@@ -2605,7 +3088,7 @@ def evaluate_compute(f, ctx, price, rr, as_of):
         return R(div(v, price) - 1) if v is not None else None
 
     if apc_override is not None:
-        apc_source = "user override"
+        apc_source = "user override (upward, user-confirmed)" if apc_upward else "user override"
     elif last_s < med:
         apc_source = "median haircut toward latest (falling %s)" % metric
     else:
@@ -3307,7 +3790,14 @@ def _retro_load(path):
 # portfolio: diversification audit + band rebalancing proposal
 # =============================================================================================
 
-Holding = namedtuple("Holding", "symbol qty mv cost_basis sector industry rating score")
+# spec: a holding in the speculation sleeve ("sleeve": "speculative"): an out-of-method name held on a thesis, not on a
+# StockVal rating. It is capped by the sleeve rules instead of taking part in targetN, tilts and the SELL-rated limit.
+Holding = namedtuple("Holding", "symbol qty mv cost_basis sector industry rating score spec")
+
+
+def _cost(h):
+    """At-cost caps fall back to market value (with a warning) when the cost is unknown."""
+    return h.mv if h.cost_basis is None else h.cost_basis
 
 
 def cmd_portfolio(a):
@@ -3338,6 +3828,7 @@ def portfolio_compute(doc, bars):
     industry_cap, max_corr = setting("industryCap", 0.15), setting("maxAvgCorrelation", 0.5)
     sell_max, rf = setting("sellRatedMax", 0.10), setting("riskFreeRate", 0.04)
     cash_reserve, min_trade = setting("cashReservePct", 0.0), setting("minTradeNotional", 25.0)
+    spec_cap, spec_name_cap, spec_ceiling = setting("speculationCap", 0.05), setting("speculationNameCap", 0.01), setting("speculationCeiling", 0.10)
     min_sectors = coalesce(j_int(jget(st, "minSectors")), 8)
     tilt = coalesce(j_bool(jget(st, "tiltByScore"), "tiltByScore"), False)
     benchmark = coalesce(j_str(jget(st, "benchmark")), "SPY")
@@ -3365,9 +3856,20 @@ def portfolio_compute(doc, bars):
         if rating is not None and rating not in ("BUY", "HOLD", "SELL"):
             input_warnings.append("holding %s: rating '%s' is not BUY/HOLD/SELL - treated as unrated (REDUCE from the community band is not a SELL)" % (sym, rating))
             rating = None
-        holdings.append(Holding(sym, qty, mv, j_num(coalesce(jget(h, "costBasis"), jget(h, "cost_basis"))),
-                                coalesce(j_str(jget(h, "sector")), "Unknown"), coalesce(j_str(jget(h, "industry")), "Unknown"),
-                                rating, j_num(jget(h, "score"))))
+        sleeve = j_str(jget(h, "sleeve"))
+        sleeve = lower_inv(sleeve.strip()) if sleeve is not None else None
+        is_spec = sleeve == "speculative"
+        if sleeve not in (None, "", "core", "speculative"):
+            input_warnings.append("holding %s: sleeve '%s' is not 'speculative' - treated as a core holding" % (sym, sleeve))
+        cost = j_num(coalesce(jget(h, "costBasis"), jget(h, "cost_basis")))
+        score = j_num(jget(h, "score"))
+        if is_spec and (rating is not None or score is not None):
+            input_warnings.append("holding %s: rating and score are ignored for a SPECULATIVE sleeve holding (it is outside StockVal's scope)" % sym)
+            rating, score = None, None
+        if is_spec and cost is None:
+            input_warnings.append("holding %s: costBasis missing - the sleeve's at-cost caps use its market value instead" % sym)
+        holdings.append(Holding(sym, qty, mv, cost, coalesce(j_str(jget(h, "sector")), "Unknown"), coalesce(j_str(jget(h, "industry")), "Unknown"),
+                                rating, score, is_spec))
     if not holdings:
         raise Refusal("no holdings")
     invested = total(h.mv for h in holdings)
@@ -3492,13 +3994,16 @@ def portfolio_compute(doc, bars):
     def check(rule, value, threshold, status, detail=None):
         checks.append({"rule": rule, "value": R(value), "threshold": threshold, "status": status, "detail": detail})
 
-    n = len(holdings)
+    # Sleeve holdings are capped by the sleeve rules below, so the count, cap and floor checks cover core holdings only.
+    core = [h for h in holdings if not h.spec]
+    spec = [h for h in holdings if h.spec]
+    n = len(core)
     check("holdings count", float(n), ">= %d (extreme diversification); >= 30 minimum" % target_n, "pass" if n >= target_n else "warn" if n >= 30 else "fail")
     check("effective N (1/HHI)", neff, ">= 0.7 x N and >= 30", "pass" if neff >= 0.7 * n and neff >= 30 else "warn" if neff >= 20 else "fail")
-    over_cap = ["%s %s" % (h.symbol, f_pct(w[h.symbol], 1)) for h in holdings if w[h.symbol] > cap]
-    check("position cap", max(w.values()), "<= %s (%sx target)" % (f_pct(cap, 1), f_num(cap_mult)), "pass" if not over_cap else "fail", ", ".join(over_cap) if over_cap else None)
-    tiny = [h.symbol for h in holdings if w[h.symbol] < 0.5 * target]
-    check("position floor", min(w.values()), ">= %s (0.5x target)" % f_pct(0.5 * target, 2), "pass" if not tiny else "warn", ", ".join(tiny) if tiny else None)
+    over_cap = ["%s %s" % (h.symbol, f_pct(w[h.symbol], 1)) for h in core if w[h.symbol] > cap]
+    check("position cap", max(w[h.symbol] for h in core) if core else None, "<= %s (%sx target)" % (f_pct(cap, 1), f_num(cap_mult)), "pass" if not over_cap else "fail", ", ".join(over_cap) if over_cap else None)
+    tiny = [h.symbol for h in core if w[h.symbol] < 0.5 * target]
+    check("position floor", min(w[h.symbol] for h in core) if core else None, ">= %s (0.5x target)" % f_pct(0.5 * target, 2), "pass" if not tiny else "warn", ", ".join(tiny) if tiny else None)
     known_sectors = [k for k in sectors if k != "Unknown"]
     check("sector count", float(len(known_sectors)), ">= %d of 11 GICS sectors" % min_sectors, "pass" if len(known_sectors) >= min_sectors else "fail")
     big_sectors = ["%s %s" % (k, f_pct(v, 0)) for k, v in sectors.items() if v > sector_cap]
@@ -3516,13 +4021,33 @@ def portfolio_compute(doc, bars):
     if rc_rows:
         check("risk contribution", float(rc_flags), "no name > 2x its weight share", "pass" if rc_flags == 0 else "warn")
     check("weight in SELL-rated names", sell_weight, "<= %s" % f_pct(sell_max, 0), "pass" if sell_weight <= sell_max else "fail")
-    unrated = [h.symbol for h in holdings if h.rating is None]
+
+    # --- Speculation sleeve: capped at cost on the way in (whole sleeve and per name), and by a ceiling at market value.
+    # Percentages are of the whole portfolio (holdings plus cash).
+    spec_mv, spec_cost = total(h.mv for h in spec), total(_cost(h) for h in spec)
+    spec_cost_pct, spec_mv_pct = div(spec_cost, total_value), div(spec_mv, total_value)
+    spec_breaches = []
+    if spec_cost_pct > spec_cap:
+        spec_breaches.append("sleeve cost is %s of the portfolio, above the %s cap at cost: no new sleeve buys" % (f_pct(spec_cost_pct, 2), f_pct(spec_cap, 1)))
+    over_name = [h for h in spec if div(_cost(h), total_value) > spec_name_cap]
+    for h in over_name:
+        spec_breaches.append("%s: cost is %s of the portfolio, above the %s per-name cap at cost: do not add to it"
+                             % (h.symbol, f_pct(div(_cost(h), total_value), 2), f_pct(spec_name_cap, 1)))
+    if spec_mv_pct > spec_ceiling:
+        spec_breaches.append("sleeve market value is %s of the portfolio, above the %s ceiling: trims proposed" % (f_pct(spec_mv_pct, 2), f_pct(spec_ceiling, 1)))
+    spec_capacity = cmax(0, cmin(spec_cap * total_value - spec_cost, spec_ceiling * total_value - spec_mv))
+    if spec:
+        check("speculation sleeve at cost", spec_cost_pct, "<= %s of the portfolio at cost" % f_pct(spec_cap, 1), "pass" if spec_cost_pct <= spec_cap else "fail")
+        check("speculation name cap at cost", max(div(_cost(h), total_value) for h in spec), "<= %s of the portfolio per name at cost" % f_pct(spec_name_cap, 1),
+              "pass" if not over_name else "fail", ", ".join(h.symbol for h in over_name) if over_name else None)
+        check("speculation ceiling at market", spec_mv_pct, "<= %s of the portfolio at market value" % f_pct(spec_ceiling, 1), "pass" if spec_mv_pct <= spec_ceiling else "fail")
+    unrated = [h.symbol for h in core if h.rating is None]
     if unrated:
         warnings.append("%d holdings have no company-value-evaluator rating: %s%s" % (len(unrated), ", ".join(unrated[:15]), ", ..." if len(unrated) > 15 else ""))
 
     # --- Rebalancing proposal: equal (or score-tilted) targets with a tolerance band; trade only band breaches.
     intents = []  # (holding, side, amount, reason)
-    keep = [h for h in holdings if h.rating != "SELL"]
+    keep = [h for h in core if h.rating != "SELL"]
     investable = total_value * (1 - cash_reserve)
     tgt = {}
     if keep:
@@ -3572,6 +4097,8 @@ def portfolio_compute(doc, bars):
             "approxQty": h.qty if full_exit else floor_(notional / price * 1000) / 1000 if is_pos(price) else None,
             "fullExit": full_exit, "reason": reason,
         }
+        if h.spec:
+            t["sleeve"] = "speculative"
         notes = []
         if side == "sell" and h.cost_basis is not None and h.mv > 0:
             gain_on_sale = (h.mv - h.cost_basis) * notional / h.mv
@@ -3596,19 +4123,39 @@ def portfolio_compute(doc, bars):
             intents.append((h, "sell", h.mv, "rated SELL by company-value-evaluator"))
             cash_avail += h.mv
 
+    # Sleeve above its ceiling at market value: trim to the ceiling, largest overweight first (overweight = market value
+    # above an equal share of the ceiling). Sleeve names are never bought here - a fall in price is not a reason to add.
+    spec_trimmed = 0.0
+    if spec_mv > spec_ceiling * total_value:
+        share = spec_ceiling * total_value / len(spec)
+        left = spec_mv - spec_ceiling * total_value
+        for h in sorted(spec, key=lambda x: x.mv - share, reverse=True):
+            amt = cmin(left, cmax(0, h.mv - share))
+            if amt < min_trade:
+                if amt > 0:
+                    warnings.append("sleeve trim of %s (%s) is below minTradeNotional - not proposed" % (h.symbol, f_fixed(amt, 2)))
+                continue
+            intents.append((h, "sell", amt, "SPECULATIVE sleeve is %s of the portfolio at market value, above the %s ceiling; trim to the ceiling, largest overweight first"
+                            % (f_pct(spec_mv_pct, 2), f_pct(spec_ceiling, 1))))
+            cash_avail += amt
+            left -= amt
+            spec_trimmed += amt
+    # Core names are sized against what is investable outside the sleeve.
+    core_investable = investable - (spec_mv - spec_trimmed)
+
     buys = []
     for h in keep:
-        cw, tw = div(h.mv, investable), tgt[h.symbol]
+        cw, tw = div(h.mv, core_investable), tgt[h.symbol]
         lo, hi = tw * (1 - band), cmin(tw * (1 + band), cmax(cap, tw))
         if cw > hi:
-            amt = (cw - hi) * investable
+            amt = (cw - hi) * core_investable
             if amt >= min_trade:
                 intents.append((h, "sell", amt, "weight %s above band edge %s (target %s); trim to edge" % (f_pct(cw, 2), f_pct(hi, 2), f_pct(tw, 2))))
                 cash_avail += amt
         elif cw < lo:
-            buys.append((h, (lo - cw) * investable, "weight %s below band edge %s (target %s); add to edge" % (f_pct(cw, 2), f_pct(lo, 2), f_pct(tw, 2))))
+            buys.append((h, (lo - cw) * core_investable, "weight %s below band edge %s (target %s); add to edge" % (f_pct(cw, 2), f_pct(lo, 2), f_pct(tw, 2))))
     # Fund band breaches first (most underweight first), then route leftover cash to remaining underweights toward target.
-    for h, want, reason in sorted(buys, key=lambda b: div(div(b[1], investable), tgt[b[0].symbol]), reverse=True):
+    for h, want, reason in sorted(buys, key=lambda b: div(div(b[1], core_investable), tgt[b[0].symbol]), reverse=True):
         amt = cmin(want, cmax(0, cash_avail))
         if amt < min_trade:
             warnings.append("insufficient cash to restore %s to its band" % h.symbol)
@@ -3619,7 +4166,7 @@ def portfolio_compute(doc, bars):
         post = {h.symbol: h.mv for h in holdings}
         for h, side, amt, _ in intents:
             post[h.symbol] += (1 if side == "buy" else -1) * amt
-        gaps = [(h, tgt[h.symbol] * investable - post[h.symbol]) for h in keep]
+        gaps = [(h, tgt[h.symbol] * core_investable - post[h.symbol]) for h in keep]
         gaps = [(h, g) for h, g in gaps if g > min_trade]
         total_gap = total(g for _, g in gaps)
         for h, g in gaps:
@@ -3652,7 +4199,7 @@ def portfolio_compute(doc, bars):
         "settings": {"targetN": target_n, "targetWeight": R(target), "cap": R(cap), "band": band, "sectorCap": sector_cap,
                      "industryCap": industry_cap, "minSectors": min_sectors, "tiltByScore": tilt},
         "concentration": {
-            "holdings": n, "hhi": R(hhi), "effectiveN": R(neff, 1),
+            "holdings": len(holdings), "hhi": R(hhi), "effectiveN": R(neff, 1),
             "topWeights": [{"symbol": k, "weight": R(v)} for k, v in by_weight[:10]],
             "sectors": {k: R(v) for k, v in sorted(sectors.items(), key=lambda kv: kv[1], reverse=True)},
             "industries": {k: R(v) for k, v in sorted(industries.items(), key=lambda kv: kv[1], reverse=True)[:15]},
@@ -3661,6 +4208,19 @@ def portfolio_compute(doc, bars):
         "correlation": {"averagePairwise": R(avg_corr), "diversificationRatio": R(dr, 2)},
         "riskContributions": sorted(rc_rows, key=lambda r: coalesce(r["riskContributionPct"], -INF), reverse=True),
         "valueOverlay": {"weightedScore": R(w_score, 1), "weightInSellRated": R(sell_weight), "unrated": len(unrated)},
+        "speculation": {
+            "label": "SPECULATIVE", "holdings": len(spec), "cost": cs_round(spec_cost, 2), "marketValue": cs_round(spec_mv, 2),
+            "costPct": R(spec_cost_pct), "marketPct": R(spec_mv_pct),
+            "caps": {"speculationCap": spec_cap, "speculationNameCap": spec_name_cap, "speculationCeiling": spec_ceiling},
+            "capacityAtCost": cs_round(spec_capacity, 2), "maxNewNameAtCost": cs_round(cmin(spec_capacity, spec_name_cap * total_value), 2),
+            "names": [{
+                "symbol": h.symbol, "label": "SPECULATIVE", "cost": cs_round(_cost(h), 2), "costBasisKnown": h.cost_basis is not None,
+                "marketValue": cs_round(h.mv, 2), "costPct": R(div(_cost(h), total_value)), "marketPct": R(div(h.mv, total_value)),
+            } for h in spec],
+            "breaches": spec_breaches,
+            "rules": "Sleeve names are sized by the caps, not by targetN, tilts or ratings. New buys must fit capacityAtCost and maxNewNameAtCost. "
+                     "They are never bought on a band breach or a price fall, and are trimmed only above the ceiling.",
+        },
         "scorecard": checks,
         "proposedTrades": trades,
         "after": {

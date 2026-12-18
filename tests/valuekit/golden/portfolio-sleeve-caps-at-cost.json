@@ -1,0 +1,218 @@
+{
+  "asOf": "2026-12-18",
+  "accountType": "taxable",
+  "totals": {
+    "invested": 9500,
+    "cash": 500,
+    "cashPct": 0.05
+  },
+  "settings": {
+    "targetN": 2,
+    "targetWeight": 0.5,
+    "cap": 1,
+    "band": 0.2,
+    "sectorCap": 0.25,
+    "industryCap": 0.15,
+    "minSectors": 8,
+    "tiltByScore": false
+  },
+  "concentration": {
+    "holdings": 4,
+    "hhi": 0.4502,
+    "effectiveN": 2.2,
+    "topWeights": [
+      {
+        "symbol": "A",
+        "weight": 0.4737
+      },
+      {
+        "symbol": "B",
+        "weight": 0.4737
+      },
+      {
+        "symbol": "S1",
+        "weight": 0.0316
+      },
+      {
+        "symbol": "S2",
+        "weight": 0.0211
+      }
+    ],
+    "sectors": {
+      "Industrials": 0.9474,
+      "Information Technology": 0.0526
+    },
+    "industries": {
+      "Machinery": 0.9474,
+      "Software": 0.0526
+    }
+  },
+  "risk": {},
+  "correlation": {
+    "averagePairwise": null,
+    "diversificationRatio": null
+  },
+  "riskContributions": [],
+  "valueOverlay": {
+    "weightedScore": null,
+    "weightInSellRated": 0,
+    "unrated": 0
+  },
+  "speculation": {
+    "label": "SPECULATIVE",
+    "holdings": 2,
+    "cost": 550,
+    "marketValue": 500,
+    "costPct": 0.055,
+    "marketPct": 0.05,
+    "caps": {
+      "speculationCap": 0.05,
+      "speculationNameCap": 0.01,
+      "speculationCeiling": 0.1
+    },
+    "capacityAtCost": 0,
+    "maxNewNameAtCost": 0,
+    "names": [
+      {
+        "symbol": "S1",
+        "label": "SPECULATIVE",
+        "cost": 400,
+        "costBasisKnown": true,
+        "marketValue": 300,
+        "costPct": 0.04,
+        "marketPct": 0.03
+      },
+      {
+        "symbol": "S2",
+        "label": "SPECULATIVE",
+        "cost": 150,
+        "costBasisKnown": true,
+        "marketValue": 200,
+        "costPct": 0.015,
+        "marketPct": 0.02
+      }
+    ],
+    "breaches": [
+      "sleeve cost is 5.50% of the portfolio, above the 5.0% cap at cost: no new sleeve buys",
+      "S1: cost is 4.00% of the portfolio, above the 1.0% per-name cap at cost: do not add to it",
+      "S2: cost is 1.50% of the portfolio, above the 1.0% per-name cap at cost: do not add to it"
+    ],
+    "rules": "Sleeve names are sized by the caps, not by targetN, tilts or ratings. New buys must fit capacityAtCost and maxNewNameAtCost. They are never bought on a band breach or a price fall, and are trimmed only above the ceiling."
+  },
+  "scorecard": [
+    {
+      "rule": "holdings count",
+      "value": 2,
+      "threshold": ">= 2 (extreme diversification); >= 30 minimum",
+      "status": "pass",
+      "detail": null
+    },
+    {
+      "rule": "effective N (1/HHI)",
+      "value": 2.2213,
+      "threshold": ">= 0.7 x N and >= 30",
+      "status": "fail",
+      "detail": null
+    },
+    {
+      "rule": "position cap",
+      "value": 0.4737,
+      "threshold": "<= 100.0% (2x target)",
+      "status": "pass",
+      "detail": null
+    },
+    {
+      "rule": "position floor",
+      "value": 0.4737,
+      "threshold": ">= 25.00% (0.5x target)",
+      "status": "pass",
+      "detail": null
+    },
+    {
+      "rule": "sector count",
+      "value": 2,
+      "threshold": ">= 8 of 11 GICS sectors",
+      "status": "fail",
+      "detail": null
+    },
+    {
+      "rule": "sector cap",
+      "value": 0.9474,
+      "threshold": "<= 25%",
+      "status": "fail",
+      "detail": "Industrials 95%"
+    },
+    {
+      "rule": "industry cap",
+      "value": 0.9474,
+      "threshold": "<= 15%",
+      "status": "fail",
+      "detail": "Machinery 95%"
+    },
+    {
+      "rule": "weight in SELL-rated names",
+      "value": 0,
+      "threshold": "<= 10%",
+      "status": "pass",
+      "detail": null
+    },
+    {
+      "rule": "speculation sleeve at cost",
+      "value": 0.055,
+      "threshold": "<= 5.0% of the portfolio at cost",
+      "status": "fail",
+      "detail": null
+    },
+    {
+      "rule": "speculation name cap at cost",
+      "value": 0.04,
+      "threshold": "<= 1.0% of the portfolio per name at cost",
+      "status": "fail",
+      "detail": "S1, S2"
+    },
+    {
+      "rule": "speculation ceiling at market",
+      "value": 0.05,
+      "threshold": "<= 10.0% of the portfolio at market value",
+      "status": "pass",
+      "detail": null
+    }
+  ],
+  "proposedTrades": [
+    {
+      "symbol": "A",
+      "side": "buy",
+      "notional": 250,
+      "approxQty": 0.555,
+      "fullExit": false,
+      "reason": "cash routed to underweight (toward target)",
+      "taxNotes": []
+    },
+    {
+      "symbol": "B",
+      "side": "buy",
+      "notional": 250,
+      "approxQty": 0.555,
+      "fullExit": false,
+      "reason": "cash routed to underweight (toward target)",
+      "taxNotes": []
+    }
+  ],
+  "after": {
+    "holdings": 4,
+    "hhi": 0.4526,
+    "effectiveN": 2.2,
+    "maxWeight": 0.475,
+    "maxSector": 0.95,
+    "cashAfter": 0
+  },
+  "warnings": [
+    "A: less than ~1 year of bars - excluded from risk model",
+    "B: less than ~1 year of bars - excluded from risk model",
+    "S1: less than ~1 year of bars - excluded from risk model",
+    "S2: less than ~1 year of bars - excluded from risk model",
+    "risk model needs weekly bars for at least 2 holdings"
+  ],
+  "status": "PROPOSAL - NOT EXECUTED",
+  "disclaimer": "Educational output, not financial or tax advice. Trades are proposals for a paper account; nothing was executed."
+}

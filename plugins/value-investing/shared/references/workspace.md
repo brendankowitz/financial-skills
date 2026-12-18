@@ -59,7 +59,9 @@ value-journal/
   fundamentals/         fetched <T>.fundamentals.json (never hand-edited) and <T>.amendments.json
                         (years an amendment adds to a manual file never count toward the method-scope track record)
   reports/              screen, evaluation and audit reports and their valuekit JSON
-  theses/<T>-<yyyy-mm-dd>.md             hypothesis, what would falsify it, expiry (for a later thesis skill)
+  theses/<T>-<yyyy-mm-dd>.md             investment-thesis reports (SPECULATIVE): signposts, kill criteria, expiry;
+                                         beside each its .implied.json and optional .context.json (the valuekit
+                                         facts evidence is research/<T>/<yyyy-mm-dd>-facts.json)
 ```
 
 valuekit works on paths it is given. Point it at the workspace: `VK fetch ... --out-dir
@@ -112,14 +114,17 @@ mistake with a new `note` entry.
 {"ts": "2026-12-18T14:03:00Z", "kind": "evaluate", "tickers": ["KO"], "summary": "HOLD, score 61, RR 10%", "files": ["reports/KO-evaluation.json"], "rationale": "NROE persistent but price within 6% of base value"}
 ```
 
-`kind` is `screen`, `evaluate`, `audit`, `prediction`, `retro`, `trade-proposed`, `trade-confirmed` or `note`. For
+`kind` is `screen`, `evaluate`, `audit`, `thesis`, `prediction`, `retro`, `trade-proposed`, `trade-confirmed` or `note`. For
 `trade-confirmed` include the order ids and the account number prefix `PA...` only.
 
 **`learnings.md`**: see section 7 (the list is kept current; history entries are dated and never deleted).
 
 **Research notes** (`research/<T>/<date>-<topic>.md`): the claim, the source URL, the retrieval date,
 and whether the source is primary (SEC filing, company IR) or a lead (aggregator). Red flags and
-unusual items found while screening go here, with the ledger `screen` entry pointing to them.
+unusual items found while screening go here, with the ledger `screen` entry pointing to them, and so does
+every finding behind an investment thesis (one note per research dimension or document). A figure that
+`valuekit evaluate` should use goes in `fundamentals/<T>.amendments.json` with its source and date; the
+note is the evidence, the amendment is the input.
 
 ## 6. Never store
 
@@ -129,9 +134,12 @@ paywalled articles.
 
 ## 7. Predictions, retrospectives and learnings
 
-The agent learns from its own calls. Every decision records a testable prediction. Every confirmed SELL,
-trim or rebalance, every thesis expiry and every prediction past its `reviewBy` gets a retrospective
-(postmortem); its learnings feed later decisions.
+The agent learns from its own calls. Every decision, and every investment thesis, records a testable
+prediction. Every confirmed SELL, trim or rebalance (speculation-sleeve trims and exits included), every
+thesis expiry or kill criterion met, and every prediction past its `reviewBy` gets a retrospective
+(postmortem); its learnings feed later decisions. A thesis's record (`kind` `thesis`, `action` `WATCH`,
+`reviewBy` = its expiry, claims from its kill criteria and signposts) is described in `thesis-method.md`,
+"The prediction record and the retrospective".
 
 **Prediction record**, written at decision time to `predictions/<T>-<yyyy-mm-dd>-<id>.json` (template:
 `shared/templates/prediction.example.json`) and logged to the ledger as kind `prediction`:
@@ -201,7 +209,8 @@ say so.
 
 **Retrospective**, written to `retros/<yyyy-mm-dd>-<T or portfolio>.md` (template:
 `shared/templates/retro-report.md`) and logged as kind `retro`. It is mandatory after every confirmed
-SELL, TRIM or rebalance, at thesis expiry and at `reviewBy`; optional any time. Sections:
+SELL, TRIM or rebalance (speculation-sleeve trims included), at thesis expiry or when a thesis's kill
+criterion is met, and at `reviewBy`; optional any time. Sections:
 
 1. What we predicted (prediction ids) and what happened: prices, total return, excess return vs the
    benchmark, fundamentals change. Numbers from data, cited.
@@ -235,7 +244,7 @@ written.
 |---|---|
 | Claude Code, Copilot CLI/SDK, Grok Build, Kimi | The files are on disk. Say where |
 | Claude Code on the web, Copilot coding agent | Commit `value-journal/` to the branch and open or update the PR (only if the user asked) |
-| Claude.ai, Desktop, Duet | If the store is session-only, end with a list of files to download (`INDEX.md`, `ledger.jsonl`, `learnings.md`, new `predictions/`, `retros/`, `research/`, `reports/`, any `*.amendments.json`) and offer to bundle them. Ask the user to upload them again next time, or enable a Drive/OneDrive connector |
+| Claude.ai, Desktop, Duet | If the store is session-only, end with a list of files to download (`INDEX.md`, `ledger.jsonl`, `learnings.md`, new `predictions/`, `retros/`, `research/`, `reports/`, `theses/`, any `*.amendments.json`) and offer to bundle them. Ask the user to upload them again next time, or enable a Drive/OneDrive connector |
 | Claude API | Copy to `$OUTPUT_DIR`; the developer fetches them through the Files API |
 | grok.com | Upload to OneDrive where enabled; otherwise paste the files into the chat and tell the user to save them |
 

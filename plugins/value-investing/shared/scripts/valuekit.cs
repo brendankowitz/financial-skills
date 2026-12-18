@@ -19,6 +19,10 @@
 //   dotnet run valuekit.cs -- config [--sec-user-agent "Name email@x"] [--local] [--clear]
 //   dotnet run valuekit.cs -- version
 //   dotnet run valuekit.cs -- stockval --equity 10 --apc 0.20 --rr 0.10 --payout 0.5 [--price 25]
+//   dotnet run valuekit.cs -- facts AAPL|fundamentals.json [--user-agent "Name email@x"] [--out facts.json]   (description only, no valuation)
+//   dotnet run valuekit.cs -- implied --price 50 --shares 1e9 [--net-cash 0] [--rr 0.10] [--terminal-multiple 15 | --terminal-growth 0.03]
+//                              [--years 10] [--fcf F] [--revenue R [--margin-target 0.25] [--revenue-growth 0.30]]   (reverse DCF: what the
+//                              price requires you to believe; never a fair value)
 //   dotnet run valuekit.cs -- evaluate fundamentals.json --price 123.45 [--rr 0.10] [--context ctx.json] [--asof 2026-12-18]
 //                              [--amendments file|dir | --no-amendments]
 //   dotnet run valuekit.cs -- screen f1.json|dir ... --prices prices.json [--rr 0.10] [--band 0.15] [--rr-overrides f.json]
@@ -93,6 +97,8 @@ static class Cli
           valuekit fetch <TICKER[,TICKER...]> [--tickers-file f] [--out-dir value-work/fundamentals] [--source auto|data|edgar] [--max-age-days 10] [--years 10] [--user-agent "Name email"] [--replace-manual]
           valuekit edgar <TICKER[,TICKER...]> [--tickers-file f] [--years 10] [--user-agent "Name email"] [--out-dir dir] [--replace-manual]
           valuekit stockval --equity E --apc A --rr R --payout P [--price P] [--gross-up 1.0]
+          valuekit facts <TICKER|fundamentals.json> [--user-agent "Name email"] [--out facts.json]   (description only - not a valuation)
+          valuekit implied --price P --shares N [--net-cash C] [--rr 0.10] [--terminal-multiple 15 | --terminal-growth 0.03] [--years 10] [--fcf F] [--revenue R [--margin-target m] [--revenue-growth g]]   (what the price requires you to believe - not a valuation)
           valuekit evaluate <fundamentals.json> --price P [--rr 0.10] [--context ctx.json] [--asof yyyy-MM-dd] [--amendments file|dir | --no-amendments]
           valuekit screen <fundamentals.json|dir...> --prices prices.json [--rr 0.10] [--band 0.15] [--rr-overrides f.json] [--asof yyyy-MM-dd] [--amendments file|dir | --no-amendments]
           valuekit portfolio <portfolio.json> --bars bars.json [--bars more.json ...]
@@ -115,6 +121,8 @@ static class Cli
             case "config": ConfigCmd.Run(a); return 0;
             case "version" or "--version": Out.Write(new { name = "valuekit", version = Kit.Version, runtime = System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription, rid = System.Runtime.InteropServices.RuntimeInformation.RuntimeIdentifier }); return 0;
             case "stockval": StockValCmd.Run(a); return 0;
+            case "facts": await Facts.Run(a); return 0;
+            case "implied": Implied.Run(a); return 0;
             case "evaluate": Evaluate.Run(a); return 0;
             case "screen": Screen.Run(a); return 0;
             case "portfolio": Portfolio.Run(a); return 0;
@@ -1137,7 +1145,7 @@ static class Prices
 static class Edgar
 {
     // Ordered tag fallbacks. The first tag with a value for a given fiscal year wins (tags change across years).
-    static readonly Dictionary<string, string[]> Flow = new()
+    public static readonly Dictionary<string, string[]> Flow = new()
     {
         [K.Revenue] = ["Revenues", "RevenueFromContractWithCustomerExcludingAssessedTax", "RevenueFromContractWithCustomerIncludingAssessedTax", "SalesRevenueNet", "SalesRevenueGoodsNet"],
         ["costOfRevenue"] = ["CostOfRevenue", "CostOfGoodsAndServicesSold", "CostOfGoodsSold"],
@@ -1156,7 +1164,7 @@ static class Edgar
         [K.SharesDiluted] = ["WeightedAverageNumberOfDilutedSharesOutstanding", "WeightedAverageNumberOfSharesOutstandingBasic"],
     };
 
-    static readonly Dictionary<string, string[]> Instant = new()
+    public static readonly Dictionary<string, string[]> Instant = new()
     {
         [K.TotalAssets] = ["Assets"],
         [K.CurrentAssets] = ["AssetsCurrent"],
@@ -1201,16 +1209,8 @@ static class Edgar
     /// <summary>Fetches each ticker from SEC EDGAR. With outDir, writes files and returns per-ticker summaries; otherwise returns the fundamentals.</summary>
     public static async Task<JsonArray> FetchMany(IReadOnlyList<string> tickers, string ua, int years, string? outDir)
     {
-        using var http = new HttpClient();
-        http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", ua);
-        http.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
-        var map = await GetJson(http, $"{Kit.SecWww}/files/company_tickers.json", TimeSpan.FromDays(7));
-        var cikByTicker = new Dictionary<string, (string cik, string title)>(StringComparer.OrdinalIgnoreCase);
-        foreach (var kv in map!.AsObject())
-        {
-            var t = kv.Value!["ticker"]!.ToString().Replace('.', '-');
-            cikByTicker[t] = (((long)J.Num(kv.Value["cik_str"])!.Value).ToString("D10"), kv.Value["title"]!.ToString());
-        }
+        using var http = Client(ua);
+        var cikByTicker = await CikMap(http);
 
         var results = new JsonArray();
         foreach (var ticker in tickers)
@@ -1218,7 +1218,7 @@ static class Edgar
             var key = ticker.Replace('.', '-');
             if (!cikByTicker.TryGetValue(key, out var ct))
             {
-                results.Add(new JsonObject { ["ticker"] = ticker, ["status"] = "error", ["reason"] = "ticker not found in SEC company_tickers.json (foreign filer, ETF or delisted?)" });
+                results.Add(new JsonObject { ["ticker"] = ticker, ["status"] = "error", ["reason"] = NotFound });
                 continue;
             }
             try
@@ -1242,7 +1242,30 @@ static class Edgar
         return results;
     }
 
-    static async Task<Fundamentals> Build(HttpClient http, string ticker, string cik, string title, int years)
+    public const string NotFound = "ticker not found in SEC company_tickers.json (foreign filer, ETF or delisted?)";
+
+    public static HttpClient Client(string ua)
+    {
+        var http = new HttpClient();
+        http.DefaultRequestHeaders.TryAddWithoutValidation("User-Agent", ua);
+        http.DefaultRequestHeaders.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+        return http;
+    }
+
+    /// <summary>SEC's ticker map (dots written as dashes): ticker -> (10-digit CIK, company title).</summary>
+    public static async Task<Dictionary<string, (string cik, string title)>> CikMap(HttpClient http)
+    {
+        var map = await GetJson(http, $"{Kit.SecWww}/files/company_tickers.json", TimeSpan.FromDays(7));
+        var cikByTicker = new Dictionary<string, (string cik, string title)>(StringComparer.OrdinalIgnoreCase);
+        foreach (var kv in map!.AsObject())
+        {
+            var t = kv.Value!["ticker"]!.ToString().Replace('.', '-');
+            cikByTicker[t] = (((long)J.Num(kv.Value["cik_str"])!.Value).ToString("D10"), kv.Value["title"]!.ToString());
+        }
+        return cikByTicker;
+    }
+
+    public static async Task<Fundamentals> Build(HttpClient http, string ticker, string cik, string title, int years)
     {
         var (facts, factsAt) = await GetJsonAt(http, $"{Kit.SecData}/api/xbrl/companyfacts/CIK{cik}.json", TimeSpan.FromHours(12));
         var subs = await GetJson(http, $"{Kit.SecData}/submissions/CIK{cik}.json", TimeSpan.FromHours(12));
@@ -1357,9 +1380,9 @@ static class Edgar
         return fund;
     }
 
-    static async Task<JsonNode?> GetJson(HttpClient http, string url, TimeSpan maxAge) => (await GetJsonAt(http, url, maxAge)).node;
+    public static async Task<JsonNode?> GetJson(HttpClient http, string url, TimeSpan maxAge) => (await GetJsonAt(http, url, maxAge)).node;
 
-    static async Task<(JsonNode? node, DateTime fetchedAt)> GetJsonAt(HttpClient http, string url, TimeSpan maxAge)
+    public static async Task<(JsonNode? node, DateTime fetchedAt)> GetJsonAt(HttpClient http, string url, TimeSpan maxAge)
     {
         var cacheDir = Environment.GetEnvironmentVariable("VALUEKIT_CACHE_DIR") is { Length: > 0 } cd ? cd
             : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), ".cache", "valuekit", "edgar");
@@ -1379,7 +1402,7 @@ static class Edgar
             await Task.Delay(120); // stay well under SEC's 10 requests/second
             using var resp = await http.GetAsync(url);
             if (((int)resp.StatusCode == 429 || (int)resp.StatusCode >= 500) && attempt < 3) { await Kit.RetryDelay(1.0 * (attempt + 1)); continue; }
-            if ((int)resp.StatusCode == 403) throw new HttpRequestException("SEC returned 403: the User-Agent lacks real contact details, or SEC is throttling or blocking this network (common for cloud and sandbox IPs) - use `valuekit fetch` (data branch) or retry later");
+            if ((int)resp.StatusCode == 403) throw new HttpRequestException("SEC returned 403: the User-Agent lacks real contact details, or SEC is throttling or blocking this network (common for cloud and sandbox IPs) - retry later, or build a manual fundamentals file from the filings");
             if (!resp.IsSuccessStatusCode) throw new HttpRequestException($"SEC returned HTTP {(int)resp.StatusCode} for {url}");
             var body = await resp.Content.ReadAsStringAsync();
             var node = JsonNode.Parse(body); // validate before caching
@@ -1389,6 +1412,368 @@ static class Edgar
             File.Move(tmp, cache, overwrite: true);
             return (node, DateTime.UtcNow);
         }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// facts: descriptive dump of what a company has filed and reported. No valuation, no rating.
+// ---------------------------------------------------------------------------------------------
+
+static class Facts
+{
+    public const string Purpose = "description only - not a valuation";
+    static readonly (string name, string key)[] FlowKeys = [("revenue", K.Revenue), ("netIncome", K.NetIncome), ("operatingCashFlow", K.Cfo), ("capex", K.Capex)];
+    static readonly string[] KeyForms = ["10-K", "10-Q", "S-1", "S-1/A", "424B4", "8-K"];
+    static readonly string[] DebtParts = ["ltdNoncurrent", "ltdTotal", "ltdCurrent", "debtCurrent", "shortTerm"];
+
+    // One reported value with its source. Start is null for balance-sheet (instant) values; Form/Filed/Tag are null when
+    // the value comes from a fundamentals file rather than from SEC companyfacts.
+    sealed record Fact(string? Tag, int TagIdx, DateTime? Start, DateTime End, double Val, string? Form, DateTime? Filed, string? Accn)
+    {
+        public double? Days => Start is { } s ? (End - s).TotalDays : null;
+    }
+
+    sealed class Figures
+    {
+        public readonly Dictionary<string, (Fact? annual, Fact? quarter, Fact? latest)> Flows = new();
+        public Fact? Cash, Equity, Debt, Shares, RunwayCapex, PriorAnnualRevenue, PriorQuarterRevenue;
+    }
+
+    public static async Task Run(Args a)
+    {
+        if (a.Positional.Count != 1) throw new UsageException("facts: exactly one ticker or fundamentals.json required");
+        var arg = a.Positional[0];
+        var doc = File.Exists(arg) || arg.EndsWith(".json", StringComparison.OrdinalIgnoreCase) ? FromFile(arg) : await FromEdgar(a);
+        if (a.Str("out") is { } path) File.WriteAllText(path, doc.ToJsonString(Kit.FileJson));
+        Out.Write(doc);
+    }
+
+    static bool Better(Fact f, Fact best, bool longest)
+    {
+        int c = f.End.CompareTo(best.End);
+        if (c == 0 && longest) c = f.Days!.Value.CompareTo(best.Days!.Value);
+        if (c == 0) c = best.TagIdx.CompareTo(f.TagIdx); // the earlier tag in the fallback list wins
+        if (c == 0) c = f.Filed!.Value.CompareTo(best.Filed!.Value); // then the latest filing (restatements)
+        return c > 0;
+    }
+
+    // The fact with the latest period end among those accepted; with `longest`, the longest period ending then.
+    static Fact? Best(IEnumerable<Fact> xs, Func<Fact, bool> ok, bool longest = false)
+    {
+        Fact? best = null;
+        foreach (var f in xs)
+            if (ok(f) && (best is null || Better(f, best, longest))) best = f;
+        return best;
+    }
+
+    static bool Annual(Fact f) => f.Days is >= 330 and <= 400;
+    static bool Quarter(Fact f) => f.Days is >= 80 and <= 100;
+    static bool Near(DateTime a, DateTime b) => Math.Abs((a - b).TotalDays) <= 10;
+
+    static async Task<JsonObject> FromEdgar(Args a)
+    {
+        var tickers = Kit.Tickers(a, "facts");
+        if (tickers.Count != 1) throw new UsageException("facts: exactly one ticker or fundamentals.json required");
+        var ticker = tickers[0];
+        var ua = Kit.SecUserAgent(a).value
+            ?? throw new UsageException("SEC requires a descriptive User-Agent with contact details: pass --user-agent \"Your Name your@email\", set SEC_USER_AGENT, or run `valuekit config --sec-user-agent \"Your Name your@email\"` once");
+        using var http = Edgar.Client(ua);
+        var map = await Edgar.CikMap(http);
+        if (!map.TryGetValue(ticker.Replace('.', '-'), out var ct)) throw new InvalidOperationException($"{ticker}: {Edgar.NotFound}");
+        var (facts, factsAt) = await Edgar.GetJsonAt(http, $"{Kit.SecData}/api/xbrl/companyfacts/CIK{ct.cik}.json", TimeSpan.FromHours(12));
+        var subs = await Edgar.GetJson(http, $"{Kit.SecData}/submissions/CIK{ct.cik}.json", TimeSpan.FromHours(12));
+        var gaap = facts?["facts"]?["us-gaap"] as JsonObject
+            ?? throw new InvalidOperationException("no us-gaap facts (IFRS/foreign filer?) - use the web-research fallback");
+
+        // Every form counts here (10-K, 10-Q, S-1, 424B4, ...): the point is what has been reported, and where.
+        List<Fact> Read(JsonNode? concept, string unit, string tag, int idx)
+        {
+            var list = new List<Fact>();
+            foreach (var x in concept?["units"]?[unit] as JsonArray ?? [])
+            {
+                if (x is null || J.Num(x["val"]) is not { } val) continue;
+                if (!DateTime.TryParse(x["end"]?.ToString(), CultureInfo.InvariantCulture, DateTimeStyles.None, out var end)) continue;
+                if (!DateTime.TryParse(x["filed"]?.ToString(), CultureInfo.InvariantCulture, DateTimeStyles.None, out var filed)) continue;
+                DateTime? start = DateTime.TryParse(x["start"]?.ToString(), CultureInfo.InvariantCulture, DateTimeStyles.None, out var s) ? s : null;
+                list.Add(new Fact(tag, idx, start, end, val, x["form"]?.ToString(), filed, x["accn"]?.ToString()));
+            }
+            return list;
+        }
+        List<Fact> All(IReadOnlyList<string> tags, bool flow, string unit = "USD")
+            => tags.SelectMany((t, i) => Read(gaap[t], unit, t, i)).Where(f => flow == f.Start.HasValue).ToList();
+
+        var fig = new Figures();
+        var notes = new List<string>();
+        foreach (var (name, key) in FlowKeys)
+        {
+            var xs = All(Edgar.Flow[key], true);
+            fig.Flows[name] = (Best(xs, Annual), Best(xs, Quarter), Best(xs, _ => true, longest: true));
+            if (name == "revenue")
+            {
+                if (fig.Flows[name].annual is { } ra) fig.PriorAnnualRevenue = Best(xs, f => Annual(f) && Near(f.End, ra.End.AddYears(-1)));
+                if (fig.Flows[name].quarter is { } rq) fig.PriorQuarterRevenue = Best(xs, f => Quarter(f) && Near(f.End, rq.End.AddYears(-1)));
+            }
+            if (name == "capex" && fig.Flows["operatingCashFlow"].latest is { } cf) fig.RunwayCapex = Best(xs, f => f.Start == cf.Start && f.End == cf.End);
+        }
+        fig.Cash = Best(All(Edgar.Instant[K.Cash], false), _ => true);
+        fig.Equity = Best(All(Edgar.Instant[K.Equity], false), _ => true);
+
+        // Total debt on the latest date any debt concept is reported, combined as `edgar` combines it for a fiscal year.
+        var debt = DebtParts.ToDictionary(k => k, k => All(Edgar.Instant[k], false));
+        if (Best(debt.Values.SelectMany(x => x), _ => true) is { } latestDebt)
+        {
+            Fact? At(string k) => Best(debt[k], f => f.End == latestDebt.End);
+            Fact? nc = At("ltdNoncurrent"), cur = At("ltdCurrent"), st = At("shortTerm"), tot = At("ltdTotal");
+            if (cur is null && At("debtCurrent") is { } dc) { cur = dc; st = null; } // DebtCurrent already includes short-term debt
+            var used = (nc is not null ? new[] { nc, cur, st } : tot is not null ? [tot, st] : cur is not null ? [cur, st] : new[] { st }).Where(f => f is not null).Select(f => f!).ToList();
+            var first = used[0];
+            fig.Debt = new Fact("derived: " + string.Join(" + ", used.Select(f => f.Tag)), 0, null, latestDebt.End, used.Sum(f => f.Val), first.Form, first.Filed, first.Accn);
+            notes.Add("totalDebt excludes operating-lease liabilities.");
+        }
+        else notes.Add("totalDebt: no debt concept is tagged - unknown, not zero.");
+
+        // Shares outstanding from the latest filing's cover page (dei); several classes on the same filing are summed.
+        var cover = Read(facts?["facts"]?["dei"]?["EntityCommonStockSharesOutstanding"], "shares", "dei:EntityCommonStockSharesOutstanding", 0);
+        if (Best(cover.Select(f => f with { End = f.Filed!.Value }), _ => true) is { } latestCover)
+        {
+            var sameFiling = cover.Where(f => f.Accn == latestCover.Accn).ToList();
+            var end = sameFiling.Max(f => f.End);
+            fig.Shares = latestCover with { End = end, Val = sameFiling.Where(f => f.End == end).Sum(f => f.Val) };
+        }
+
+        var (scopeReasons, scopeWarning) = (new List<string>(), (string?)null);
+        try { (scopeReasons, scopeWarning) = Analytics.MethodScope(await Edgar.Build(http, ticker, ct.cik, ct.title, 10)); }
+        catch (InvalidOperationException ex)
+        {
+            scopeReasons.Add($"track record: {ex.Message} - no fiscal year has been reported in the company's own 10-K ({Analytics.ScopeMinYears} required)");
+        }
+
+        var fye = subs?["fiscalYearEnd"]?.ToString();
+        var head = new JsonObject
+        {
+            ["purpose"] = Purpose, ["ticker"] = ticker, ["name"] = ct.title, ["cik"] = ct.cik, ["sic"] = J.Int(subs?["sic"]),
+            ["sicDescription"] = subs?["sicDescription"]?.ToString(),
+            ["fiscalYearEnd"] = fye is { Length: 4 } ? $"{fye[..2]}-{fye[2..]}" : fye,
+            ["source"] = $"SEC EDGAR companyfacts and submissions CIK{ct.cik}", ["fetchedAt"] = factsAt.ToString("yyyy-MM-ddTHH:mm:ssZ"),
+            ["units"] = "USD as filed (whole dollars, not millions); shares in units",
+            ["filings"] = Filings(subs, notes),
+        };
+        notes.Insert(0, "figures are as reported in the cited filing (form, accn, filed): nothing is normalised, adjusted or forecast.");
+        notes.Insert(1, "cash-flow lines in a 10-Q are year-to-date, so their `quarter` figure is usually the first fiscal quarter: read `latestPeriod` for the newest.");
+        return Render(head, fig, scopeReasons, scopeWarning, notes);
+    }
+
+    static JsonObject? Filings(JsonNode? subs, List<string> notes)
+    {
+        if (subs?["filings"]?["recent"] is not JsonObject rec || rec["form"] is not JsonArray forms || rec["filingDate"] is not JsonArray dates)
+        {
+            notes.Add("the SEC submissions index lists no filings: filing history not available.");
+            return null;
+        }
+        var rows = forms.Select((x, i) => (form: x?.ToString() ?? "", date: i < dates.Count ? dates[i]?.ToString() ?? "" : "")).ToList();
+        bool older = subs["filings"]!["files"] is JsonArray { Count: > 0 };
+        if (older) notes.Add("older filings are paged outside the SEC's recent list and are not counted in `filings`.");
+        JsonNode? Edge(string form, bool last)
+        {
+            var ds = rows.Where(r => r.form == form && r.date.Length > 0).Select(r => r.date).OrderBy(d => d, StringComparer.Ordinal).ToList();
+            return ds.Count == 0 ? null : last ? ds[^1] : ds[0];
+        }
+        return new JsonObject
+        {
+            ["listed"] = rows.Count, ["olderFilingsNotListed"] = older,
+            ["own10K"] = rows.Count(r => r.form.StartsWith("10-K") && !r.form.EndsWith("/A")),
+            ["forms"] = new JsonObject(KeyForms.Select(k => KeyValuePair.Create(k, (JsonNode?)new JsonObject
+                { ["count"] = rows.Count(r => r.form == k), ["first"] = Edge(k, false), ["last"] = Edge(k, true) }))),
+            ["byForm"] = new JsonObject(rows.GroupBy(r => r.form).OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => KeyValuePair.Create(g.Key, (JsonNode?)g.Count()))),
+        };
+    }
+
+    static JsonObject FromFile(string path)
+    {
+        var f = Fundamentals.Load(path);
+        var fig = new Figures();
+        var ly = f.Years.LastOrDefault(y => y.End is not null);
+        var py = ly is null ? null : f.Years.TakeWhile(y => y != ly).LastOrDefault(y => y.End is not null);
+        Fact? Of(Year? y, string k) => y?[k] is { } v ? new Fact(null, 0, null, y.End!.Value, v, null, null, y.Accn) : null;
+        foreach (var (name, key) in FlowKeys) fig.Flows[name] = (Of(ly, key), null, Of(ly, key));
+        fig.PriorAnnualRevenue = Of(py, K.Revenue);
+        fig.RunwayCapex = Of(ly, K.Capex);
+        fig.Cash = Of(ly, K.Cash); fig.Equity = Of(ly, K.Equity); fig.Debt = Of(ly, K.TotalDebt);
+        if (f.SharesOutstanding is { } so && ly is not null) fig.Shares = new Fact(null, 0, null, ly.End!.Value, so, null, null, null);
+        var (scopeReasons, scopeWarning) = Analytics.MethodScope(f);
+        var head = new JsonObject
+        {
+            ["purpose"] = Purpose, ["ticker"] = f.Ticker, ["name"] = f.Name, ["cik"] = f.Cik, ["sic"] = f.Sic, ["sicDescription"] = f.SicDescription,
+            ["fiscalYearEnd"] = ly?.End?.ToString("MM-dd"), ["source"] = $"fundamentals file ({f.Source})", ["fetchedAt"] = f.FetchedAt, ["units"] = "the fundamentals file's own units (files written by valuekit edgar/fetch: whole USD, shares in units; hand-filled files: see their notes)", ["filings"] = null,
+        };
+        var notes = new List<string>
+        {
+            "figures come from the fundamentals file's latest fiscal year (annual only): form and filing date are not recorded there, and `accn` is the first 10-K that reported the year. For filing history and interim figures run `valuekit facts <TICKER>`.",
+        };
+        notes.AddRange(f.Notes);
+        return Render(head, fig, scopeReasons, scopeWarning, notes);
+    }
+
+    static JsonObject? Fig(Fact? f) => f is null ? null : new JsonObject
+    {
+        ["value"] = f.Val, ["periodStart"] = f.Start?.ToString("yyyy-MM-dd"), ["periodEnd"] = f.End.ToString("yyyy-MM-dd"),
+        ["form"] = f.Form, ["filed"] = f.Filed?.ToString("yyyy-MM-dd"), ["accn"] = f.Accn, ["concept"] = f.Tag,
+    };
+
+    static JsonObject? Growth(Fact? now, Fact? prior) => now is not null && prior is { Val: > 0 }
+        ? new JsonObject { ["value"] = Out.R(now.Val / prior.Val - 1), ["periodEnd"] = now.End.ToString("yyyy-MM-dd"), ["priorPeriodEnd"] = prior.End.ToString("yyyy-MM-dd") }
+        : null;
+
+    // Cash runway: only when the latest reported cash-flow period burned cash. An estimate, labelled as one.
+    static (JsonObject? runway, string? note) Runway(Figures fig)
+    {
+        if (fig.Flows["operatingCashFlow"].latest is not { } cfo) return (null, "not computable: no operating cash flow reported");
+        var capex = fig.RunwayCapex;
+        var fcf = cfo.Val - Math.Abs(capex?.Val ?? 0);
+        if (fcf >= 0) return (null, "not applicable: operating cash flow minus capex is not negative in the latest reported period");
+        if (fig.Cash is not { } cash) return (null, "not computable: no cash balance reported");
+        double days = cfo.Days ?? 365, burn = -fcf * 365 / days, years = cash.Val / burn;
+        return (new JsonObject
+        {
+            ["estimate"] = true,
+            ["basis"] = "cash / annualised burn; burn = -(operating cash flow - |capex|) over the latest reported cash-flow period x 365 / days in the period",
+            ["periodStart"] = cfo.Start?.ToString("yyyy-MM-dd"), ["periodEnd"] = cfo.End.ToString("yyyy-MM-dd"), ["periodDays"] = days,
+            ["operatingCashFlow"] = cfo.Val, ["capex"] = capex?.Val, ["freeCashFlow"] = fcf, ["annualisedBurn"] = Out.R(burn, 2),
+            ["cash"] = cash.Val, ["cashAsOf"] = cash.End.ToString("yyyy-MM-dd"), ["years"] = Out.R(years, 2), ["months"] = Out.R(years * 12, 1),
+            ["caveats"] = "an estimate, not a forecast: it ignores cash raised or spent after the cash date, undrawn credit, seasonality and any change in the burn rate"
+                        + (capex is null ? "; capex is not reported for the period, so operating cash flow alone was used" : ""),
+        }, null);
+    }
+
+    static JsonObject Render(JsonObject head, Figures fig, List<string> scopeReasons, string? scopeWarning, List<string> notes)
+    {
+        var figures = new JsonObject();
+        foreach (var (name, _) in FlowKeys)
+            figures[name] = new JsonObject { ["annual"] = Fig(fig.Flows[name].annual), ["quarter"] = Fig(fig.Flows[name].quarter), ["latestPeriod"] = Fig(fig.Flows[name].latest) };
+        figures["cash"] = Fig(fig.Cash); figures["totalDebt"] = Fig(fig.Debt); figures["equity"] = Fig(fig.Equity); figures["sharesOutstanding"] = Fig(fig.Shares);
+        if (fig.Cash is { } c && fig.Debt is { } d && c.End != d.End)
+            notes.Add($"totalDebt is as of {d.End:yyyy-MM-dd} and cash as of {c.End:yyyy-MM-dd}: do not net them without checking the filings.");
+        var (runway, runwayNote) = Runway(fig);
+        bool outOfMethod = scopeReasons.Count > 0;
+        head["figures"] = figures;
+        head["revenueGrowth"] = new JsonObject
+        {
+            ["annualYoY"] = Growth(fig.Flows["revenue"].annual, fig.PriorAnnualRevenue),
+            ["quarterYoY"] = Growth(fig.Flows["revenue"].quarter, fig.PriorQuarterRevenue),
+        };
+        head["cashRunway"] = runway;
+        head["cashRunwayNote"] = runwayNote;
+        head["methodScope"] = new JsonObject
+        {
+            ["status"] = outOfMethod ? "out-of-method" : "in-method",
+            ["reasons"] = new JsonArray(scopeReasons.Select(x => (JsonNode?)x).ToArray()),
+            ["warning"] = scopeWarning,
+            ["next"] = outOfMethod
+                ? "outside StockVal's scope: do not rate or value it. The investment-thesis skill is the only route for it."
+                : "inside StockVal's scope: use `valuekit screen` / `valuekit evaluate`. A thesis is not a substitute for a failed value gate.",
+        };
+        head["notes"] = new JsonArray(notes.Select(x => (JsonNode?)x).ToArray());
+        head["disclaimer"] = "Descriptive facts from filings, not a valuation, rating or recommendation. Educational use only - not financial advice.";
+        return head;
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// implied: reverse DCF. What the current price requires you to believe - never what the company is worth.
+// ---------------------------------------------------------------------------------------------
+
+static class Implied
+{
+    public static void Run(Args a)
+    {
+        double price = a.Req("price"), shares = a.Req("shares"), netCash = a.Num("net-cash") ?? 0, rr = a.Num("rr") ?? 0.10;
+        int years = a.Int("years", 10);
+        double? multipleArg = a.Num("terminal-multiple"), growth = a.Num("terminal-growth");
+        double? fcfNow = a.Num("fcf"), revenue = a.Num("revenue"), margin = a.Num("margin-target"), revGrowth = a.Num("revenue-growth");
+        if (price <= 0 || shares <= 0) throw new UsageException("implied: --price and --shares must be positive");
+        if (years < 1 || years > 50) throw new UsageException("implied: --years must be between 1 and 50");
+        if (rr <= 0 || rr >= 1) throw new UsageException("implied: --rr must be between 0 and 1");
+        if (multipleArg is not null && growth is not null) throw new UsageException("implied: give --terminal-multiple or --terminal-growth, not both");
+        if (multipleArg is <= 0) throw new UsageException("implied: --terminal-multiple must be positive");
+        if (growth is { } g0 && rr - g0 <= 1e-9) throw new UsageException("implied: --terminal-growth must be below --rr");
+        if (revenue is null && (margin is not null || revGrowth is not null)) throw new UsageException("implied: --margin-target and --revenue-growth need --revenue");
+        if (revenue is not null && margin is null && revGrowth is null) throw new UsageException("implied: --revenue needs --margin-target and/or --revenue-growth");
+        if (revenue is <= 0) throw new UsageException("implied: --revenue must be positive");
+        if (margin is <= 0 or > 1) throw new UsageException("implied: --margin-target must be above 0 and at most 1");
+        if (revGrowth is <= -1) throw new UsageException("implied: --revenue-growth must be above -100%");
+
+        double cap = price * shares, ev = cap - netCash;
+        if (ev <= 0) throw new RefusalException($"net cash {netCash} covers the market capitalisation {cap}: the price requires no future cash flow, so there is nothing to solve");
+
+        // Terminal value in year n as a multiple of that year's free cash flow: given, or Gordon growth (1 + g) / (r - g).
+        double? Multiple(double r) => growth is { } g ? (r - g > 1e-9 ? (1 + g) / (r - g) : null) : multipleArg ?? 15;
+        // No free cash flow is assumed before year n, so the enterprise value compounds at rr until the terminal year.
+        double? Fcf(double r, int n) => Multiple(r) is { } m ? ev * Math.Pow(1 + r, n) / m : null;
+        double? Cagr(double? end, double? start, int n) => end is > 0 && start is > 0 ? Math.Pow(end.Value / start.Value, 1.0 / n) - 1 : null;
+        double? RevenueAt(double? fcf) => fcf is { } f && margin is { } m ? f / m : null;
+
+        var need = Fcf(rr, years)!.Value;
+        var grid = new JsonArray();
+        foreach (var d in new[] { -0.02, 0.0, 0.02 })
+            foreach (var n in new[] { 7, 10, 15 })
+            {
+                var r = rr + d;
+                var f = r > 0 ? Fcf(r, n) : null;
+                grid.Add(new JsonObject
+                {
+                    ["rr"] = Out.R(r), ["years"] = n, ["requiredFcf"] = Out.R(f, 2), ["impliedFcfCagr"] = Out.R(Cagr(f, fcfNow, n)),
+                    ["requiredRevenue"] = Out.R(RevenueAt(f), 2), ["impliedRevenueCagr"] = Out.R(Cagr(RevenueAt(f), revenue, n)),
+                });
+            }
+
+        JsonObject? rev = null;
+        if (revenue is { } r0)
+        {
+            rev = new JsonObject { ["revenueNow"] = r0 };
+            if (margin is { } m)
+            {
+                rev["atFcfMargin"] = new JsonObject
+                {
+                    ["fcfMargin"] = m, ["requiredRevenue"] = Out.R(need / m, 2), ["impliedRevenueCagr"] = Out.R(Cagr(need / m, r0, years)),
+                    ["revenueMultipleOfToday"] = Out.R(need / m / r0, 2),
+                };
+            }
+            if (revGrowth is { } rg)
+            {
+                var revN = r0 * Math.Pow(1 + rg, years);
+                rev["atRevenueGrowth"] = new JsonObject { ["revenueGrowth"] = rg, ["revenueInYear"] = Out.R(revN, 2), ["requiredFcfMargin"] = Out.R(need / revN) };
+            }
+        }
+
+        Out.Write(new JsonObject
+        {
+            ["purpose"] = "what the current price requires you to believe - not a valuation",
+            ["inputs"] = new JsonObject
+            {
+                ["price"] = price, ["shares"] = shares, ["marketCap"] = cap, ["netCash"] = netCash, ["enterpriseValue"] = ev, ["rr"] = rr, ["years"] = years,
+                ["terminal"] = growth is { } tg
+                    ? new JsonObject { ["method"] = "growth", ["terminalGrowth"] = tg, ["multipleOfFcf"] = Out.R(Multiple(rr)) }
+                    : new JsonObject { ["method"] = "multiple", ["multipleOfFcf"] = multipleArg ?? 15 },
+                ["fcfNow"] = fcfNow,
+            },
+            ["required"] = new JsonObject
+            {
+                ["year"] = years, ["freeCashFlow"] = Out.R(need, 2), ["freeCashFlowPerShare"] = Out.R(need / shares),
+                ["fcfYieldOnTodaysMarketCap"] = Out.R(need / cap),
+                ["impliedFcfCagr"] = Out.R(Cagr(need, fcfNow, years)),
+                ["impliedFcfCagrNote"] = fcfNow is > 0 ? null : fcfNow is null ? "no --fcf supplied: growth from today's free cash flow is not computed"
+                    : "today's free cash flow is not positive: a growth rate from it is undefined - the company must first reach break-even",
+            },
+            ["revenue"] = rev,
+            ["sensitivity"] = grid,
+            ["assumptions"] = new JsonArray(
+                "enterprise value = price x shares - net cash",
+                "no free cash flow is paid out before the terminal year, so the whole enterprise value must compound at rr until then",
+                "in the terminal year the business is worth the stated multiple of that year's free cash flow",
+                "no further share issuance: dilution raises the cash flow the company must earn for today's price to hold"),
+            ["notProvided"] = "No fair value, target price or expected value: this is arithmetic on the current price, not an estimate of what the company is worth.",
+            ["disclaimer"] = "Educational arithmetic, not financial advice. Whether these beliefs are reasonable is a judgement this command does not make.",
+        });
     }
 }
 
@@ -1439,12 +1824,31 @@ static class Evaluate
         if (!amendOff && Amendments.PathFor(a.Positional[0], f.Ticker, amendArg) is { } amendPath)
             Amendments.Apply(f, Amendments.Load(amendPath));
         var price = a.Num("price") ?? J.Num(ctx["price"]) ?? throw new UsageException("--price required (use Alpaca get_stock_snapshot)");
-        var rrGiven = a.Num("rr") ?? J.Num(ctx["rr"]);
+        // Conservative-only context: next to --rr, a context rr may raise the required return freely, but lowers it only
+        // with "userConfirmedUpward": true (a lower rr raises the value). Without --rr the context rr is the rr.
+        double? rrArg = a.Num("rr"), rrCtx = J.Num(ctx["rr"]);
+        var rrGiven = rrArg ?? rrCtx;
+        string? rrNote = null;
+        if (rrArg is { } ra && rrCtx is { } rc && rc > ra)
+        {
+            rrGiven = rc;
+            rrNote = $"context rr {rc:P1} is above --rr {ra:P1}: the higher (more conservative) value is used";
+        }
+        else if (rrArg is { } ra2 && rrCtx is { } rc2 && rc2 < ra2)
+        {
+            if (UpwardConfirmed(ctx)) { rrGiven = rc2; rrNote = $"context rr {rc2:P1} is below --rr {ra2:P1} and is used because userConfirmedUpward is set"; }
+            else rrNote = $"context rr {rc2:P1} is below --rr {ra2:P1}: ignored, --rr is used (a lower rr raises the value; it needs \"userConfirmedUpward\": true in the context after the user confirms)";
+        }
         var asOf = a.Str("asof") is { } s ? J.UtcDate(s) : DateTime.UtcNow.Date;
         var res = Compute(f, ctx, price, rrGiven ?? 0.10, asOf);
         if (rrGiven is null) res["warnings"]!.AsArray().Insert(0, "rr not supplied: defaulted to 10% (plugin fallback, below McNiven's 12-16% range) - choose RR deliberately");
+        if (rrNote is not null) res["warnings"]!.AsArray().Insert(0, rrNote);
         Out.Write(res);
     }
+
+    // Context adjustments that raise the value (an apcOverride above the computed base APC, an rr below --rr) apply only
+    // when the user has confirmed them; adjustments that lower it (thesis-sourced or not) always apply.
+    static bool UpwardConfirmed(JsonNode ctx) => J.Bool(ctx["userConfirmedUpward"], "userConfirmedUpward") ?? false;
 
     public static JsonObject Compute(Fundamentals f, JsonNode ctx, double price, double rr, DateTime asOf)
     {
@@ -1516,7 +1920,14 @@ static class Evaluate
         else if (e is null) warnings.Add("equity/share unavailable (latest equity or shares missing): no StockVal scenarios produced");
         double med = medRet, sdS = Stat.StDev(ret5), lastS = ret5[^1], recentS = ret5.TakeLast(2).Average();
         // Base APC: the 5y median, haircut halfway toward the latest year when returns are falling.
-        var baseApc = apcOverride ?? (lastS < med ? (med + lastS) / 2 : med);
+        var computedApc = lastS < med ? (med + lastS) / 2 : med;
+        bool apcUpward = apcOverride is { } ao && ao > computedApc;
+        if (apcUpward && !UpwardConfirmed(ctx))
+        {
+            warnings.Add($"apcOverride {apcOverride:P1} is above the computed base APC {computedApc:P1}: ignored, the computed APC is used (an upward override needs \"userConfirmedUpward\": true in the context after the user confirms)");
+            apcOverride = null;
+        }
+        var baseApc = apcOverride ?? computedApc;
         var bearApc = Math.Max(0, Math.Min(retAll.Min(), med - (double.IsNaN(sdS) ? 0 : sdS)));
         var bullApc = Math.Max(med, recentS);
         double rrBear = rr + 0.02, rrBull = Math.Max(0.04, rr - 0.01);
@@ -1616,12 +2027,22 @@ static class Evaluate
         double composite = avail.Sum(x => x.weight * x.score!.Value) / avail.Sum(x => x.weight);
 
         // --- Overrides
-        var redFlags = (ctx["news"]?["redFlags"] as JsonArray)?.Select(x => x!.ToString()).ToList() ?? [];
+        // A red flag is a string, or {text, source, date} (the form thesis-sourced flags use, so each one is cited).
+        var redFlags = new List<string>();
+        foreach (var x in ctx["news"]?["redFlags"] as JsonArray ?? [])
+        {
+            if (x is not JsonObject rf) { redFlags.Add(x!.ToString()); continue; }
+            string? src = J.Str(rf["source"]), date = J.Str(rf["date"]);
+            var cite = string.Join(", ", new[] { src, date }.Where(c => !string.IsNullOrWhiteSpace(c)));
+            if (string.IsNullOrWhiteSpace(src) || string.IsNullOrWhiteSpace(date))
+                warnings.Add($"news.redFlags[{redFlags.Count}]: a red flag needs both source and date - cite it");
+            redFlags.Add((J.Str(rf["text"]) ?? "(no text)") + (cite.Length > 0 ? $" ({cite})" : ""));
+        }
         bool reviewed = J.Bool(ctx["overridesReviewed"], "overridesReviewed") ?? false;
         bool beneishFlag = m is > -1.78, distress = zone == "distress";
         if (beneishFlag) flags.Add($"BENEISH_FLAG: M = {m:F2} > -1.78 - manual review of accruals/receivables required");
         if (distress) flags.Add($"ALTMAN_DISTRESS: Z = {z:F2} < 1.81");
-        foreach (var rf in redFlags) flags.Add($"RED_FLAG: {rf}");
+        foreach (var flag in redFlags) flags.Add($"RED_FLAG: {flag}");
         bool overrideActive = (beneishFlag || distress || redFlags.Count > 0) && !reviewed;
         if (overrideActive) composite = Math.Min(composite, 49);
 
@@ -1697,7 +2118,7 @@ static class Evaluate
                 ["scenarios"] = new JsonObject
                 {
                     ["bear"] = new JsonObject { ["apc"] = Out.R(bearApc), ["rr"] = Out.R(rrBear), ["value"] = Out.R(vBear, 2), ["vsPrice"] = Out.R(vBear / price - 1) },
-                    ["base"] = new JsonObject { ["apc"] = Out.R(baseApc), ["rr"] = Out.R(rr), ["value"] = Out.R(vBase, 2), ["vsPrice"] = Out.R(vBase / price - 1), ["apcSource"] = apcOverride is not null ? "user override" : lastS < med ? $"median haircut toward latest (falling {metric})" : $"5y median {metric}" },
+                    ["base"] = new JsonObject { ["apc"] = Out.R(baseApc), ["rr"] = Out.R(rr), ["value"] = Out.R(vBase, 2), ["vsPrice"] = Out.R(vBase / price - 1), ["apcSource"] = apcOverride is not null ? (apcUpward ? "user override (upward, user-confirmed)" : "user override") : lastS < med ? $"median haircut toward latest (falling {metric})" : $"5y median {metric}" },
                     ["bull"] = new JsonObject { ["apc"] = Out.R(bullApc), ["rr"] = Out.R(rrBull), ["value"] = Out.R(vBull, 2), ["vsPrice"] = Out.R(vBull / price - 1) },
                 },
                 ["baseValueUsed"] = Out.R(primaryBase, 2),
@@ -2241,7 +2662,12 @@ static class Retro
 
 static class Portfolio
 {
-    sealed record Holding(string Symbol, double Qty, double Mv, double? CostBasis, string Sector, string Industry, string? Rating, double? Score);
+    // Spec: a holding in the speculation sleeve ("sleeve": "speculative"): an out-of-method name held on a thesis, not on a
+    // StockVal rating. It is capped by the sleeve rules instead of taking part in targetN, tilts and the SELL-rated limit.
+    sealed record Holding(string Symbol, double Qty, double Mv, double? CostBasis, string Sector, string Industry, string? Rating, double? Score, bool Spec)
+    {
+        public double Cost => CostBasis ?? Mv; // at-cost caps fall back to market value (with a warning) when the cost is unknown
+    }
 
     public static void Run(Args a)
     {
@@ -2258,7 +2684,9 @@ static class Portfolio
         double capMult = J.Num(st?["capMultiple"]) ?? 2, band = J.Num(st?["band"]) ?? 0.20, sectorCap = J.Num(st?["sectorCap"]) ?? 0.25,
                industryCap = J.Num(st?["industryCap"]) ?? 0.15, maxCorr = J.Num(st?["maxAvgCorrelation"]) ?? 0.5,
                sellMax = J.Num(st?["sellRatedMax"]) ?? 0.10, rf = J.Num(st?["riskFreeRate"]) ?? 0.04,
-               cashReserve = J.Num(st?["cashReservePct"]) ?? 0.0, minTrade = J.Num(st?["minTradeNotional"]) ?? 25;
+               cashReserve = J.Num(st?["cashReservePct"]) ?? 0.0, minTrade = J.Num(st?["minTradeNotional"]) ?? 25,
+               specCap = J.Num(st?["speculationCap"]) ?? 0.05, specNameCap = J.Num(st?["speculationNameCap"]) ?? 0.01,
+               specCeiling = J.Num(st?["speculationCeiling"]) ?? 0.10;
         int minSectors = J.Int(st?["minSectors"]) ?? 8;
         bool tilt = J.Bool(st?["tiltByScore"], "tiltByScore") ?? false;
         string benchmark = J.Str(st?["benchmark"]) ?? "SPY";
@@ -2285,8 +2713,19 @@ static class Portfolio
                 inputWarnings.Add($"holding {sym}: rating '{rating}' is not BUY/HOLD/SELL - treated as unrated (REDUCE from the community band is not a SELL)");
                 rating = null;
             }
-            holdings.Add(new Holding(sym, qty, mv, J.Num(h["costBasis"] ?? h["cost_basis"]), J.Str(h["sector"]) ?? "Unknown",
-                J.Str(h["industry"]) ?? "Unknown", rating, J.Num(h["score"])));
+            var sleeve = J.Str(h["sleeve"])?.Trim().ToLowerInvariant();
+            bool isSpec = sleeve == "speculative";
+            if (sleeve is not (null or "" or "core" or "speculative"))
+                inputWarnings.Add($"holding {sym}: sleeve '{sleeve}' is not 'speculative' - treated as a core holding");
+            var cost = J.Num(h["costBasis"] ?? h["cost_basis"]);
+            var score = J.Num(h["score"]);
+            if (isSpec && (rating is not null || score is not null))
+            {
+                inputWarnings.Add($"holding {sym}: rating and score are ignored for a SPECULATIVE sleeve holding (it is outside StockVal's scope)");
+                (rating, score) = (null, null);
+            }
+            if (isSpec && cost is null) inputWarnings.Add($"holding {sym}: costBasis missing - the sleeve's at-cost caps use its market value instead");
+            holdings.Add(new Holding(sym, qty, mv, cost, J.Str(h["sector"]) ?? "Unknown", J.Str(h["industry"]) ?? "Unknown", rating, score, isSpec));
         }
         if (holdings.Count == 0) throw new RefusalException("no holdings");
         double invested = holdings.Sum(h => h.Mv), total = invested + cash;
@@ -2371,13 +2810,16 @@ static class Portfolio
         var checks = new JsonArray();
         void Check(string rule, double? value, string threshold, string status, string? detail = null)
             => checks.Add(new JsonObject { ["rule"] = rule, ["value"] = Out.R(value), ["threshold"] = threshold, ["status"] = status, ["detail"] = detail });
-        int n = holdings.Count;
+        // Sleeve holdings are capped by the sleeve rules below, so the count, cap and floor checks cover core holdings only.
+        var core = holdings.Where(h => !h.Spec).ToList();
+        var spec = holdings.Where(h => h.Spec).ToList();
+        int n = core.Count;
         Check("holdings count", n, $">= {targetN} (extreme diversification); >= 30 minimum", n >= targetN ? "pass" : n >= 30 ? "warn" : "fail");
         Check("effective N (1/HHI)", neff, $">= 0.7 x N and >= 30", neff >= 0.7 * n && neff >= 30 ? "pass" : neff >= 20 ? "warn" : "fail");
-        var overCap = holdings.Where(h => w[h.Symbol] > cap).Select(h => $"{h.Symbol} {w[h.Symbol]:P1}").ToList();
-        Check("position cap", w.Values.Max(), $"<= {cap:P1} ({capMult}x target)", overCap.Count == 0 ? "pass" : "fail", overCap.Count > 0 ? string.Join(", ", overCap) : null);
-        var tiny = holdings.Where(h => w[h.Symbol] < 0.5 * target).Select(h => h.Symbol).ToList();
-        Check("position floor", w.Values.Min(), $">= {0.5 * target:P2} (0.5x target)", tiny.Count == 0 ? "pass" : "warn", tiny.Count > 0 ? string.Join(", ", tiny) : null);
+        var overCap = core.Where(h => w[h.Symbol] > cap).Select(h => $"{h.Symbol} {w[h.Symbol]:P1}").ToList();
+        Check("position cap", core.Count > 0 ? core.Max(h => w[h.Symbol]) : null, $"<= {cap:P1} ({capMult}x target)", overCap.Count == 0 ? "pass" : "fail", overCap.Count > 0 ? string.Join(", ", overCap) : null);
+        var tiny = core.Where(h => w[h.Symbol] < 0.5 * target).Select(h => h.Symbol).ToList();
+        Check("position floor", core.Count > 0 ? core.Min(h => w[h.Symbol]) : null, $">= {0.5 * target:P2} (0.5x target)", tiny.Count == 0 ? "pass" : "warn", tiny.Count > 0 ? string.Join(", ", tiny) : null);
         var knownSectors = sectors.Keys.Where(k => k != "Unknown").ToList();
         Check("sector count", knownSectors.Count, $">= {minSectors} of 11 GICS sectors", knownSectors.Count >= minSectors ? "pass" : "fail");
         var bigSectors = sectors.Where(kv => kv.Value > sectorCap).Select(kv => $"{kv.Key} {kv.Value:P0}").ToList();
@@ -2390,12 +2832,29 @@ static class Portfolio
         int rcFlags = rcRows.Count(r => r!["flag"]!.GetValue<bool>());
         if (rcRows.Count > 0) Check("risk contribution", rcFlags, "no name > 2x its weight share", rcFlags == 0 ? "pass" : "warn");
         Check("weight in SELL-rated names", sellWeight, $"<= {sellMax:P0}", sellWeight <= sellMax ? "pass" : "fail");
-        var unrated = holdings.Where(h => h.Rating is null).Select(h => h.Symbol).ToList();
+
+        // --- Speculation sleeve: capped at cost on the way in (whole sleeve and per name), and by a ceiling at market value.
+        // Percentages are of the whole portfolio (holdings plus cash).
+        double specMv = spec.Sum(h => h.Mv), specCost = spec.Sum(h => h.Cost);
+        double specCostPct = specCost / total, specMvPct = specMv / total;
+        var specBreaches = new List<string>();
+        if (specCostPct > specCap) specBreaches.Add($"sleeve cost is {specCostPct:P2} of the portfolio, above the {specCap:P1} cap at cost: no new sleeve buys");
+        var overName = spec.Where(h => h.Cost / total > specNameCap).ToList();
+        foreach (var h in overName) specBreaches.Add($"{h.Symbol}: cost is {h.Cost / total:P2} of the portfolio, above the {specNameCap:P1} per-name cap at cost: do not add to it");
+        if (specMvPct > specCeiling) specBreaches.Add($"sleeve market value is {specMvPct:P2} of the portfolio, above the {specCeiling:P1} ceiling: trims proposed");
+        double specCapacity = Math.Max(0, Math.Min(specCap * total - specCost, specCeiling * total - specMv));
+        if (spec.Count > 0)
+        {
+            Check("speculation sleeve at cost", specCostPct, $"<= {specCap:P1} of the portfolio at cost", specCostPct <= specCap ? "pass" : "fail");
+            Check("speculation name cap at cost", spec.Max(h => h.Cost / total), $"<= {specNameCap:P1} of the portfolio per name at cost", overName.Count == 0 ? "pass" : "fail", overName.Count > 0 ? string.Join(", ", overName.Select(h => h.Symbol)) : null);
+            Check("speculation ceiling at market", specMvPct, $"<= {specCeiling:P1} of the portfolio at market value", specMvPct <= specCeiling ? "pass" : "fail");
+        }
+        var unrated = core.Where(h => h.Rating is null).Select(h => h.Symbol).ToList();
         if (unrated.Count > 0) warnings.Add($"{unrated.Count} holdings have no company-value-evaluator rating: {string.Join(", ", unrated.Take(15))}{(unrated.Count > 15 ? ", ..." : "")}");
 
         // --- Rebalancing proposal
         var intents = new List<(Holding h, string side, double amt, string reason)>();
-        var keep = holdings.Where(h => h.Rating != "SELL").ToList();
+        var keep = core.Where(h => h.Rating != "SELL").ToList();
         double investable = total * (1 - cashReserve);
         var tgt = new Dictionary<string, double>();
         if (keep.Count > 0)
@@ -2433,6 +2892,7 @@ static class Portfolio
                 ["approxQty"] = side == "sell" && notional >= h.Mv - 0.01 ? h.Qty : price is > 0 ? Math.Floor(notional / price.Value * 1000) / 1000 : null,
                 ["fullExit"] = side == "sell" && notional >= h.Mv - 0.01, ["reason"] = reason,
             };
+            if (h.Spec) t["sleeve"] = "speculative";
             var notes = new List<string>();
             if (side == "sell" && h.CostBasis is { } cb && h.Mv > 0)
             {
@@ -2452,20 +2912,41 @@ static class Portfolio
         foreach (var h in holdings.Where(h => h.Rating == "SELL"))
         { intents.Add((h, "sell", h.Mv, "rated SELL by company-value-evaluator")); cashAvail += h.Mv; }
 
+        // Sleeve above its ceiling at market value: trim to the ceiling, largest overweight first (overweight = market value
+        // above an equal share of the ceiling). Sleeve names are never bought here - a fall in price is not a reason to add.
+        double specTrimmed = 0;
+        if (specMv > specCeiling * total)
+        {
+            double share = specCeiling * total / spec.Count, left = specMv - specCeiling * total;
+            foreach (var h in spec.OrderByDescending(h => h.Mv - share))
+            {
+                var amt = Math.Min(left, Math.Max(0, h.Mv - share));
+                if (amt < minTrade)
+                {
+                    if (amt > 0) warnings.Add($"sleeve trim of {h.Symbol} ({amt:F2}) is below minTradeNotional - not proposed");
+                    continue;
+                }
+                intents.Add((h, "sell", amt, $"SPECULATIVE sleeve is {specMvPct:P2} of the portfolio at market value, above the {specCeiling:P1} ceiling; trim to the ceiling, largest overweight first"));
+                cashAvail += amt; left -= amt; specTrimmed += amt;
+            }
+        }
+        // Core names are sized against what is investable outside the sleeve.
+        double coreInvestable = investable - (specMv - specTrimmed);
+
         var buys = new List<(Holding h, double amt, string reason)>();
         foreach (var h in keep)
         {
-            var cw = h.Mv / investable; var tw = tgt[h.Symbol];
+            var cw = h.Mv / coreInvestable; var tw = tgt[h.Symbol];
             double lo = tw * (1 - band), hi = Math.Min(tw * (1 + band), Math.Max(cap, tw));
             if (cw > hi)
             {
-                var amt = (cw - hi) * investable;
+                var amt = (cw - hi) * coreInvestable;
                 if (amt >= minTrade) { intents.Add((h, "sell", amt, $"weight {cw:P2} above band edge {hi:P2} (target {tw:P2}); trim to edge")); cashAvail += amt; }
             }
-            else if (cw < lo) buys.Add((h, (lo - cw) * investable, $"weight {cw:P2} below band edge {lo:P2} (target {tw:P2}); add to edge"));
+            else if (cw < lo) buys.Add((h, (lo - cw) * coreInvestable, $"weight {cw:P2} below band edge {lo:P2} (target {tw:P2}); add to edge"));
         }
         // Fund band breaches first (most underweight first), then route leftover cash to remaining underweights toward target.
-        foreach (var b in buys.OrderByDescending(b => b.amt / investable / tgt[b.h.Symbol]))
+        foreach (var b in buys.OrderByDescending(b => b.amt / coreInvestable / tgt[b.h.Symbol]))
         {
             var amt = Math.Min(b.amt, Math.Max(0, cashAvail));
             if (amt < minTrade) { warnings.Add($"insufficient cash to restore {b.h.Symbol} to its band"); continue; }
@@ -2475,7 +2956,7 @@ static class Portfolio
         {
             var post = holdings.ToDictionary(h => h.Symbol, h => h.Mv);
             foreach (var t in intents) post[t.h.Symbol] += (t.side == "buy" ? 1 : -1) * t.amt;
-            var gaps = keep.Select(h => (h, gap: tgt[h.Symbol] * investable - post[h.Symbol])).Where(x => x.gap > minTrade).ToList();
+            var gaps = keep.Select(h => (h, gap: tgt[h.Symbol] * coreInvestable - post[h.Symbol])).Where(x => x.gap > minTrade).ToList();
             var totalGap = gaps.Sum(x => x.gap);
             foreach (var (h, gap) in gaps)
             {
@@ -2504,7 +2985,7 @@ static class Portfolio
             ["settings"] = new JsonObject { ["targetN"] = targetN, ["targetWeight"] = Out.R(target), ["cap"] = Out.R(cap), ["band"] = band, ["sectorCap"] = sectorCap, ["industryCap"] = industryCap, ["minSectors"] = minSectors, ["tiltByScore"] = tilt },
             ["concentration"] = new JsonObject
             {
-                ["holdings"] = n, ["hhi"] = Out.R(hhi), ["effectiveN"] = Out.R(neff, 1),
+                ["holdings"] = holdings.Count, ["hhi"] = Out.R(hhi), ["effectiveN"] = Out.R(neff, 1),
                 ["topWeights"] = new JsonArray(w.OrderByDescending(kv => kv.Value).Take(10).Select(kv => (JsonNode?)new JsonObject { ["symbol"] = kv.Key, ["weight"] = Out.R(kv.Value) }).ToArray()),
                 ["sectors"] = new JsonObject(sectors.OrderByDescending(kv => kv.Value).Select(kv => KeyValuePair.Create(kv.Key, (JsonNode?)Out.R(kv.Value)))),
                 ["industries"] = new JsonObject(industries.OrderByDescending(kv => kv.Value).Take(15).Select(kv => KeyValuePair.Create(kv.Key, (JsonNode?)Out.R(kv.Value)))),
@@ -2513,6 +2994,20 @@ static class Portfolio
             ["correlation"] = new JsonObject { ["averagePairwise"] = Out.R(avgCorr), ["diversificationRatio"] = Out.R(dr, 2) },
             ["riskContributions"] = new JsonArray(rcRows.OrderByDescending(r => J.Num(r!["riskContributionPct"])).Select(r => r!.DeepClone()).ToArray()),
             ["valueOverlay"] = new JsonObject { ["weightedScore"] = Out.R(wScore, 1), ["weightInSellRated"] = Out.R(sellWeight), ["unrated"] = unrated.Count },
+            ["speculation"] = new JsonObject
+            {
+                ["label"] = "SPECULATIVE", ["holdings"] = spec.Count, ["cost"] = Math.Round(specCost, 2), ["marketValue"] = Math.Round(specMv, 2),
+                ["costPct"] = Out.R(specCostPct), ["marketPct"] = Out.R(specMvPct),
+                ["caps"] = new JsonObject { ["speculationCap"] = specCap, ["speculationNameCap"] = specNameCap, ["speculationCeiling"] = specCeiling },
+                ["capacityAtCost"] = Math.Round(specCapacity, 2), ["maxNewNameAtCost"] = Math.Round(Math.Min(specCapacity, specNameCap * total), 2),
+                ["names"] = new JsonArray(spec.Select(h => (JsonNode?)new JsonObject
+                {
+                    ["symbol"] = h.Symbol, ["label"] = "SPECULATIVE", ["cost"] = Math.Round(h.Cost, 2), ["costBasisKnown"] = h.CostBasis is not null,
+                    ["marketValue"] = Math.Round(h.Mv, 2), ["costPct"] = Out.R(h.Cost / total), ["marketPct"] = Out.R(h.Mv / total),
+                }).ToArray()),
+                ["breaches"] = new JsonArray(specBreaches.Select(x => (JsonNode?)x).ToArray()),
+                ["rules"] = "Sleeve names are sized by the caps, not by targetN, tilts or ratings. New buys must fit capacityAtCost and maxNewNameAtCost. They are never bought on a band breach or a price fall, and are trimmed only above the ceiling.",
+            },
             ["scorecard"] = checks,
             ["proposedTrades"] = new JsonArray(trades.Select(t => (JsonNode?)t).ToArray()),
             ["after"] = new JsonObject

@@ -1,6 +1,7 @@
 {
   "rr": 0.10,
   "apcOverride": null,
+  "userConfirmedUpward": false,
   "payoutIncludesBuybacks": true,
   "frankingGrossUp": 1.0,
   "qualitative": {

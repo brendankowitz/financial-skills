@@ -1,0 +1,109 @@
+{
+  "purpose": "what the current price requires you to believe - not a valuation",
+  "inputs": {
+    "price": 10,
+    "shares": 10,
+    "marketCap": 100,
+    "netCash": 0,
+    "enterpriseValue": 100,
+    "rr": 0.05,
+    "years": 10,
+    "terminal": {
+      "method": "growth",
+      "terminalGrowth": 0.03,
+      "multipleOfFcf": 51.5
+    },
+    "fcfNow": null
+  },
+  "required": {
+    "year": 10,
+    "freeCashFlow": 3.16,
+    "freeCashFlowPerShare": 0.3163,
+    "fcfYieldOnTodaysMarketCap": 0.0316,
+    "impliedFcfCagr": null,
+    "impliedFcfCagrNote": "no --fcf supplied: growth from today's free cash flow is not computed"
+  },
+  "revenue": null,
+  "sensitivity": [
+    {
+      "rr": 0.03,
+      "years": 7,
+      "requiredFcf": null,
+      "impliedFcfCagr": null,
+      "requiredRevenue": null,
+      "impliedRevenueCagr": null
+    },
+    {
+      "rr": 0.03,
+      "years": 10,
+      "requiredFcf": null,
+      "impliedFcfCagr": null,
+      "requiredRevenue": null,
+      "impliedRevenueCagr": null
+    },
+    {
+      "rr": 0.03,
+      "years": 15,
+      "requiredFcf": null,
+      "impliedFcfCagr": null,
+      "requiredRevenue": null,
+      "impliedRevenueCagr": null
+    },
+    {
+      "rr": 0.05,
+      "years": 7,
+      "requiredFcf": 2.73,
+      "impliedFcfCagr": null,
+      "requiredRevenue": null,
+      "impliedRevenueCagr": null
+    },
+    {
+      "rr": 0.05,
+      "years": 10,
+      "requiredFcf": 3.16,
+      "impliedFcfCagr": null,
+      "requiredRevenue": null,
+      "impliedRevenueCagr": null
+    },
+    {
+      "rr": 0.05,
+      "years": 15,
+      "requiredFcf": 4.04,
+      "impliedFcfCagr": null,
+      "requiredRevenue": null,
+      "impliedRevenueCagr": null
+    },
+    {
+      "rr": 0.07,
+      "years": 7,
+      "requiredFcf": 6.24,
+      "impliedFcfCagr": null,
+      "requiredRevenue": null,
+      "impliedRevenueCagr": null
+    },
+    {
+      "rr": 0.07,
+      "years": 10,
+      "requiredFcf": 7.64,
+      "impliedFcfCagr": null,
+      "requiredRevenue": null,
+      "impliedRevenueCagr": null
+    },
+    {
+      "rr": 0.07,
+      "years": 15,
+      "requiredFcf": 10.71,
+      "impliedFcfCagr": null,
+      "requiredRevenue": null,
+      "impliedRevenueCagr": null
+    }
+  ],
+  "assumptions": [
+    "enterprise value = price x shares - net cash",
+    "no free cash flow is paid out before the terminal year, so the whole enterprise value must compound at rr until then",
+    "in the terminal year the business is worth the stated multiple of that year's free cash flow",
+    "no further share issuance: dilution raises the cash flow the company must earn for today's price to hold"
+  ],
+  "notProvided": "No fair value, target price or expected value: this is arithmetic on the current price, not an estimate of what the company is worth.",
+  "disclaimer": "Educational arithmetic, not financial advice. Whether these beliefs are reasonable is a judgement this command does not make."
+}

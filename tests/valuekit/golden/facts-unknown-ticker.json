@@ -1,0 +1,4 @@
+{
+  "status": "error",
+  "reason": "InvalidOperationException: NOPE: ticker not found in SEC company_tickers.json (foreign filer, ETF or delisted?)"
+}

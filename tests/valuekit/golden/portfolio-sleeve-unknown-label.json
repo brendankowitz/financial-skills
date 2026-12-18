@@ -1,0 +1,183 @@
+{
+  "asOf": "2026-12-18",
+  "accountType": "taxable",
+  "totals": {
+    "invested": 10000,
+    "cash": 0,
+    "cashPct": 0
+  },
+  "settings": {
+    "targetN": 2,
+    "targetWeight": 0.5,
+    "cap": 1,
+    "band": 0.2,
+    "sectorCap": 0.25,
+    "industryCap": 0.15,
+    "minSectors": 8,
+    "tiltByScore": false
+  },
+  "concentration": {
+    "holdings": 3,
+    "hhi": 0.4806,
+    "effectiveN": 2.1,
+    "topWeights": [
+      {
+        "symbol": "A",
+        "weight": 0.49
+      },
+      {
+        "symbol": "B",
+        "weight": 0.49
+      },
+      {
+        "symbol": "S",
+        "weight": 0.02
+      }
+    ],
+    "sectors": {
+      "Industrials": 1
+    },
+    "industries": {
+      "Machinery": 1
+    }
+  },
+  "risk": {},
+  "correlation": {
+    "averagePairwise": null,
+    "diversificationRatio": null
+  },
+  "riskContributions": [],
+  "valueOverlay": {
+    "weightedScore": null,
+    "weightInSellRated": 0,
+    "unrated": 0
+  },
+  "speculation": {
+    "label": "SPECULATIVE",
+    "holdings": 1,
+    "cost": 200,
+    "marketValue": 200,
+    "costPct": 0.02,
+    "marketPct": 0.02,
+    "caps": {
+      "speculationCap": 0.05,
+      "speculationNameCap": 0.01,
+      "speculationCeiling": 0.1
+    },
+    "capacityAtCost": 300,
+    "maxNewNameAtCost": 100,
+    "names": [
+      {
+        "symbol": "S",
+        "label": "SPECULATIVE",
+        "cost": 200,
+        "costBasisKnown": false,
+        "marketValue": 200,
+        "costPct": 0.02,
+        "marketPct": 0.02
+      }
+    ],
+    "breaches": [
+      "S: cost is 2.00% of the portfolio, above the 1.0% per-name cap at cost: do not add to it"
+    ],
+    "rules": "Sleeve names are sized by the caps, not by targetN, tilts or ratings. New buys must fit capacityAtCost and maxNewNameAtCost. They are never bought on a band breach or a price fall, and are trimmed only above the ceiling."
+  },
+  "scorecard": [
+    {
+      "rule": "holdings count",
+      "value": 2,
+      "threshold": ">= 2 (extreme diversification); >= 30 minimum",
+      "status": "pass",
+      "detail": null
+    },
+    {
+      "rule": "effective N (1/HHI)",
+      "value": 2.0807,
+      "threshold": ">= 0.7 x N and >= 30",
+      "status": "fail",
+      "detail": null
+    },
+    {
+      "rule": "position cap",
+      "value": 0.49,
+      "threshold": "<= 100.0% (2x target)",
+      "status": "pass",
+      "detail": null
+    },
+    {
+      "rule": "position floor",
+      "value": 0.49,
+      "threshold": ">= 25.00% (0.5x target)",
+      "status": "pass",
+      "detail": null
+    },
+    {
+      "rule": "sector count",
+      "value": 1,
+      "threshold": ">= 8 of 11 GICS sectors",
+      "status": "fail",
+      "detail": null
+    },
+    {
+      "rule": "sector cap",
+      "value": 1,
+      "threshold": "<= 25%",
+      "status": "fail",
+      "detail": "Industrials 100%"
+    },
+    {
+      "rule": "industry cap",
+      "value": 1,
+      "threshold": "<= 15%",
+      "status": "fail",
+      "detail": "Machinery 100%"
+    },
+    {
+      "rule": "weight in SELL-rated names",
+      "value": 0,
+      "threshold": "<= 10%",
+      "status": "pass",
+      "detail": null
+    },
+    {
+      "rule": "speculation sleeve at cost",
+      "value": 0.02,
+      "threshold": "<= 5.0% of the portfolio at cost",
+      "status": "pass",
+      "detail": null
+    },
+    {
+      "rule": "speculation name cap at cost",
+      "value": 0.02,
+      "threshold": "<= 1.0% of the portfolio per name at cost",
+      "status": "fail",
+      "detail": "S"
+    },
+    {
+      "rule": "speculation ceiling at market",
+      "value": 0.02,
+      "threshold": "<= 10.0% of the portfolio at market value",
+      "status": "pass",
+      "detail": null
+    }
+  ],
+  "proposedTrades": [],
+  "after": {
+    "holdings": 3,
+    "hhi": 0.4806,
+    "effectiveN": 2.1,
+    "maxWeight": 0.49,
+    "maxSector": 1,
+    "cashAfter": 0
+  },
+  "warnings": [
+    "holding B: sleeve 'moonshot' is not 'speculative' - treated as a core holding",
+    "holding S: costBasis missing - the sleeve's at-cost caps use its market value instead",
+    "A: less than ~1 year of bars - excluded from risk model",
+    "B: less than ~1 year of bars - excluded from risk model",
+    "S: less than ~1 year of bars - excluded from risk model",
+    "risk model needs weekly bars for at least 2 holdings"
+  ],
+  "status": "PROPOSAL - NOT EXECUTED",
+  "disclaimer": "Educational output, not financial or tax advice. Trades are proposals for a paper account; nothing was executed."
+}

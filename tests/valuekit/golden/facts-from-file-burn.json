@@ -1,0 +1,153 @@
+{
+  "purpose": "description only - not a valuation",
+  "ticker": "BURN",
+  "name": "Burn Co (synthetic)",
+  "cik": null,
+  "sic": null,
+  "sicDescription": null,
+  "fiscalYearEnd": "12-31",
+  "source": "fundamentals file ()",
+  "fetchedAt": null,
+  "units": "the fundamentals file's own units (files written by valuekit edgar/fetch: whole USD, shares in units; hand-filled files: see their notes)",
+  "filings": null,
+  "figures": {
+    "revenue": {
+      "annual": {
+        "value": 80,
+        "periodStart": null,
+        "periodEnd": "2025-12-31",
+        "form": null,
+        "filed": null,
+        "accn": "0009999995-26-000001",
+        "concept": null
+      },
+      "quarter": null,
+      "latestPeriod": {
+        "value": 80,
+        "periodStart": null,
+        "periodEnd": "2025-12-31",
+        "form": null,
+        "filed": null,
+        "accn": "0009999995-26-000001",
+        "concept": null
+      }
+    },
+    "netIncome": {
+      "annual": {
+        "value": -120,
+        "periodStart": null,
+        "periodEnd": "2025-12-31",
+        "form": null,
+        "filed": null,
+        "accn": "0009999995-26-000001",
+        "concept": null
+      },
+      "quarter": null,
+      "latestPeriod": {
+        "value": -120,
+        "periodStart": null,
+        "periodEnd": "2025-12-31",
+        "form": null,
+        "filed": null,
+        "accn": "0009999995-26-000001",
+        "concept": null
+      }
+    },
+    "operatingCashFlow": {
+      "annual": {
+        "value": -100,
+        "periodStart": null,
+        "periodEnd": "2025-12-31",
+        "form": null,
+        "filed": null,
+        "accn": "0009999995-26-000001",
+        "concept": null
+      },
+      "quarter": null,
+      "latestPeriod": {
+        "value": -100,
+        "periodStart": null,
+        "periodEnd": "2025-12-31",
+        "form": null,
+        "filed": null,
+        "accn": "0009999995-26-000001",
+        "concept": null
+      }
+    },
+    "capex": {
+      "annual": {
+        "value": -50,
+        "periodStart": null,
+        "periodEnd": "2025-12-31",
+        "form": null,
+        "filed": null,
+        "accn": "0009999995-26-000001",
+        "concept": null
+      },
+      "quarter": null,
+      "latestPeriod": {
+        "value": -50,
+        "periodStart": null,
+        "periodEnd": "2025-12-31",
+        "form": null,
+        "filed": null,
+        "accn": "0009999995-26-000001",
+        "concept": null
+      }
+    },
+    "cash": {
+      "value": 300,
+      "periodStart": null,
+      "periodEnd": "2025-12-31",
+      "form": null,
+      "filed": null,
+      "accn": "0009999995-26-000001",
+      "concept": null
+    },
+    "totalDebt": null,
+    "equity": {
+      "value": 250,
+      "periodStart": null,
+      "periodEnd": "2025-12-31",
+      "form": null,
+      "filed": null,
+      "accn": "0009999995-26-000001",
+      "concept": null
+    },
+    "sharesOutstanding": null
+  },
+  "revenueGrowth": {
+    "annualYoY": null,
+    "quarterYoY": null
+  },
+  "cashRunway": {
+    "estimate": true,
+    "basis": "cash / annualised burn; burn = -(operating cash flow - |capex|) over the latest reported cash-flow period x 365 / days in the period",
+    "periodStart": null,
+    "periodEnd": "2025-12-31",
+    "periodDays": 365,
+    "operatingCashFlow": -100,
+    "capex": -50,
+    "freeCashFlow": -150,
+    "annualisedBurn": 150,
+    "cash": 300,
+    "cashAsOf": "2025-12-31",
+    "years": 2,
+    "months": 24,
+    "caveats": "an estimate, not a forecast: it ignores cash raised or spent after the cash date, undrawn credit, seasonality and any change in the burn rate"
+  },
+  "cashRunwayNote": null,
+  "methodScope": {
+    "status": "out-of-method",
+    "reasons": [
+      "track record: only 1 of the last 1 fiscal years report both net income and equity (3 required)",
+      "seasoning: the last 1 fiscal years come from only 1 of the company's own 10-K filings (3 required; comparative years in a first 10-K do not count)"
+    ],
+    "warning": null,
+    "next": "outside StockVal's scope: do not rate or value it. The investment-thesis skill is the only route for it."
+  },
+  "notes": [
+    "figures come from the fundamentals file's latest fiscal year (annual only): form and filing date are not recorded there, and `accn` is the first 10-K that reported the year. For filing history and interim figures run `valuekit facts <TICKER>`."
+  ],
+  "disclaimer": "Descriptive facts from filings, not a valuation, rating or recommendation. Educational use only - not financial advice."
+}

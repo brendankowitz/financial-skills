@@ -1,0 +1,193 @@
+{
+  "purpose": "description only - not a valuation",
+  "ticker": "KO",
+  "name": "COCA COLA CO",
+  "cik": "0000021344",
+  "sic": 2080,
+  "sicDescription": "Beverages",
+  "fiscalYearEnd": "12-31",
+  "source": "SEC EDGAR companyfacts and submissions CIK0000021344",
+  "units": "USD as filed (whole dollars, not millions); shares in units",
+  "filings": null,
+  "figures": {
+    "revenue": {
+      "annual": {
+        "value": 47941000000,
+        "periodStart": "2025-01-01",
+        "periodEnd": "2025-12-31",
+        "form": "10-K",
+        "filed": "2026-02-20",
+        "accn": "0001628280-26-010047",
+        "concept": "Revenues"
+      },
+      "quarter": {
+        "value": 13380000000,
+        "periodStart": "2026-07-04",
+        "periodEnd": "2026-10-02",
+        "form": "10-Q",
+        "filed": "2026-10-28",
+        "accn": "0001628280-26-067844",
+        "concept": "Revenues"
+      },
+      "latestPeriod": {
+        "value": 39232000000,
+        "periodStart": "2026-01-01",
+        "periodEnd": "2026-10-02",
+        "form": "10-Q",
+        "filed": "2026-10-28",
+        "accn": "0001628280-26-067844",
+        "concept": "Revenues"
+      }
+    },
+    "netIncome": {
+      "annual": {
+        "value": 13107000000,
+        "periodStart": "2025-01-01",
+        "periodEnd": "2025-12-31",
+        "form": "10-K",
+        "filed": "2026-02-20",
+        "accn": "0001628280-26-010047",
+        "concept": "NetIncomeLoss"
+      },
+      "quarter": {
+        "value": 4009000000,
+        "periodStart": "2026-07-04",
+        "periodEnd": "2026-10-02",
+        "form": "10-Q",
+        "filed": "2026-10-28",
+        "accn": "0001628280-26-067844",
+        "concept": "NetIncomeLoss"
+      },
+      "latestPeriod": {
+        "value": 12358000000,
+        "periodStart": "2026-01-01",
+        "periodEnd": "2026-10-02",
+        "form": "10-Q",
+        "filed": "2026-10-28",
+        "accn": "0001628280-26-067844",
+        "concept": "NetIncomeLoss"
+      }
+    },
+    "operatingCashFlow": {
+      "annual": {
+        "value": 7408000000,
+        "periodStart": "2025-01-01",
+        "periodEnd": "2025-12-31",
+        "form": "10-K",
+        "filed": "2026-02-20",
+        "accn": "0001628280-26-010047",
+        "concept": "NetCashProvidedByUsedInOperatingActivities"
+      },
+      "quarter": {
+        "value": 2021000000,
+        "periodStart": "2026-01-01",
+        "periodEnd": "2026-04-03",
+        "form": "10-Q",
+        "filed": "2026-04-30",
+        "accn": "0001628280-26-028802",
+        "concept": "NetCashProvidedByUsedInOperatingActivities"
+      },
+      "latestPeriod": {
+        "value": 12471000000,
+        "periodStart": "2026-01-01",
+        "periodEnd": "2026-10-02",
+        "form": "10-Q",
+        "filed": "2026-10-28",
+        "accn": "0001628280-26-067844",
+        "concept": "NetCashProvidedByUsedInOperatingActivities"
+      }
+    },
+    "capex": {
+      "annual": {
+        "value": 2112000000,
+        "periodStart": "2025-01-01",
+        "periodEnd": "2025-12-31",
+        "form": "10-K",
+        "filed": "2026-02-20",
+        "accn": "0001628280-26-010047",
+        "concept": "PaymentsToAcquirePropertyPlantAndEquipment"
+      },
+      "quarter": {
+        "value": 379000000,
+        "periodStart": "2026-07-04",
+        "periodEnd": "2026-10-02",
+        "form": "10-Q",
+        "filed": "2026-10-28",
+        "accn": "0001628280-26-067844",
+        "concept": "PaymentsToAcquirePropertyPlantAndEquipment"
+      },
+      "latestPeriod": {
+        "value": 1063000000,
+        "periodStart": "2026-01-01",
+        "periodEnd": "2026-10-02",
+        "form": "10-Q",
+        "filed": "2026-10-28",
+        "accn": "0001628280-26-067844",
+        "concept": "PaymentsToAcquirePropertyPlantAndEquipment"
+      }
+    },
+    "cash": {
+      "value": 13454000000,
+      "periodStart": null,
+      "periodEnd": "2026-10-02",
+      "form": "10-Q",
+      "filed": "2026-10-28",
+      "accn": "0001628280-26-067844",
+      "concept": "CashAndCashEquivalentsAtCarryingValue"
+    },
+    "totalDebt": {
+      "value": 36623000000,
+      "periodStart": null,
+      "periodEnd": "2026-10-02",
+      "form": "10-Q",
+      "filed": "2026-10-28",
+      "accn": "0001628280-26-067844",
+      "concept": "derived: LongTermDebtAndCapitalLeaseObligations"
+    },
+    "equity": {
+      "value": 37372000000,
+      "periodStart": null,
+      "periodEnd": "2026-10-02",
+      "form": "10-Q",
+      "filed": "2026-10-28",
+      "accn": "0001628280-26-067844",
+      "concept": "StockholdersEquity"
+    },
+    "sharesOutstanding": {
+      "value": 4301902335,
+      "periodStart": null,
+      "periodEnd": "2026-10-26",
+      "form": "10-Q",
+      "filed": "2026-10-28",
+      "accn": "0001628280-26-067844",
+      "concept": "dei:EntityCommonStockSharesOutstanding"
+    }
+  },
+  "revenueGrowth": {
+    "annualYoY": {
+      "value": 0.0187,
+      "periodEnd": "2025-12-31",
+      "priorPeriodEnd": "2024-12-31"
+    },
+    "quarterYoY": {
+      "value": 0.0743,
+      "periodEnd": "2026-10-02",
+      "priorPeriodEnd": "2025-09-26"
+    }
+  },
+  "cashRunway": null,
+  "cashRunwayNote": "not applicable: operating cash flow minus capex is not negative in the latest reported period",
+  "methodScope": {
+    "status": "in-method",
+    "reasons": [],
+    "warning": null,
+    "next": "inside StockVal's scope: use `valuekit screen` / `valuekit evaluate`. A thesis is not a substitute for a failed value gate."
+  },
+  "notes": [
+    "figures are as reported in the cited filing (form, accn, filed): nothing is normalised, adjusted or forecast.",
+    "cash-flow lines in a 10-Q are year-to-date, so their `quarter` figure is usually the first fiscal quarter: read `latestPeriod` for the newest.",
+    "totalDebt excludes operating-lease liabilities.",
+    "the SEC submissions index lists no filings: filing history not available."
+  ],
+  "disclaimer": "Descriptive facts from filings, not a valuation, rating or recommendation. Educational use only - not financial advice."
+}

@@ -65,6 +65,7 @@ library only, nothing to install).
 | Holdings | Alpaca `get_all_positions`, or a CSV or list the user gives (symbol, qty, market value, cost basis) |
 | Account type | Ask whether it is taxable or IRA. Default: taxable |
 | Settings | The defaults in `portfolio-rules.md` (targetN 50, cap 2× target, ±20% band, sector 25%, industry 15%, ≥ 8 sectors). Ask whether the user wants different caps or `tiltByScore` |
+| Speculation sleeve | Which holdings are held on an `investment-thesis` rather than a StockVal rating. Defaults: 5% of the portfolio at cost for the sleeve, 1% at cost per name, trimmed above 10% at market value (`speculationCap`, `speculationNameCap`, `speculationCeiling`) |
 
 ## Workflow
 
@@ -97,6 +98,12 @@ below) and `<root>/market/`.
    - Leave unrated names as `null`, then offer to evaluate them. Unrated names are never treated as
      SELL. A holding the evaluator refused as `out-of-method` stays unrated: say it is outside
      StockVal's scope rather than offering to evaluate it again.
+   - **Speculation sleeve.** An `out-of-method` holding is either unrated core or, if the user holds
+     it on a thesis, a sleeve holding: ask which, and for sleeve holdings set
+     `"sleeve": "speculative"` and leave `rating` and `score` null. Never move an in-method holding
+     into the sleeve, and never move a SELL-rated or rejected name there to keep it. Note whether each
+     sleeve holding has a current `investment-thesis` report and its expiry date; if there is none, or
+     it has expired, say so in the report.
 
 3. **Price history.**
    - If `APCA_API_KEY_ID` and `APCA_API_SECRET_KEY` are set, run
@@ -109,14 +116,16 @@ below) and `<root>/market/`.
 
 4. **Build `portfolio.json`.**
    - Follow `shared/templates/portfolio.example.json`: holdings with sector, industry, rating and
-     score; `cash`; `accountType`; `settings`; `lossSales`; and `recentBuys`.
+     score (and `"sleeve": "speculative"` where it applies); `cash`; `accountType`; `settings`;
+     `lossSales`; and `recentBuys`. Sleeve holdings need `costBasis`: the caps are measured at cost.
 
 5. **Run the audit.**
    - Run `VK portfolio <work>/portfolio.json --bars <work>/bars-1.json [--bars <work>/bars-2.json ...]`.
    - A refusal (exit code 2) means a holding cannot be sized, for example no market value. Refresh the
      positions. Ratings other than BUY/HOLD/SELL (e.g. REDUCE) are treated as unrated, with a warning.
-   - The output contains: `scorecard` (pass/warn/fail per rule), `concentration`, `risk`,
-     `correlation`, `riskContributions`, `valueOverlay`, `proposedTrades`, `after` and `warnings`.
+   - The output contains: `speculation` (the sleeve), `scorecard` (pass/warn/fail per rule),
+     `concentration`, `risk`, `correlation`, `riskContributions`, `valueOverlay`, `proposedTrades`,
+     `after` and `warnings`.
 
 6. **Interpret before presenting.**
    - **Too few names.** When equal weight is above the cap, the fix is more names, not selling to cash.
@@ -133,6 +142,19 @@ below) and `<root>/market/`.
      - Wash sales: for any trade with `deferUntil`, recommend deferring it, or swapping into a
        security that is not substantially identical.
      - Lot selection needs the broker's lot detail; Alpaca positions give only aggregate cost.
+   - **Speculation sleeve.** Report `speculation.costPct` and `marketPct` against the caps, every
+     entry in `breaches`, and `capacityAtCost`. Label every sleeve name SPECULATIVE.
+     - A breach of an at-cost cap means no new sleeve money; it is not a reason to sell.
+     - Above the ceiling, valuekit proposes trims (`"sleeve": "speculative"` on the trade). Present
+       them like any other proposal.
+     - valuekit never proposes buying a sleeve name. Do not add one yourself, and never suggest
+       adding to a sleeve name because its price fell.
+     - If the user wants a new speculative position: it needs a current `investment-thesis` report,
+       it must fit `capacityAtCost` and the per-name cap (`maxNewNameAtCost` for a new name), and it follows the confirmation rule
+       below. Quote the thesis's probability of permanent loss when you state the amount at risk.
+     - Sleeve names still count toward the sector and industry caps.
+   - **Short history.** Names with less than about a year of bars (recent IPOs, usually sleeve names)
+     are left out of the risk model, with a warning. Say which names the risk figures exclude.
    - **Cadence.** Recommend re-running every 2 weeks. Trade only on band breaches, SELL ratings or new
      cash.
 
@@ -140,6 +162,7 @@ below) and `<root>/market/`.
    - scorecard and headline;
    - concentration, risk and risk contributions;
    - value overlay;
+   - speculation sleeve (cost and market share against the caps, breaches, capacity);
    - proposed trades with tax notes;
    - after-trade metrics;
    - gaps the trades cannot fix;
@@ -178,10 +201,29 @@ proposals only):
 6. Append a `trade-confirmed` entry to `<root>/ledger.jsonl` (order ids, symbols, sides, statuses; `PA...`
    prefix only); earlier lines are never rewritten.
 
+**Speculation-sleeve trades** follow the same rule with nothing relaxed: paper account only (the same
+paper check), and only after the user explicitly confirms the exact list in this conversation.
+
+- Sleeve trims from `proposedTrades` are placed with the other sells.
+- A sleeve **buy** is never in `proposedTrades`. Place one only when the user names the symbol and
+  the amount themselves, the amount fits `speculation.capacityAtCost` from an audit run on today's
+  positions, the name's total cost after the buy stays within the per-name cap (`maxNewNameAtCost` for
+  a new name), and a current `investment-thesis` report (`<root>/theses/<T>-<yyyy-MM-dd>.md`, not
+  past its expiry, no kill criterion met) exists for the name. State
+  those three checks, label the order SPECULATIVE, and ask for confirmation of that exact order. If any
+  check fails, say which and do not place it.
+- After a sleeve buy, add the holding to `portfolio.json` with `"sleeve": "speculative"` and re-run the
+  audit. Write a prediction record for the buy (`kind` `audit`, `action` `BUY`, `reviewBy` = the thesis
+  expiry) whose claims repeat the thesis's kill criteria, and list the thesis prediction id in `inputs`.
+
 ## Retrospective after every confirmed SELL, TRIM or rebalance (mandatory)
 
-After the orders above are confirmed and reported, run a retrospective before ending the session. Do not
-skip it, and do not run it for proposals that were not executed:
+After the orders above are confirmed and reported, run a retrospective before ending the session. This
+includes every speculation-sleeve trim or exit (a ceiling trim, a kill criterion met, the user's own
+sell): its predictions are the sleeve buy's record and the name's thesis record
+(`<root>/predictions/<T>-<date>-<id>.json`, `kind` `thesis`), and the retro also asks whether the thesis's
+signposts and kill criteria gave the warning in time. Do not skip it, and do not run it for proposals that
+were not executed:
 
 1. Gather the predictions behind the trades (`<root>/predictions/`) and the data to test them: Alpaca
    bars or snapshots since the call, newer fundamentals if a 10-K has landed, and news. Use the fill

@@ -48,6 +48,24 @@
     "weightInSellRated": 0,
     "unrated": 0
   },
+  "speculation": {
+    "label": "SPECULATIVE",
+    "holdings": 0,
+    "cost": 0,
+    "marketValue": 0,
+    "costPct": 0,
+    "marketPct": 0,
+    "caps": {
+      "speculationCap": 0.05,
+      "speculationNameCap": 0.01,
+      "speculationCeiling": 0.1
+    },
+    "capacityAtCost": 200,
+    "maxNewNameAtCost": 40,
+    "names": [],
+    "breaches": [],
+    "rules": "Sleeve names are sized by the caps, not by targetN, tilts or ratings. New buys must fit capacityAtCost and maxNewNameAtCost. They are never bought on a band breach or a price fall, and are trimmed only above the ceiling."
+  },
   "scorecard": [
     {
       "rule": "holdings count",

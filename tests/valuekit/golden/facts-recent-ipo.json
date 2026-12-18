@@ -1,0 +1,238 @@
+{
+  "purpose": "description only - not a valuation",
+  "ticker": "FAKEP",
+  "name": "FAKE RECENT IPO CORP (synthetic)",
+  "cik": "0009999996",
+  "sic": 7372,
+  "sicDescription": "Prepackaged software",
+  "fiscalYearEnd": "12-31",
+  "source": "SEC EDGAR companyfacts and submissions CIK0009999996",
+  "units": "USD as filed (whole dollars, not millions); shares in units",
+  "filings": {
+    "listed": 11,
+    "olderFilingsNotListed": false,
+    "own10K": 0,
+    "forms": {
+      "10-K": {
+        "count": 0,
+        "first": null,
+        "last": null
+      },
+      "10-Q": {
+        "count": 2,
+        "first": "2026-08-12",
+        "last": "2026-11-10"
+      },
+      "S-1": {
+        "count": 1,
+        "first": "2026-03-02",
+        "last": "2026-03-02"
+      },
+      "S-1/A": {
+        "count": 2,
+        "first": "2026-04-20",
+        "last": "2026-05-04"
+      },
+      "424B4": {
+        "count": 1,
+        "first": "2026-05-14",
+        "last": "2026-05-14"
+      },
+      "8-K": {
+        "count": 3,
+        "first": "2026-05-20",
+        "last": "2026-11-09"
+      }
+    },
+    "byForm": {
+      "10-Q": 2,
+      "424B4": 1,
+      "8-A12B": 1,
+      "8-K": 3,
+      "EFFECT": 1,
+      "S-1": 1,
+      "S-1/A": 2
+    }
+  },
+  "figures": {
+    "revenue": {
+      "annual": {
+        "value": 800,
+        "periodStart": "2025-01-01",
+        "periodEnd": "2025-12-31",
+        "form": "S-1/A",
+        "filed": "2026-04-20",
+        "accn": "0009999996-26-000003",
+        "concept": "Revenues"
+      },
+      "quarter": {
+        "value": 360,
+        "periodStart": "2026-07-01",
+        "periodEnd": "2026-09-30",
+        "form": "10-Q",
+        "filed": "2026-11-10",
+        "accn": "0009999996-26-000012",
+        "concept": "Revenues"
+      },
+      "latestPeriod": {
+        "value": 910,
+        "periodStart": "2026-01-01",
+        "periodEnd": "2026-09-30",
+        "form": "10-Q",
+        "filed": "2026-11-10",
+        "accn": "0009999996-26-000012",
+        "concept": "Revenues"
+      }
+    },
+    "netIncome": {
+      "annual": {
+        "value": -500,
+        "periodStart": "2025-01-01",
+        "periodEnd": "2025-12-31",
+        "form": "S-1/A",
+        "filed": "2026-04-20",
+        "accn": "0009999996-26-000003",
+        "concept": "NetIncomeLoss"
+      },
+      "quarter": {
+        "value": -140,
+        "periodStart": "2026-07-01",
+        "periodEnd": "2026-09-30",
+        "form": "10-Q",
+        "filed": "2026-11-10",
+        "accn": "0009999996-26-000012",
+        "concept": "NetIncomeLoss"
+      },
+      "latestPeriod": {
+        "value": -460,
+        "periodStart": "2026-01-01",
+        "periodEnd": "2026-09-30",
+        "form": "10-Q",
+        "filed": "2026-11-10",
+        "accn": "0009999996-26-000012",
+        "concept": "NetIncomeLoss"
+      }
+    },
+    "operatingCashFlow": {
+      "annual": {
+        "value": -400,
+        "periodStart": "2025-01-01",
+        "periodEnd": "2025-12-31",
+        "form": "S-1/A",
+        "filed": "2026-04-20",
+        "accn": "0009999996-26-000003",
+        "concept": "NetCashProvidedByUsedInOperatingActivities"
+      },
+      "quarter": null,
+      "latestPeriod": {
+        "value": -390,
+        "periodStart": "2026-01-01",
+        "periodEnd": "2026-09-30",
+        "form": "10-Q",
+        "filed": "2026-11-10",
+        "accn": "0009999996-26-000012",
+        "concept": "NetCashProvidedByUsedInOperatingActivities"
+      }
+    },
+    "capex": {
+      "annual": {
+        "value": 200,
+        "periodStart": "2025-01-01",
+        "periodEnd": "2025-12-31",
+        "form": "S-1/A",
+        "filed": "2026-04-20",
+        "accn": "0009999996-26-000003",
+        "concept": "PaymentsToAcquirePropertyPlantAndEquipment"
+      },
+      "quarter": null,
+      "latestPeriod": {
+        "value": 156,
+        "periodStart": "2026-01-01",
+        "periodEnd": "2026-09-30",
+        "form": "10-Q",
+        "filed": "2026-11-10",
+        "accn": "0009999996-26-000012",
+        "concept": "PaymentsToAcquirePropertyPlantAndEquipment"
+      }
+    },
+    "cash": {
+      "value": 4700,
+      "periodStart": null,
+      "periodEnd": "2026-09-30",
+      "form": "10-Q",
+      "filed": "2026-11-10",
+      "accn": "0009999996-26-000012",
+      "concept": "CashAndCashEquivalentsAtCarryingValue"
+    },
+    "totalDebt": {
+      "value": 520,
+      "periodStart": null,
+      "periodEnd": "2026-09-30",
+      "form": "10-Q",
+      "filed": "2026-11-10",
+      "accn": "0009999996-26-000012",
+      "concept": "derived: LongTermDebtNoncurrent + LongTermDebtCurrent"
+    },
+    "equity": {
+      "value": 4690,
+      "periodStart": null,
+      "periodEnd": "2026-09-30",
+      "form": "10-Q",
+      "filed": "2026-11-10",
+      "accn": "0009999996-26-000012",
+      "concept": "StockholdersEquity"
+    },
+    "sharesOutstanding": {
+      "value": 1250,
+      "periodStart": null,
+      "periodEnd": "2026-10-31",
+      "form": "10-Q",
+      "filed": "2026-11-10",
+      "accn": "0009999996-26-000012",
+      "concept": "dei:EntityCommonStockSharesOutstanding"
+    }
+  },
+  "revenueGrowth": {
+    "annualYoY": {
+      "value": 1,
+      "periodEnd": "2025-12-31",
+      "priorPeriodEnd": "2024-12-31"
+    },
+    "quarterYoY": {
+      "value": 0.5,
+      "periodEnd": "2026-09-30",
+      "priorPeriodEnd": "2025-09-30"
+    }
+  },
+  "cashRunway": {
+    "estimate": true,
+    "basis": "cash / annualised burn; burn = -(operating cash flow - |capex|) over the latest reported cash-flow period x 365 / days in the period",
+    "periodStart": "2026-01-01",
+    "periodEnd": "2026-09-30",
+    "periodDays": 272,
+    "operatingCashFlow": -390,
+    "capex": 156,
+    "freeCashFlow": -546,
+    "annualisedBurn": 732.68,
+    "cash": 4700,
+    "cashAsOf": "2026-09-30",
+    "years": 6.41,
+    "months": 77,
+    "caveats": "an estimate, not a forecast: it ignores cash raised or spent after the cash date, undrawn credit, seasonality and any change in the burn rate"
+  },
+  "cashRunwayNote": null,
+  "methodScope": {
+    "status": "out-of-method",
+    "reasons": [
+      "track record: no annual 10-K net income facts found - no fiscal year has been reported in the company's own 10-K (3 required)"
+    ],
+    "warning": null,
+    "next": "outside StockVal's scope: do not rate or value it. The investment-thesis skill is the only route for it."
+  },
+  "notes": [
+    "figures are as reported in the cited filing (form, accn, filed): nothing is normalised, adjusted or forecast.",
+    "cash-flow lines in a 10-Q are year-to-date, so their `quarter` figure is usually the first fiscal quarter: read `latestPeriod` for the newest.",
+    "totalDebt excludes operating-lease liabilities."
+  ],
+  "disclaimer": "Descriptive facts from filings, not a valuation, rating or recommendation. Educational use only - not financial advice."
+}

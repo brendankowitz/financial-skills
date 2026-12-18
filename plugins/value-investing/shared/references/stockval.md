@@ -129,10 +129,11 @@ missing value in an existing year does).
 
 **Routing.** An out-of-method company is outside StockVal's scope: do not rate or value it, by valuekit
 or by hand, and do not offer a "rough StockVal". Only out-of-method companies may be routed to a
-different kind of analysis (a future investment-thesis skill; until one exists, say the company is
-outside StockVal's scope). A company that was judged by the method and failed (screen status
-`rejected`, or an evaluate SELL or HOLD) has its answer: report it, and never re-route it elsewhere as
-a consolation.
+different kind of analysis: the `investment-thesis` skill (`thesis-method.md`), which writes a
+SPECULATIVE thesis with no rating, no value and an expiry date. `valuekit facts <TICKER>` reports the
+same scope check (`methodScope`) together with what the company has filed, without valuing anything.
+A company that was judged by the method and failed (screen status `rejected`, or an evaluate SELL or
+HOLD) has its answer: report it, and never re-route it elsewhere as a consolation.
 
 ## Where StockVal breaks (say so in reports)
 

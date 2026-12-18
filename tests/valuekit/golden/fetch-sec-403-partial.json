@@ -18,7 +18,7 @@
     {
       "ticker": "MSFT",
       "status": "error",
-      "reason": "SEC returned 403: the User-Agent lacks real contact details, or SEC is throttling or blocking this network (common for cloud and sandbox IPs) - use `valuekit fetch` (data branch) or retry later",
+      "reason": "SEC returned 403: the User-Agent lacks real contact details, or SEC is throttling or blocking this network (common for cloud and sandbox IPs) - retry later, or build a manual fundamentals file from the filings",
       "dataBranch": "not on data branch (404)"
     }
   ]

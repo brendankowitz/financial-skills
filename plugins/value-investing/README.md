@@ -1,22 +1,27 @@
 # value-investing
 
-Four agent skills built around **Brian McNiven's StockVal** valuation method, plus mainstream
+Five agent skills built around **Brian McNiven's StockVal** valuation method, plus mainstream
 forensic-accounting and portfolio-theory evidence. They are designed to work with **internet
 research** (SEC EDGAR, filings, company sites) and the **Alpaca paper-trading MCP server** (prices,
 bars, news, corporate actions, positions, watchlists, paper orders).
 
 | Skill | What it does |
 |---|---|
-| `value-investing` | Entry skill. Sets everything up, even when this SKILL.md is loaded on its own: it finds the toolkit next to it or downloads it pinned to the release tag, runs `valuekit.py` with Python 3, and stores the user's SEC contact once if EDGAR is needed. It also sets up the `value-journal/` workspace and reads past learnings. It routes to the three skills below, screens a handful of tickers itself, and has a manual mode for agents without a shell. See [docs/agent-compatibility.md](../../docs/agent-compatibility.md) |
+| `value-investing` | Entry skill. Sets everything up, even when this SKILL.md is loaded on its own: it finds the toolkit next to it or downloads it pinned to the release tag, runs `valuekit.py` with Python 3, and stores the user's SEC contact once if EDGAR is needed. It also sets up the `value-journal/` workspace and reads past learnings. It routes to the four skills below, screens a handful of tickers itself, and has a manual mode for agents without a shell. See [docs/agent-compatibility.md](../../docs/agent-compatibility.md) |
 | `value-candidate-screener` | Universe → shortlist / watchlist / rejects. Gates: normalised ROE > required return over 5 years (McNiven), persistence, Altman Z distress, Piotroski F ≤ 3, net debt/FCF ≥ 3, and price at least 15% below StockVal value. Beneish M is a warning only. Can save an Alpaca watchlist |
 | `company-value-evaluator` | One company → report with a 0–100 score, bear/base/bull StockVal values, upside and downside, implied return, RR sensitivity, confidence grade and BUY/HOLD/SELL. The required margin of safety widens as confidence falls |
 | `portfolio-diversification-audit` | Alpaca positions → diversification scorecard (holdings count, HHI and effective N, sector and industry caps, Ledoit-Wolf-shrunk covariance, sample pairwise correlation, risk contributions), value overlay, and band-based, wash-sale-aware rebalancing proposals. Paper orders are placed only on explicit confirmation |
+| `investment-thesis` | For companies StockVal cannot value (**out-of-method**: a recent IPO, fewer than three of the company's own 10-Ks). A **SPECULATIVE**, dated thesis: what the company has filed (`valuekit facts`), what the price requires you to believe (`valuekit implied`), sourced research on industry, regulation, geopolitics, capital needs, dilution, governance and lock-ups, scenarios with value and probability **ranges** anchored to a cited base rate, signposts, kill criteria and an expiry date. No rating, no fair value, no target price, no orders; mandatory conflict-of-interest disclosure. Never a second opinion on a company that failed a value gate |
 
-The skills chain: **screen → evaluate → audit**. Every decision records a testable prediction; every
-confirmed SELL, trim or rebalance, and every prediction past its `reviewBy` (checked at session start),
-gets a retrospective whose learnings (hypothesis, then adopted after at least 3 independent supporting
-retros) feed later sessions. `valuekit retro` checks the mechanical claims (price, total and excess return,
-fundamentals fields) against Alpaca bars and a newer fundamentals file: a price target is met if any close
+The skills chain: **screen → evaluate → audit**. Out-of-method companies leave the chain for
+**thesis → speculation sleeve** (a separately capped part of the audit: 5% of the portfolio at cost,
+1% per name, trimmed above 10% at market value).
+
+Every decision, and every thesis, records a testable prediction. Every confirmed SELL, trim or
+rebalance (speculation-sleeve trims included), every prediction past its `reviewBy` and every expired
+thesis (checked at session start) gets a retrospective whose learnings (hypothesis, then adopted after
+at least 3 independent supporting retros) feed later sessions. `valuekit retro` checks the mechanical
+claims (price, total and excess return, fundamentals fields) against Alpaca bars and a newer fundamentals file: a price target is met if any close
 reaches it (`touch`); returns and "stays below" claims are judged at the deadline (`at`); fundamentals use
 the latest fiscal year ending by the deadline. The agent judges the rest (verdict JUDGE) with cited
 evidence. Output keys and rules: `shared/references/workspace.md` section 7. Learnings never loosen a
@@ -57,6 +62,8 @@ safety rule.
 valuekit fetch <TICKER[,TICKER...]> [--tickers-file f] [--source auto|data|edgar] [--max-age-days 10] [--years 10] [--user-agent "Name email"] [--out-dir DIR] [--replace-manual]
 valuekit edgar <TICKER[,TICKER...]> [--tickers-file f] [--years 10] [--user-agent "Name email"] [--out-dir dir] [--replace-manual]
 valuekit stockval --equity E --apc A --rr R --payout P [--price P] [--gross-up 1.0]
+valuekit facts <TICKER|fundamentals.json> [--user-agent "Name email"] [--out facts.json]   (description only - not a valuation)
+valuekit implied --price P --shares N [--net-cash C] [--rr 0.10] [--terminal-multiple 15 | --terminal-growth 0.03] [--years 10] [--fcf F] [--revenue R [--margin-target m] [--revenue-growth g]]   (what the price requires you to believe - not a valuation)
 valuekit evaluate <fundamentals.json> --price P [--rr 0.10] [--context ctx.json] [--asof yyyy-MM-dd] [--amendments file|dir] [--no-amendments]
 valuekit screen <fundamentals.json|dir...> --prices prices.json [--rr 0.10] [--band 0.15] [--rr-overrides f.json] [--asof yyyy-MM-dd] [--amendments file|dir] [--no-amendments]
 valuekit retro <prediction.json|dir...> --bars bars.json [--bars more.json ...] [--fundamentals dir] [--asof yyyy-MM-dd] [--rr 0.10] [--amendments file|dir | --no-amendments]
@@ -67,8 +74,14 @@ valuekit version
 ```
 
 Input formats are in `shared/templates/*.example.json`. Exit codes: 0 ok, 1 usage error, 2 refused (for example
-an out-of-method company or fundamentals more than 15 months old), 3 error (also `fetch` when no
-ticker succeeded, and `bars` when Alpaca returns a non-2xx response).
+an out-of-method company, fundamentals more than 15 months old, or `implied` when net cash covers the
+market value), 3 error (also `fetch` when no ticker succeeded, and `bars` when Alpaca returns a non-2xx
+response).
+
+`evaluate` applies a **conservative-only context contract**: a context file may raise `rr`, lower
+`apcOverride` and add red flags (strings or `{text, source, date}` objects) on its own; a lower `rr`
+or a higher `apcOverride` is ignored with a warning unless the context has
+`"userConfirmedUpward": true`. See `shared/references/scoring-and-rating.md`.
 
 ## Attribution: what is McNiven's
 
@@ -84,16 +97,18 @@ ticker succeeded, and `bars` when Alpaca returns a non-2xx response).
 - **This plugin's fallbacks** (labelled in the references and report templates): the forensic gates, persistence and
   leverage rules, the default RR of 10%, score weights, scenario rules (including the
   falling-NROE midpoint haircut and the ROIC fallback), confidence model, and the rating bands (after
-  Morningstar's uncertainty logic). It also supplies the diversification and rebalancing defaults
+  Morningstar's uncertainty logic). The method-scope rule, the investment-thesis method, the
+  speculation sleeve and the conservative-only context contract are also this plugin's. It also supplies the diversification and rebalancing defaults
   (DeMiguel et al., Campbell et al., Bessembinder, Daryanani, Vanguard).
 
 **Method scope.** StockVal needs a record to value: a company with fewer than 3 of the last 5 fiscal
 years reporting both net income and equity, or fewer than 3 of its own 10-K filings behind them (an
 IPO's first 10-K is one filing however many comparative years it carries), is **out-of-method**.
 `screen` lists it as `out-of-method` and `evaluate` refuses it; it is never rated or valued here. Only
-out-of-method companies may be routed elsewhere (a future investment-thesis skill; for now, say they are
-outside StockVal's scope). A company that failed a value gate has its answer and is never re-routed as a
-consolation. Details: `shared/references/stockval.md`.
+out-of-method companies may be routed to the `investment-thesis` skill, whose output is labelled
+SPECULATIVE and carries no rating or value. A company that failed a value gate has its answer and is
+never re-routed as a consolation. Details: `shared/references/stockval.md` and
+`shared/references/thesis-method.md`.
 
 McNiven's own diversification, "wonderful business" thresholds and sell rules are not publicly
 verifiable and are **not** attributed to him. See `shared/references/stockval.md`.
