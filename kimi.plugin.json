@@ -1,0 +1,20 @@
+{
+  "name": "financial-skills",
+  "version": "0.1.0",
+  "description": "Brendan Kowitz's financial-analysis skills: McNiven StockVal value investing (screen, evaluate, portfolio audit) with SEC EDGAR and Alpaca.",
+  "author": {
+    "name": "Brendan Kowitz",
+    "url": "https://github.com/brendankowitz"
+  },
+  "homepage": "https://github.com/brendankowitz/financial-skills",
+  "license": "MIT",
+  "skills": [
+    "./plugins/value-investing/skills/"
+  ],
+  "interface": {
+    "displayName": "financial-skills",
+    "shortDescription": "Value-investing skills: screen, evaluate, audit",
+    "developerName": "Brendan Kowitz",
+    "websiteURL": "https://github.com/brendankowitz/financial-skills"
+  }
+}
