@@ -13,14 +13,14 @@
   "communityBandRating": "REDUCE",
   "score": 49.3,
   "confidence": {
-    "value": 53.3,
+    "value": 45.4,
     "grade": "Low",
     "requiredDiscountForBuy": 0.4,
     "premiumForSell": 0.55,
     "components": {
       "dataCompleteness": 0.9625,
       "nroeStability": 0.2546,
-      "modelAgreement": 0.3143,
+      "modelAgreement": 0,
       "newsCertainty": 0.6
     },
     "meaning": "confidence in model inputs, not the probability that the rating is right"
@@ -81,10 +81,19 @@
     ]
   },
   "crossChecks": {
-    "ownerEarningsDcf": 38.38,
+    "ownerEarningsDcf": null,
     "dcfStartingGrowth": 0.074,
-    "fcfPerShare": 3.58,
-    "reverseDcfImpliedGrowth": 0.4608,
+    "fcfPerShare": -0.84,
+    "fcfPerShare3yMedian": 3.58,
+    "fcfBasis": {
+      "period": "fiscal year",
+      "periodEnd": "2025-12-31",
+      "operatingCashFlow": 3234000000,
+      "capex": 3422000000,
+      "shareBasedCompensation": null,
+      "ownerEarnings": -188000000
+    },
+    "reverseDcfImpliedGrowth": null,
     "multiplesValue": null
   },
   "subScores": [
@@ -327,6 +336,10 @@
   "warnings": [
     "seasoning not checked: 'accn' (accession of the first 10-K reporting the year) is missing for FY2021, FY2022, FY2023, FY2024, FY2025 - re-fetch with `valuekit edgar` or fill it from the filings",
     "no unusual-item adjustments supplied: NROE equals reported ROE",
+    "shareBasedCompensation missing: owner earnings are not reduced by share-based pay, which overstates them - re-fetch with `valuekit edgar` or fill it from the cash-flow statement",
+    "owner earnings a share (-0.84) are -0.2 times their 3-year median (3.58): the DCF starts from the latest twelve months, so check that nothing one-off (working capital, a tax or legal payment, a capex peak) drives them",
+    "the owner-earnings DCF starts from cash flows to 2025-12-31, and a newer 10-Q or 10-K is probably out by 2026-12-18: re-fetch, or add `interim` to a hand-filled file",
+    "owner earnings are not positive: the DCF gives no value and counts as 0 in the model agreement",
     "no price history supplied: volatility/drawdown omitted",
     "unusualItems is not available from XBRL: review the 10-K (or news) and set after-tax unusual gains (+) / losses (-) per year before trusting NROE.",
     "totalDebt excludes operating-lease liabilities."

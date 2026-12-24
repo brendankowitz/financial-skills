@@ -110,6 +110,19 @@ Both exist for the `investment-thesis` skill (`thesis-method.md`).
   `~/.cache/valuekit/edgar` for 12 hours (7 days for the ticker map).
 - Coverage is US filers (10-K) with us-gaap XBRL from about 2009. Foreign filers (20-F, IFRS) and ETFs
   are not supported, so use the web fallback for those.
+- **Share count.** `sharesOutstanding` is the count on the cover page of the newest filing, checked against
+  diluted weighted-average shares. Companies with several share classes (Comcast, UPS and Visa, for example) report the
+  cover count per class, which companyfacts leaves out, so the last count there can be more than ten years
+  old. The newest diluted figure is used instead when the cover count is missing, older than the latest
+  reported period, or below 80% of diluted shares (one class only). A cover count above 1.25 times diluted
+  shares is kept, since a split or share issue after the period explains it. With no current figure of either
+  kind the field is null. Every such case adds a note starting `sharesOutstanding:`, which `evaluate` and
+  `screen` repeat in their warnings: check it against the filing before relying on a per-share value.
+  `facts` applies the same rule and names the concept it used.
+- **Interim cash flow.** `interim` holds `cfo`, `capex` and `shareBasedCompensation` from the newest 10-Q:
+  `current` is the months since the latest fiscal year end, `prior` the same months a year earlier. It is
+  null when the 10-K is the newest filing. `evaluate` uses it for trailing-twelve-month owner earnings
+  (`scoring-and-rating.md`).
 - Each `years[]` entry carries `accn`: the accession number of the first 10-K that reported that fiscal
   year (the earliest-filed 10-K with that year's annual net income). The method-scope seasoning rule
   counts distinct `accn` values (`stockval.md`, "Method scope"). Files written before this field
@@ -138,7 +151,8 @@ Both exist for the `investment-thesis` skill (`thesis-method.md`).
 - `fetch` and `edgar` never read, write, rename or delete `*.amendments.json`.
 - **Manual fundamentals** (foreign filers, no SEC access, built from a 10-K or annual report): copy
   `shared/templates/fundamentals.example.json`, set top-level `"source": "manual"`, and keep per-figure
-  provenance in `<T>.amendments.json` or a `notes` list. `fetch` never overwrites or renames such a file:
+  provenance in `<T>.amendments.json` or a `notes` list. Fill `interim` from the newest 10-Q's cash-flow statement (its two
+  year-to-date columns), or leave it null. `fetch` never overwrites or renames such a file:
   the row is `kept-manual` (counts as ok). Delete it or pass `--replace-manual` to refetch.
 - **Units.** Any unit, but consistent within a file: shares and money in the same scale (both raw, or
   both millions). EDGAR output is raw USD and raw share counts. Amendments use the file's unit.

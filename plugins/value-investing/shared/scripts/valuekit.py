@@ -1136,12 +1136,16 @@ class K:
     RETAINED_EARNINGS, CASH, TOTAL_DEBT, LONG_TERM_DEBT = "retainedEarnings", "cash", "totalDebt", "longTermDebt"
     INTEREST_EXPENSE, CFO, CAPEX, RECEIVABLES, PPE = "interestExpense", "cfo", "capex", "receivables", "ppe"
     DEPRECIATION, SGA, SHARES_DILUTED = "depreciation", "sga", "sharesDiluted"
+    SHARE_BASED_COMP = "shareBasedCompensation"
 
     ALL = [
         REVENUE, GROSS_PROFIT, OPERATING_INCOME, NET_INCOME, UNUSUAL_ITEMS, DIVIDENDS_PAID, BUYBACKS, SHARE_ISSUANCE,
         TOTAL_ASSETS, CURRENT_ASSETS, CURRENT_LIABILITIES, TOTAL_LIABILITIES, EQUITY, RETAINED_EARNINGS, CASH, TOTAL_DEBT,
-        LONG_TERM_DEBT, INTEREST_EXPENSE, CFO, CAPEX, RECEIVABLES, PPE, DEPRECIATION, SGA, SHARES_DILUTED,
+        LONG_TERM_DEBT, INTEREST_EXPENSE, CFO, CAPEX, SHARE_BASED_COMP, RECEIVABLES, PPE, DEPRECIATION, SGA, SHARES_DILUTED,
     ]
+
+    # Cash-flow lines carried for the months since the latest fiscal year (`interim`).
+    INTERIM = [CFO, CAPEX, SHARE_BASED_COMP]
 
     # Fields whose absence lowers data-completeness confidence.
     CORE = [
@@ -1164,6 +1168,24 @@ class Year:
         self.v[k] = value
 
 
+class Interim:
+    """Cash-flow lines from the newest 10-Q: the months since the latest fiscal year end (current) and the same months a
+    year earlier (prior). Fiscal year + current - prior = trailing twelve months."""
+
+    def __init__(self, start=None, end=None):
+        self.start = start
+        self.end = end
+        self.current = {}
+        self.prior = {}
+
+    def to_json(self):
+        return {
+            "start": None if self.start is None else ymd(self.start), "end": ymd(self.end),
+            "current": {k: self.current.get(k) for k in K.INTERIM},
+            "prior": {k: self.prior.get(k) for k in K.INTERIM},
+        }
+
+
 class Fundamentals:
     def __init__(self):
         self.ticker = self.name = self.source = ""
@@ -1173,6 +1195,7 @@ class Fundamentals:
         self.is_financial = False
         self.shares_outstanding = None
         self.years = []  # ascending by fiscal year
+        self.interim = None  # Interim, or None when no 10-Q follows the latest fiscal year
         self.notes = []
         self.amendments = []  # applied amendments: {fy, field, from, to, source, date}
 
@@ -1228,6 +1251,7 @@ class Fundamentals:
                     f.notes.append("FY%s: %s value '%s' is not a number and was ignored - fix the input" % (yr.fy, k, node_str(jget(y, k))))
             f.years.append(yr)
         f.years.sort(key=lambda y: (y.end or MIN_DATE, y.fy))
+        f.interim = _load_interim(jget(n, "interim"), f.notes)
         return f
 
     def to_json(self):
@@ -1243,7 +1267,30 @@ class Fundamentals:
             "source": self.source, "fetchedAt": self.fetched_at,
             "notes": list(self.notes),
             "years": years,
+            "interim": None if self.interim is None else self.interim.to_json(),
         }
+
+
+def _load_interim(n, notes):
+    if not isinstance(n, dict):
+        return None
+
+    def date(key):
+        s = node_str(jget(n, key))
+        return None if s is None else try_parse_date(s, utc=True)
+
+    it = Interim(date("start"), date("end"))
+    if it.end is None:
+        notes.append("interim: no usable 'end' date - ignored")
+        return None
+    for name, part in (("current", it.current), ("prior", it.prior)):
+        o = n.get(name)
+        for k in K.INTERIM:
+            x = o.get(k) if isinstance(o, dict) else None
+            part[k] = j_num(x)
+            if unparseable(x):
+                notes.append("interim.%s.%s value '%s' is not a number and was ignored - fix the input" % (name, k, node_str(x)))
+    return it
 
 
 # --- <T>.amendments.json: hand-entered or researched per-year values, kept apart from the fetched fundamentals file (which
@@ -1618,6 +1665,62 @@ def shares_for_valuation(f):
     return f.years[-1][K.SHARES_DILUTED] if f.years else None
 
 
+SHARES_NOTE = "sharesOutstanding: "  # how every note about the share count starts, so screen can repeat it
+
+
+def share_count_warnings(f):
+    """What edgar noted about the share count; for a file without such a note (hand-filled, or fetched before valuekit
+    checked the count), a warning when the count is far from the latest year's diluted shares."""
+    noted = [x for x in f.notes if x is not None and x.startswith(SHARES_NOTE)]
+    if noted:
+        return noted
+    d = f.years[-1][K.SHARES_DILUTED] if f.years else None
+    if not is_pos(f.shares_outstanding) or not is_pos(d) or 2 / 3.0 <= f.shares_outstanding / d <= 1.5:
+        return []
+    return [SHARES_NOTE + "%s is %s times the latest fiscal year's diluted shares (%s). A split or share issue since then explains that; "
+            "otherwise the count is out of date or covers one share class, and every per-share value is wrong - check the latest filing or re-fetch"
+            % (f_num(f.shares_outstanding), f_fixed(f.shares_outstanding / d, 2), f_num(d))]
+
+
+# Where the owner-earnings DCF starts. value = cfo - |capex| - share-based pay (sbc, None when unknown).
+OwnerEarnings = namedtuple("OwnerEarnings", "period end cfo capex sbc value")
+TRAILING, FISCAL_YEAR = "trailing twelve months", "fiscal year"
+
+
+def owner_earnings(f, warnings):
+    """The latest twelve months of free cash flow less share-based pay: fiscal year + interim - the same months a year
+    earlier, or the latest fiscal year when there is no usable interim. None when cfo or capex is missing."""
+    ly, it = f.years[-1], f.interim
+
+    def fiscal(k):
+        v = ly[k]
+        return None if v is None else v if k == K.CFO else abs(v)
+
+    def trailing(k):
+        y, c, p = fiscal(k), it.current.get(k), it.prior.get(k)
+        if y is None or c is None or p is None:
+            return None
+        return y + c - p if k == K.CFO else y + abs(c) - abs(p)
+
+    period, end, cfo, capex, sbc = FISCAL_YEAR, ly.end, fiscal(K.CFO), fiscal(K.CAPEX), fiscal(K.SHARE_BASED_COMP)
+    if it is not None and ly.end is not None and 0 < total_days(it.end - ly.end) <= 300:
+        if trailing(K.CFO) is not None and trailing(K.CAPEX) is not None:
+            period, end, cfo, capex = TRAILING, it.end, trailing(K.CFO), trailing(K.CAPEX)
+            if trailing(K.SHARE_BASED_COMP) is not None:
+                sbc = trailing(K.SHARE_BASED_COMP)
+            elif sbc is not None:
+                warnings.append("interim shareBasedCompensation incomplete: the FY%s figure is deducted from trailing free cash flow" % ly.fy)
+        else:
+            warnings.append("interim cfo or capex incomplete: the owner-earnings DCF starts from FY%s" % ly.fy)
+    if cfo is None or capex is None:
+        warnings.append("owner-earnings DCF not computed: cfo or capex missing for the latest fiscal year")
+        return None
+    if sbc is None:
+        warnings.append("shareBasedCompensation missing: owner earnings are not reduced by share-based pay, which overstates them - "
+                        "re-fetch with `valuekit edgar` or fill it from the cash-flow statement")
+    return OwnerEarnings(period, end, cfo, capex, sbc, cfo - capex - (sbc or 0))
+
+
 SCOPE_MIN_YEARS = 3  # fiscal years with net income and equity, and own 10-K filings, that StockVal needs
 
 
@@ -1693,7 +1796,7 @@ def implied_return(e, apc, payout, price, gross_up):
 
 
 def dcf(fcf_ps, g0, rr, terminal=0.025):
-    """Owner-earnings DCF: FCF/share grows at g0, fading linearly to terminal growth over 10 years, discounted at rr."""
+    """Owner-earnings DCF: FCF/share (after share-based pay) grows at g0, fading linearly to terminal growth over 10 years, discounted at rr."""
     if fcf_ps <= 0 or rr <= terminal + 0.005:
         return None
     pv, cf = 0.0, fcf_ps
@@ -1965,6 +2068,7 @@ EDGAR_FLOW = {
     K.INTEREST_EXPENSE: ["InterestExpense", "InterestExpenseNonoperating", "InterestExpenseDebt"],
     K.CFO: ["NetCashProvidedByUsedInOperatingActivities", "NetCashProvidedByUsedInOperatingActivitiesContinuingOperations"],
     K.CAPEX: ["PaymentsToAcquirePropertyPlantAndEquipment", "PaymentsToAcquireProductiveAssets"],
+    K.SHARE_BASED_COMP: ["ShareBasedCompensation", "AllocatedShareBasedCompensationExpense"],
     K.DEPRECIATION: ["DepreciationDepletionAndAmortization", "DepreciationAndAmortization", "DepreciationAmortizationAndAccretionNet", "Depreciation"],
     K.SGA: ["SellingGeneralAndAdministrativeExpense"],
     K.SHARES_DILUTED: ["WeightedAverageNumberOfDilutedSharesOutstanding", "WeightedAverageNumberOfSharesOutstandingBasic"],
@@ -1989,6 +2093,56 @@ EDGAR_INSTANT = {
 }
 
 Fact = namedtuple("Fact", "start end val form filed accn")
+
+
+COVER_MIN_RATIO, COVER_MAX_RATIO = 0.8, 1.25  # cover count / diluted shares: outside this the two disagree
+
+
+def pick_share_count(cover, diluted, floor):
+    """Which share count to value on: the cover-page count, or diluted weighted-average shares when the cover count is
+    missing, out of date or far below them. Companies with several share classes report the cover count per class, and
+    companyfacts leaves out per-class values, so what is left can be years old or one class only.
+
+    cover is (value, as-of date) or None; diluted a fact with start, end, val, form and filed, or None; floor the oldest
+    date either may have (the latest fiscal year end). Returns ("cover" | "diluted" | None, note or None)."""
+    def old(end):
+        return floor is not None and total_days(floor - end) > 10
+
+    had = "" if cover is None else "%s as of %s" % (f_num(cover[0]), ymd(cover[1]))
+    if cover is not None and (old(cover[1]) or not cover[0] > 0):
+        cover = None
+    if diluted is not None and old(diluted.end):
+        diluted = None
+    if diluted is None:
+        if cover is not None:
+            return "cover", None
+        return None, (SHARES_NOTE + "no current share count in SEC companyfacts (%s) - left empty, and nothing per share can be computed. Take the "
+                      "count from the latest filing and record it as a sharesDiluted amendment for the latest fiscal year."
+                      % ("the last cover-page count is " + had if had else "no cover-page count, no diluted shares"))
+    used = "%s for %s to %s (%s filed %s)" % (f_num(diluted.val), ymd(diluted.start), ymd(diluted.end), diluted.form, ymd(diluted.filed))
+    if cover is None or total_days(diluted.end - cover[1]) > 10:
+        return "diluted", (SHARES_NOTE + ("the last cover-page count (%s) is older than the latest reported period" % had if had
+                                          else "there is no cover-page count for the company as a whole")
+                           + ", so diluted weighted-average shares are used instead: %s. Companies with several share classes report cover "
+                             "counts per class, which SEC companyfacts leaves out." % used)
+    ratio = cover[0] / diluted.val
+    if ratio < COVER_MIN_RATIO:
+        return "diluted", (SHARES_NOTE + "the cover-page count (%s) is only %s of diluted weighted-average shares, so it probably covers one share "
+                           "class: the diluted figure is used instead: %s. After a reverse split or a large buyback the cover count is the right one - "
+                           "check the filing." % (had, f_pct(ratio, 0), used))
+    if ratio > COVER_MAX_RATIO:
+        return "cover", (SHARES_NOTE + "the cover-page count (%s) is %s times diluted weighted-average shares (%s) and is kept: a split, share issue "
+                         "or conversion since then explains that, but check the filing." % (had, f_fixed(ratio, 1), used))
+    return "cover", None
+
+
+def latest_diluted(by_tag):
+    """The newest weighted-average share count: latest period end, then the earlier tag (diluted before basic), then the
+    shortest period (a quarter is more current than nine months), then the latest filing. by_tag: facts per tag, in order."""
+    xs = [(i, f) for i, facts in enumerate(by_tag) for f in facts if f.start is not None and f.val > 0]
+    if not xs:
+        return None
+    return min(xs, key=lambda x: (-x[1].end.toordinal(), x[0], total_days(x[1].end - x[1].start), -x[1].filed.toordinal()))[1]
 
 
 def cmd_edgar(a):
@@ -2098,6 +2252,7 @@ def _edgar_build(headers, ticker, cik, title, years):
             fy_ends.append(e)
         else:
             fy_ends[-1] = e
+    prior_end = fy_ends[-2] if len(fy_ends) > 1 else None  # the fiscal year before the latest one
     fy_ends = take_last(fy_ends, years)
     if not fy_ends:
         raise DotNetError("InvalidOperationException", "no annual 10-K net income facts found")
@@ -2191,7 +2346,40 @@ def _edgar_build(headers, ticker, cik, title, years):
         y[K.UNUSUAL_ITEMS] = None
         fund.years.append(y)
 
-    # Shares outstanding from the cover page (dei). Several classes on the same filing are summed.
+    def year_to_date(tag, after, end=None):
+        """The longest period of `tag` that starts right after fiscal year end `after` and is shorter than a year,
+        optionally ending on a given date."""
+        match = None
+        for fact in series(tag):
+            if (fact.start is None or abs(total_days(fact.start - after) - 1) > 10 or annual(fact)
+                    or (end is not None and abs(total_days(fact.end - end)) > 10)):
+                continue
+            if match is None or (fact.end, fact.filed) > (match.end, match.filed):
+                match = fact
+        return match
+
+    def interim():
+        """The cash-flow lines of the newest 10-Q after the latest fiscal year, with the same months a year earlier.
+        Each line uses the tag its fiscal-year figure came from, so the three parts are comparable."""
+        last_end = fy_ends[-1]
+        if prior_end is None or not 330 <= total_days(last_end - prior_end) <= 400:
+            return None  # a changed fiscal year: the months do not line up
+        it = None
+        for k in K.INTERIM:
+            tag = next((t for t in EDGAR_FLOW[k] if any(annual(x) and abs(total_days(x.end - last_end)) <= 10 for x in series(t))), None)
+            cur = None if tag is None else year_to_date(tag, last_end, None if it is None else it.end)
+            if it is None:
+                if cur is None:  # operating cash flow comes first: without it there is no interim
+                    return None
+                it = Interim(cur.start, cur.end)
+            pri = None if cur is None else year_to_date(tag, prior_end, _add_years(cur.end, -1))
+            it.current[k], it.prior[k] = None if cur is None else cur.val, None if pri is None else pri.val
+        return it
+
+    fund.interim = interim()
+
+    # Shares outstanding from the cover page (dei), checked against diluted shares. Several classes on the same filing are summed.
+    cover = None
     so = jget(jget(jget(jget(jget(facts, "facts"), "dei"), "EntityCommonStockSharesOutstanding"), "units"), "shares")
     if isinstance(so, list) and so:
         by_accn = {}
@@ -2208,8 +2396,13 @@ def _edgar_build(headers, ticker, cik, title, years):
             top_end = max(node_str(x["end"]) for x in group)
             s = total(coalesce(j_num(x.get("val")), 0) for x in group if node_str(x["end"]) == top_end)
             if latest is None or filed > latest[0]:
-                latest = (filed, s)
-        fund.shares_outstanding = latest[1]
+                latest = (filed, s, parse_date(top_end))
+        cover = (latest[1], latest[2])
+    diluted = latest_diluted([series(t, "shares") for t in EDGAR_FLOW[K.SHARES_DILUTED]])
+    choice, shares_note = pick_share_count(cover, diluted, fy_ends[-1])
+    fund.shares_outstanding = cover[0] if choice == "cover" else diluted.val if choice == "diluted" else None
+    if shares_note is not None:
+        fund.notes.append(shares_note)
 
     for what in sorted(fallbacks):
         fund.notes.append("fallback XBRL concept used: %s (FY%s) - check comparability, e.g. basic vs diluted shares or equity incl. non-controlling interest"
@@ -2425,7 +2618,8 @@ def _facts_from_edgar(a):
     else:
         notes.append("totalDebt: no debt concept is tagged - unknown, not zero.")
 
-    # Shares outstanding from the latest filing's cover page (dei); several classes on the same filing are summed.
+    # Shares outstanding from the latest filing's cover page (dei), checked against diluted shares as `edgar` does; several
+    # classes on the same filing are summed.
     cover = read(jget(jget(jget(facts, "facts"), "dei"), "EntityCommonStockSharesOutstanding"), "shares", "dei:EntityCommonStockSharesOutstanding", 0)
     latest_cover = None
     for f in cover:
@@ -2435,6 +2629,14 @@ def _facts_from_edgar(a):
         same_filing = [f for f in cover if f.accn == latest_cover.accn]
         end = max(f.end for f in same_filing)
         fig.shares = latest_cover._replace(end=end, val=total(f.val for f in same_filing if f.end == end))
+    diluted = latest_diluted([read(gaap.get(t), "shares", t, i) for i, t in enumerate(EDGAR_FLOW[K.SHARES_DILUTED])])
+    latest_year = fig.flows["netIncome"][0]
+    choice, shares_note = pick_share_count(None if fig.shares is None else (fig.shares.val, fig.shares.end), diluted,
+                                           None if latest_year is None else latest_year.end)
+    if choice != "cover":
+        fig.shares = diluted if choice == "diluted" else None
+    if shares_note is not None:
+        notes.append(shares_note)
 
     scope_reasons, scope_warning = [], None
     try:
@@ -2776,10 +2978,14 @@ def _upward_confirmed(ctx):
     return coalesce(j_bool(jget(ctx, "userConfirmedUpward"), "userConfirmedUpward"), False)
 
 
+CASH_FLOW_MAX_AGE_DAYS = 160  # a quarter plus a large filer's 10-K deadline (60 days) and some slack
+
+
 def evaluate_compute(f, ctx, price, rr, as_of):
     warnings, flags = [], []
     if f.amendments:
         warnings.append(amendments_warning(f))
+    warnings.extend(x for x in share_count_warnings(f) if x not in f.notes)  # the notes are listed below
 
     scope_reasons, scope_warning = method_scope(f)
     if scope_reasons:
@@ -2897,7 +3103,18 @@ def evaluate_compute(f, ctx, price, rr, as_of):
     # --- Cross-checks
     shares = shares_for_valuation(f)
     fcf3 = last([m.fcf for m in pm], 3)
-    fcf_ps = median(fcf3) / shares if fcf3 and is_pos(shares) else None
+    oe = owner_earnings(f, warnings)
+    fcf_ps = oe.value / shares if oe is not None and is_pos(shares) else None
+    # One year can be unusual (working capital, a tax or legal payment), so the 3-year median is shown beside it.
+    oe3 = last([m.fcf - abs(y[K.SHARE_BASED_COMP] or 0) if m.fcf is not None else None for m, y in zip(pm, f.years)], 3)
+    fcf_ps3 = median(oe3) / shares if len(oe3) == 3 and is_pos(shares) else None
+    if fcf_ps is not None and is_pos(fcf_ps3) and not 2 / 3.0 <= fcf_ps / fcf_ps3 <= 1.5:
+        warnings.append("owner earnings a share (%s) are %s times their 3-year median (%s): the DCF starts from the latest twelve months, so check that "
+                        "nothing one-off (working capital, a tax or legal payment, a capex peak) drives them"
+                        % (f_fixed(fcf_ps, 2), f_fixed(fcf_ps / fcf_ps3, 1), f_fixed(fcf_ps3, 2)))
+    if oe is not None and oe.end is not None and total_days(as_of - oe.end) > CASH_FLOW_MAX_AGE_DAYS:
+        warnings.append("the owner-earnings DCF starts from cash flows to %s, and a newer 10-Q or 10-K is probably out by %s: re-fetch, or add `interim` "
+                        "to a hand-filled file" % (ymd(oe.end), ymd(as_of)))
     sust_g = clamp(base_apc * (1 - med_payout), 0, 0.15)
     dcf_value = dcf(fcf_ps, sust_g, rr) if fcf_ps is not None else None
     implied_growth = None
@@ -2905,6 +3122,9 @@ def evaluate_compute(f, ctx, price, rr, as_of):
         implied_growth = bisect(lambda g: coalesce(dcf(fcf_ps, g, rr), NAN) - price, -0.5, 0.6)
     multiples = j_num(jget(jget(ctx, "crossChecks"), "multiplesValue"))
     models = [x for x in (primary_base, dcf_value, multiples) if is_pos(x)]
+    if fcf_ps is not None and fcf_ps <= 0 and not f.is_financial and models:
+        models.append(0.0)  # "worth nothing on its cash flow" is disagreement, not a missing model
+        warnings.append("owner earnings are not positive: the DCF gives no value and counts as 0 in the model agreement")
     agreement = clamp(1 - coalesce(cv(models), 1), 0, 1) if len(models) >= 2 else 0.5
     if len(models) < 2:
         warnings.append("fewer than two valuation models available: model agreement set to a neutral 0.5")
@@ -3133,7 +3353,11 @@ def evaluate_compute(f, ctx, price, rr, as_of):
             "rrSensitivity": sens,
         },
         "crossChecks": {
-            "ownerEarningsDcf": R(dcf_value, 2), "dcfStartingGrowth": R(sust_g), "fcfPerShare": R(fcf_ps, 2),
+            "ownerEarningsDcf": R(dcf_value, 2), "dcfStartingGrowth": R(sust_g), "fcfPerShare": R(fcf_ps, 2), "fcfPerShare3yMedian": R(fcf_ps3, 2),
+            "fcfBasis": None if oe is None else {
+                "period": oe.period, "periodEnd": None if oe.end is None else ymd(oe.end), "operatingCashFlow": oe.cfo, "capex": oe.capex,
+                "shareBasedCompensation": oe.sbc, "ownerEarnings": oe.value,
+            },
             "reverseDcfImpliedGrowth": R(implied_growth), "multiplesValue": multiples,
         },
         "subScores": [{"name": k, "weight": w, "score": R(s, 1), "evidence": ev} for k, w, s, ev in subs],
@@ -3272,6 +3496,7 @@ def _screen_one(f, price, rr, band, as_of):
     if f.amendments:
         row["amendments"] = amendments_json(f)
         warns.append(amendments_warning(f))
+    warns.extend(share_count_warnings(f))
     scope_reasons, scope_warning = method_scope(f)
     if scope_warning is not None:
         warns.append(scope_warning)

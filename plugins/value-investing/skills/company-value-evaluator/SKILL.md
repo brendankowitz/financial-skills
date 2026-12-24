@@ -171,7 +171,10 @@ adopted learning changes an input (for example a higher RR for a sector), apply 
      whenever the latest equity is negative or 10% of assets or less), the profitability and quality
      evidence and the value test are on ROIC, not NROE.
    - If base and DCF disagree by more than 2×, explain why (usually reinvestment assumptions or
-     capex cycles).
+     capex cycles). Read `crossChecks.fcfBasis` first: the DCF starts from the latest twelve months less
+     share-based pay, so compare `fcfPerShare` with `fcfPerShare3yMedian` before blaming the model.
+   - A warning that starts `sharesOutstanding:` affects every per-share value. Check the count against the
+     latest filing and say in the report which count was used.
    - Look at the RR sensitivity. If the rating would flip within RR ± 2 points, state that plainly.
    - If `rating` and `communityBandRating` differ, explain that the confidence-scaled discount is
      stricter than the ±15% band.
@@ -223,5 +226,6 @@ These are the fields that other skills and the user rely on:
   `payoutIncludesBuybacks: false` only if the user wants McNiven's dividends-only D, and explain the
   effect.
 - **Fiscal years.** A company whose year ends in June (such as Microsoft) has a lagging "latest FY".
-  Mention a newer 10-Q if it changes the picture.
+  The DCF already uses the newer 10-Q's cash flow (`interim`); NROE, equity and the gates do not. Mention
+  the 10-Q if it changes the picture.
 - **Do not anchor on analysts.** Analyst targets without a valuation count as noise, per McNiven.

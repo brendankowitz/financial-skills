@@ -149,6 +149,7 @@
     "figures are as reported in the cited filing (form, accn, filed): nothing is normalised, adjusted or forecast.",
     "cash-flow lines in a 10-Q are year-to-date, so their `quarter` figure is usually the first fiscal quarter: read `latestPeriod` for the newest.",
     "totalDebt: no debt concept is tagged - unknown, not zero.",
+    "sharesOutstanding: no current share count in SEC companyfacts (no cover-page count, no diluted shares) - left empty, and nothing per share can be computed. Take the count from the latest filing and record it as a sharesDiluted amendment for the latest fiscal year.",
     "older filings are paged outside the SEC's recent list and are not counted in `filings`."
   ],
   "disclaimer": "Descriptive facts from filings, not a valuation, rating or recommendation. Educational use only - not financial advice."

@@ -21,7 +21,7 @@
 
 **RR sensitivity (base APC):** RR {rr−2} → ${v} · RR {rr} → ${v} · RR {rr+2} → ${v}
 
-**Cross-checks:** owner-earnings DCF ${ownerEarningsDcf} (FCF/share ${fcfPerShare}, starting growth {dcfStartingGrowth}) · reverse DCF says the price implies {reverseDcfImpliedGrowth} FCF growth · {multiples value, if used} · model agreement {modelAgreement}
+**Cross-checks:** owner-earnings DCF ${ownerEarningsDcf} (owner earnings/share ${fcfPerShare}, {fcfBasis.period} to {fcfBasis.periodEnd}, after share-based pay; 3-year median ${fcfPerShare3yMedian}; starting growth {dcfStartingGrowth}) · reverse DCF says the price implies {reverseDcfImpliedGrowth} FCF growth · {multiples value, if used} · model agreement {modelAgreement}
 
 ## Sub-scores
 

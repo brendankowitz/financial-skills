@@ -1,0 +1,10 @@
+{
+ "cik": "0009999993",
+ "name": "FAKE SPLIT CORP (synthetic)",
+ "sic": "3570",
+ "sicDescription": "Computer & office equipment",
+ "tickers": [
+  "FAKEX"
+ ],
+ "fiscalYearEnd": "1231"
+}

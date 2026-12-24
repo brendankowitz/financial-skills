@@ -13,14 +13,14 @@
   "communityBandRating": "BUY",
   "score": 82.4,
   "confidence": {
-    "value": 71.7,
+    "value": 70.7,
     "grade": "Medium",
     "requiredDiscountForBuy": 0.3,
     "premiumForSell": 0.35,
     "components": {
       "dataCompleteness": 1,
       "nroeStability": 0.8543,
-      "modelAgreement": 0.412,
+      "modelAgreement": 0.3735,
       "newsCertainty": 0.6
     },
     "meaning": "confidence in model inputs, not the probability that the rating is right"
@@ -81,10 +81,19 @@
     ]
   },
   "crossChecks": {
-    "ownerEarningsDcf": 217.26,
+    "ownerEarningsDcf": 203.23,
     "dcfStartingGrowth": 0.15,
-    "fcfPerShare": 9.64,
-    "reverseDcfImpliedGrowth": 0.3368,
+    "fcfPerShare": 9.02,
+    "fcfPerShare3yMedian": 9.64,
+    "fcfBasis": {
+      "period": "fiscal year",
+      "periodEnd": "2026-06-30",
+      "operatingCashFlow": 182935000000,
+      "capex": 115948000000,
+      "shareBasedCompensation": null,
+      "ownerEarnings": 66987000000
+    },
+    "reverseDcfImpliedGrowth": 0.3552,
     "multiplesValue": null
   },
   "subScores": [
@@ -327,6 +336,8 @@
   "warnings": [
     "seasoning not checked: 'accn' (accession of the first 10-K reporting the year) is missing for FY2022, FY2023, FY2024, FY2025, FY2026 - re-fetch with `valuekit edgar` or fill it from the filings",
     "no unusual-item adjustments supplied: NROE equals reported ROE",
+    "shareBasedCompensation missing: owner earnings are not reduced by share-based pay, which overstates them - re-fetch with `valuekit edgar` or fill it from the cash-flow statement",
+    "the owner-earnings DCF starts from cash flows to 2026-06-30, and a newer 10-Q or 10-K is probably out by 2026-12-18: re-fetch, or add `interim` to a hand-filled file",
     "Beneish: neutral values substituted for: SGAI",
     "unusualItems is not available from XBRL: review the 10-K (or news) and set after-tax unusual gains (+) / losses (-) per year before trusting NROE.",
     "totalDebt excludes operating-lease liabilities."

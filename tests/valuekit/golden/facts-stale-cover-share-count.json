@@ -1,0 +1,158 @@
+{
+  "purpose": "description only - not a valuation",
+  "ticker": "FAKES",
+  "name": "FAKE STALE COVER CORP (synthetic)",
+  "cik": "0009999995",
+  "sic": 3570,
+  "sicDescription": "Computer & office equipment",
+  "fiscalYearEnd": "12-31",
+  "source": "SEC EDGAR companyfacts and submissions CIK0009999995",
+  "units": "USD as filed (whole dollars, not millions); shares in units",
+  "filings": null,
+  "figures": {
+    "revenue": {
+      "annual": {
+        "value": 1400000000,
+        "periodStart": "2025-01-01",
+        "periodEnd": "2025-12-31",
+        "form": "10-K",
+        "filed": "2026-02-15",
+        "accn": "0009999995-26-000001",
+        "concept": "RevenueFromContractWithCustomerExcludingAssessedTax"
+      },
+      "quarter": null,
+      "latestPeriod": {
+        "value": 1400000000,
+        "periodStart": "2025-01-01",
+        "periodEnd": "2025-12-31",
+        "form": "10-K",
+        "filed": "2026-02-15",
+        "accn": "0009999995-26-000001",
+        "concept": "RevenueFromContractWithCustomerExcludingAssessedTax"
+      }
+    },
+    "netIncome": {
+      "annual": {
+        "value": 280000000,
+        "periodStart": "2025-01-01",
+        "periodEnd": "2025-12-31",
+        "form": "10-K",
+        "filed": "2026-02-15",
+        "accn": "0009999995-26-000001",
+        "concept": "NetIncomeLoss"
+      },
+      "quarter": null,
+      "latestPeriod": {
+        "value": 225000000,
+        "periodStart": "2026-01-01",
+        "periodEnd": "2026-09-30",
+        "form": "10-Q",
+        "filed": "2026-10-28",
+        "accn": "0009999995-26-000003",
+        "concept": "NetIncomeLoss"
+      }
+    },
+    "operatingCashFlow": {
+      "annual": {
+        "value": 280000000,
+        "periodStart": "2025-01-01",
+        "periodEnd": "2025-12-31",
+        "form": "10-K",
+        "filed": "2026-02-15",
+        "accn": "0009999995-26-000001",
+        "concept": "NetCashProvidedByUsedInOperatingActivities"
+      },
+      "quarter": null,
+      "latestPeriod": {
+        "value": 150000000,
+        "periodStart": "2026-01-01",
+        "periodEnd": "2026-09-30",
+        "form": "10-Q",
+        "filed": "2026-10-28",
+        "accn": "0009999995-26-000003",
+        "concept": "NetCashProvidedByUsedInOperatingActivities"
+      }
+    },
+    "capex": {
+      "annual": {
+        "value": 50000000,
+        "periodStart": "2025-01-01",
+        "periodEnd": "2025-12-31",
+        "form": "10-K",
+        "filed": "2026-02-15",
+        "accn": "0009999995-26-000001",
+        "concept": "PaymentsToAcquirePropertyPlantAndEquipment"
+      },
+      "quarter": null,
+      "latestPeriod": {
+        "value": 45000000,
+        "periodStart": "2026-01-01",
+        "periodEnd": "2026-09-30",
+        "form": "10-Q",
+        "filed": "2026-10-28",
+        "accn": "0009999995-26-000003",
+        "concept": "PaymentsToAcquirePropertyPlantAndEquipment"
+      }
+    },
+    "cash": {
+      "value": 300000000,
+      "periodStart": null,
+      "periodEnd": "2025-12-31",
+      "form": "10-K",
+      "filed": "2026-02-15",
+      "accn": "0009999995-26-000001",
+      "concept": "CashAndCashEquivalentsAtCarryingValue"
+    },
+    "totalDebt": {
+      "value": 200000000,
+      "periodStart": null,
+      "periodEnd": "2025-12-31",
+      "form": "10-K",
+      "filed": "2026-02-15",
+      "accn": "0009999995-26-000001",
+      "concept": "derived: LongTermDebtNoncurrent"
+    },
+    "equity": {
+      "value": 1400000000,
+      "periodStart": null,
+      "periodEnd": "2025-12-31",
+      "form": "10-K",
+      "filed": "2026-02-15",
+      "accn": "0009999995-26-000001",
+      "concept": "StockholdersEquity"
+    },
+    "sharesOutstanding": {
+      "value": 100000000,
+      "periodStart": "2026-07-01",
+      "periodEnd": "2026-09-30",
+      "form": "10-Q",
+      "filed": "2026-10-28",
+      "accn": "0009999995-26-000003",
+      "concept": "WeightedAverageNumberOfDilutedSharesOutstanding"
+    }
+  },
+  "revenueGrowth": {
+    "annualYoY": {
+      "value": 0.0769,
+      "periodEnd": "2025-12-31",
+      "priorPeriodEnd": "2024-12-31"
+    },
+    "quarterYoY": null
+  },
+  "cashRunway": null,
+  "cashRunwayNote": "not applicable: operating cash flow minus capex is not negative in the latest reported period",
+  "methodScope": {
+    "status": "in-method",
+    "reasons": [],
+    "warning": null,
+    "next": "inside StockVal's scope: use `valuekit screen` / `valuekit evaluate`. A thesis is not a substitute for a failed value gate."
+  },
+  "notes": [
+    "figures are as reported in the cited filing (form, accn, filed): nothing is normalised, adjusted or forecast.",
+    "cash-flow lines in a 10-Q are year-to-date, so their `quarter` figure is usually the first fiscal quarter: read `latestPeriod` for the newest.",
+    "totalDebt excludes operating-lease liabilities.",
+    "sharesOutstanding: the last cover-page count (15000000 as of 2010-10-27) is older than the latest reported period, so diluted weighted-average shares are used instead: 100000000 for 2026-07-01 to 2026-09-30 (10-Q filed 2026-10-28). Companies with several share classes report cover counts per class, which SEC companyfacts leaves out.",
+    "the SEC submissions index lists no filings: filing history not available."
+  ],
+  "disclaimer": "Descriptive facts from filings, not a valuation, rating or recommendation. Educational use only - not financial advice."
+}

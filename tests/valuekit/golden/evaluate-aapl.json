@@ -13,14 +13,14 @@
   "communityBandRating": "REDUCE",
   "score": 62,
   "confidence": {
-    "value": 78.4,
+    "value": 82.2,
     "grade": "High",
     "requiredDiscountForBuy": 0.2,
     "premiumForSell": 0.25,
     "components": {
       "dataCompleteness": 0.9625,
       "nroeStability": 0.9155,
-      "modelAgreement": 0.6594,
+      "modelAgreement": 0.8118,
       "newsCertainty": 0.6
     },
     "meaning": "confidence in model inputs, not the probability that the rating is right"
@@ -81,10 +81,19 @@
     ]
   },
   "crossChecks": {
-    "ownerEarningsDcf": 123.55,
+    "ownerEarningsDcf": 154.49,
     "dcfStartingGrowth": 0.0715,
-    "fcfPerShare": 7.49,
-    "reverseDcfImpliedGrowth": 0.3261,
+    "fcfPerShare": 9.36,
+    "fcfPerShare3yMedian": 7.49,
+    "fcfBasis": {
+      "period": "fiscal year",
+      "periodEnd": "2026-09-26",
+      "operatingCashFlow": 145097000000,
+      "capex": 9041000000,
+      "shareBasedCompensation": null,
+      "ownerEarnings": 136056000000
+    },
+    "reverseDcfImpliedGrowth": 0.2656,
     "multiplesValue": null
   },
   "subScores": [
@@ -329,6 +338,7 @@
     "seasoning not checked: 'accn' (accession of the first 10-K reporting the year) is missing for FY2022, FY2023, FY2024, FY2025, FY2026 - re-fetch with `valuekit edgar` or fill it from the filings",
     "no unusual-item adjustments supplied: NROE equals reported ROE",
     "median NROE 171% is inflated by a shrunken equity base (buybacks/intangibles): StockVal likely overstates value; weigh the cross-checks",
+    "shareBasedCompensation missing: owner earnings are not reduced by share-based pay, which overstates them - re-fetch with `valuekit edgar` or fill it from the cash-flow statement",
     "no price history supplied: volatility/drawdown omitted",
     "unusualItems is not available from XBRL: review the 10-K (or news) and set after-tax unusual gains (+) / losses (-) per year before trusting NROE.",
     "totalDebt excludes operating-lease liabilities."

@@ -485,14 +485,18 @@ static class K
         CurrentLiabilities = "currentLiabilities", TotalLiabilities = "totalLiabilities", Equity = "equity",
         RetainedEarnings = "retainedEarnings", Cash = "cash", TotalDebt = "totalDebt", LongTermDebt = "longTermDebt",
         InterestExpense = "interestExpense", Cfo = "cfo", Capex = "capex", Receivables = "receivables", Ppe = "ppe",
-        Depreciation = "depreciation", Sga = "sga", SharesDiluted = "sharesDiluted";
+        Depreciation = "depreciation", Sga = "sga", SharesDiluted = "sharesDiluted",
+        ShareBasedComp = "shareBasedCompensation";
 
     public static readonly string[] All =
     [
         Revenue, GrossProfit, OperatingIncome, NetIncome, UnusualItems, DividendsPaid, Buybacks, ShareIssuance,
         TotalAssets, CurrentAssets, CurrentLiabilities, TotalLiabilities, Equity, RetainedEarnings, Cash, TotalDebt,
-        LongTermDebt, InterestExpense, Cfo, Capex, Receivables, Ppe, Depreciation, Sga, SharesDiluted,
+        LongTermDebt, InterestExpense, Cfo, Capex, ShareBasedComp, Receivables, Ppe, Depreciation, Sga, SharesDiluted,
     ];
+
+    // Cash-flow lines carried for the months since the latest fiscal year (`interim`).
+    public static readonly string[] InterimKeys = [Cfo, Capex, ShareBasedComp];
 
     // Fields whose absence lowers data-completeness confidence.
     public static readonly string[] Core =
@@ -511,6 +515,37 @@ sealed class Year
     public double? this[string k] { get => V.TryGetValue(k, out var v) ? v : null; set => V[k] = value; }
 }
 
+/// <summary>Cash-flow lines from the newest 10-Q: the months since the latest fiscal year end (Current) and the same months a
+/// year earlier (Prior). Fiscal year + current - prior = trailing twelve months.</summary>
+sealed class Interim
+{
+    public DateTime? Start;
+    public DateTime End;
+    public readonly Dictionary<string, double?> Current = new(), Prior = new();
+
+    public static Interim? Load(JsonNode? node, List<string> notes)
+    {
+        if (node is not JsonObject n) return null;
+        DateTime? Date(string key) => DateTime.TryParse(n[key]?.ToString(), CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal, out var d) ? d : null;
+        if (Date("end") is not { } end) { notes.Add("interim: no usable 'end' date - ignored"); return null; }
+        var it = new Interim { Start = Date("start"), End = end };
+        foreach (var (name, part) in new[] { ("current", it.Current), ("prior", it.Prior) })
+            foreach (var k in K.InterimKeys)
+            {
+                var x = (n[name] as JsonObject)?[k];
+                part[k] = J.Num(x);
+                if (J.Unparseable(x)) notes.Add($"interim.{name}.{k} value '{x}' is not a number and was ignored - fix the input");
+            }
+        return it;
+    }
+
+    public JsonObject ToJson()
+    {
+        static JsonObject Part(Dictionary<string, double?> part) => new(K.InterimKeys.Select(k => KeyValuePair.Create(k, (JsonNode?)part.GetValueOrDefault(k))));
+        return new JsonObject { ["start"] = Start?.ToString("yyyy-MM-dd"), ["end"] = End.ToString("yyyy-MM-dd"), ["current"] = Part(Current), ["prior"] = Part(Prior) };
+    }
+}
+
 sealed class Fundamentals
 {
     public string Ticker = "", Name = "", Currency = "USD", Source = "";
@@ -519,6 +554,7 @@ sealed class Fundamentals
     public bool IsFinancial;
     public double? SharesOutstanding;
     public List<Year> Years = []; // ascending by fiscal year
+    public Interim? Interim; // null when no 10-Q follows the latest fiscal year
     public List<string> Notes = [];
     public List<JsonObject> Amendments = []; // applied amendments: {fy, field, from, to, source, date}
     public bool IsManual => string.Equals(Source, "manual", StringComparison.OrdinalIgnoreCase);
@@ -559,6 +595,7 @@ sealed class Fundamentals
             f.Years.Add(yr);
         }
         f.Years = f.Years.OrderBy(y => y.End ?? DateTime.MinValue).ThenBy(y => y.Fy).ToList();
+        f.Interim = Interim.Load(n["interim"], f.Notes);
         return f;
     }
 
@@ -583,6 +620,7 @@ sealed class Fundamentals
             foreach (var k in K.All) o[k] = y[k];
             return (JsonNode?)o;
         }).ToArray()),
+        ["interim"] = Interim?.ToJson(),
     };
 }
 
@@ -837,6 +875,9 @@ sealed record YearMetrics(
     string Fy, double? Nroe, double? Payout, double? EquityPerShare, double? Roic, double? DebtToEquity,
     double? InterestCover, double? Fcf, double? GrossMargin, double? OperatingMargin, double? NormalisedEarnings);
 
+/// <summary>Where the owner-earnings DCF starts. Value = cfo - |capex| - share-based pay (Sbc, null when unknown).</summary>
+sealed record OwnerEarnings(string Period, DateTime? End, double Cfo, double Capex, double? Sbc, double Value);
+
 static class Analytics
 {
     public const int ReviewYears = 5; // McNiven's recommended review period.
@@ -873,6 +914,53 @@ static class Analytics
     public static List<double> Last(IEnumerable<double?> xs, int n) => xs.Where(x => x.HasValue).Select(x => x!.Value).TakeLast(n).ToList();
 
     public static double? SharesForValuation(Fundamentals f) => f.SharesOutstanding is > 0 ? f.SharesOutstanding : f.Years.LastOrDefault()?[K.SharesDiluted];
+
+    public const string SharesNote = "sharesOutstanding: "; // how every note about the share count starts, so screen can repeat it
+
+    // What edgar noted about the share count; for a file without such a note (hand-filled, or fetched before valuekit
+    // checked the count), a warning when the count is far from the latest year's diluted shares.
+    public static List<string> ShareCountWarnings(Fundamentals f)
+    {
+        var noted = f.Notes.Where(x => x.StartsWith(SharesNote, StringComparison.Ordinal)).ToList();
+        if (noted.Count > 0) return noted;
+        if (f.SharesOutstanding is not > 0 || f.Years.LastOrDefault()?[K.SharesDiluted] is not { } d || d <= 0
+            || f.SharesOutstanding.Value / d is >= 2 / 3.0 and <= 1.5) return [];
+        return [$"{SharesNote}{f.SharesOutstanding} is {f.SharesOutstanding / d:F2} times the latest fiscal year's diluted shares ({d}). A split or share issue since then explains that; "
+              + "otherwise the count is out of date or covers one share class, and every per-share value is wrong - check the latest filing or re-fetch"];
+    }
+
+    public const string Trailing = "trailing twelve months", FiscalYear = "fiscal year";
+
+    // The latest twelve months of free cash flow less share-based pay: fiscal year + interim - the same months a year
+    // earlier, or the latest fiscal year when there is no usable interim. Null when cfo or capex is missing.
+    public static OwnerEarnings? LatestOwnerEarnings(Fundamentals f, List<string> warnings)
+    {
+        var ly = f.Years[^1];
+        double? Fiscal(string k) => ly[k] is { } v ? (k == K.Cfo ? v : Math.Abs(v)) : null;
+        double? Ttm(string k) => Fiscal(k) is { } y && f.Interim!.Current.GetValueOrDefault(k) is { } c && f.Interim.Prior.GetValueOrDefault(k) is { } p
+            ? (k == K.Cfo ? y + c - p : y + Math.Abs(c) - Math.Abs(p)) : null;
+
+        var (period, end, cfo, capex, sbc) = (FiscalYear, ly.End, Fiscal(K.Cfo), Fiscal(K.Capex), Fiscal(K.ShareBasedComp));
+        if (f.Interim is { } it && ly.End is { } lyEnd && (it.End - lyEnd).TotalDays is > 0 and <= 300)
+        {
+            if (Ttm(K.Cfo) is { } tc && Ttm(K.Capex) is { } tx)
+            {
+                (period, end, cfo, capex) = (Trailing, it.End, tc, tx);
+                if (Ttm(K.ShareBasedComp) is { } ts) sbc = ts;
+                else if (sbc is not null) warnings.Add($"interim shareBasedCompensation incomplete: the FY{ly.Fy} figure is deducted from trailing free cash flow");
+            }
+            else warnings.Add($"interim cfo or capex incomplete: the owner-earnings DCF starts from FY{ly.Fy}");
+        }
+        if (cfo is null || capex is null)
+        {
+            warnings.Add("owner-earnings DCF not computed: cfo or capex missing for the latest fiscal year");
+            return null;
+        }
+        if (sbc is null)
+            warnings.Add("shareBasedCompensation missing: owner earnings are not reduced by share-based pay, which overstates them - "
+                       + "re-fetch with `valuekit edgar` or fill it from the cash-flow statement");
+        return new OwnerEarnings(period, end, cfo.Value, capex.Value, sbc, cfo.Value - capex.Value - (sbc ?? 0));
+    }
 
     public const int ScopeMinYears = 3; // fiscal years with net income and equity, and own 10-K filings, that StockVal needs
 
@@ -933,7 +1021,7 @@ static class Analytics
         return (Stat.Bisect(F, 0.005, 1.0), null);
     }
 
-    // Owner-earnings DCF: FCF/share grows at g0, fading linearly to terminal growth over 10 years, discounted at rr.
+    // Owner-earnings DCF: FCF/share (after share-based pay) grows at g0, fading linearly to terminal growth over 10 years, discounted at rr.
     public static double? Dcf(double fcfPerShare, double g0, double rr, double terminal = 0.025)
     {
         if (fcfPerShare <= 0 || rr <= terminal + 0.005) return null;
@@ -1159,6 +1247,7 @@ static class Edgar
         [K.InterestExpense] = ["InterestExpense", "InterestExpenseNonoperating", "InterestExpenseDebt"],
         [K.Cfo] = ["NetCashProvidedByUsedInOperatingActivities", "NetCashProvidedByUsedInOperatingActivitiesContinuingOperations"],
         [K.Capex] = ["PaymentsToAcquirePropertyPlantAndEquipment", "PaymentsToAcquireProductiveAssets"],
+        [K.ShareBasedComp] = ["ShareBasedCompensation", "AllocatedShareBasedCompensationExpense"],
         [K.Depreciation] = ["DepreciationDepletionAndAmortization", "DepreciationAndAmortization", "DepreciationAmortizationAndAccretionNet", "Depreciation"],
         [K.Sga] = ["SellingGeneralAndAdministrativeExpense"],
         [K.SharesDiluted] = ["WeightedAverageNumberOfDilutedSharesOutstanding", "WeightedAverageNumberOfSharesOutstandingBasic"],
@@ -1183,7 +1272,47 @@ static class Edgar
         ["shortTerm"] = ["ShortTermBorrowings", "CommercialPaper"],
     };
 
-    sealed record Fact(DateTime? Start, DateTime End, double Val, string Form, DateTime Filed, string? Accn);
+    public sealed record Fact(DateTime? Start, DateTime End, double Val, string Form, DateTime Filed, string? Accn, string? Tag = null);
+
+    const double CoverMinRatio = 0.8, CoverMaxRatio = 1.25; // cover count / diluted shares: outside this the two disagree
+
+    public enum ShareSource { None, Cover, Diluted }
+
+    /// <summary>Which share count to value on: the cover-page count, or diluted weighted-average shares when the cover count is
+    /// missing, out of date or far below them. Companies with several share classes report the cover count per class, and
+    /// companyfacts leaves out per-class values, so what is left can be years old or one class only.
+    /// Floor is the oldest date either may have (the latest fiscal year end).</summary>
+    public static (ShareSource source, string? note) PickShareCount((double val, DateTime end)? cover, Fact? diluted, DateTime? floor)
+    {
+        bool Old(DateTime end) => floor is { } fl && (fl - end).TotalDays > 10;
+        var had = cover is { } h ? $"{h.val} as of {h.end:yyyy-MM-dd}" : "";
+        if (cover is { } c0 && (Old(c0.end) || c0.val <= 0)) cover = null;
+        if (diluted is not null && Old(diluted.End)) diluted = null;
+        if (diluted is null)
+            return cover is not null ? (ShareSource.Cover, null)
+                : (ShareSource.None, $"{Analytics.SharesNote}no current share count in SEC companyfacts ({(had.Length > 0 ? "the last cover-page count is " + had : "no cover-page count, no diluted shares")}) - left empty, and nothing per share can be computed. Take the "
+                                   + "count from the latest filing and record it as a sharesDiluted amendment for the latest fiscal year.");
+        var used = $"{diluted.Val} for {diluted.Start:yyyy-MM-dd} to {diluted.End:yyyy-MM-dd} ({diluted.Form} filed {diluted.Filed:yyyy-MM-dd})";
+        if (cover is not { } c || (diluted.End - c.end).TotalDays > 10)
+            return (ShareSource.Diluted, Analytics.SharesNote
+                + (had.Length > 0 ? $"the last cover-page count ({had}) is older than the latest reported period" : "there is no cover-page count for the company as a whole")
+                + $", so diluted weighted-average shares are used instead: {used}. Companies with several share classes report cover counts per class, which SEC companyfacts leaves out.");
+        var ratio = c.val / diluted.Val;
+        if (ratio < CoverMinRatio)
+            return (ShareSource.Diluted, $"{Analytics.SharesNote}the cover-page count ({had}) is only {ratio:P0} of diluted weighted-average shares, so it probably covers one share "
+                + $"class: the diluted figure is used instead: {used}. After a reverse split or a large buyback the cover count is the right one - check the filing.");
+        if (ratio > CoverMaxRatio)
+            return (ShareSource.Cover, $"{Analytics.SharesNote}the cover-page count ({had}) is {ratio:F1} times diluted weighted-average shares ({used}) and is kept: a split, share issue "
+                + "or conversion since then explains that, but check the filing.");
+        return (ShareSource.Cover, null);
+    }
+
+    /// <summary>The newest weighted-average share count: latest period end, then the earlier tag (diluted before basic), then the
+    /// shortest period (a quarter is more current than nine months), then the latest filing. byTag: facts per tag, in order.</summary>
+    public static Fact? LatestDiluted(IEnumerable<IEnumerable<Fact>> byTag) => byTag
+        .SelectMany((facts, i) => facts.Where(f => f.Start is not null && f.Val > 0).Select(f => (i, f)))
+        .OrderByDescending(x => x.f.End).ThenBy(x => x.i).ThenBy(x => x.f.End - x.f.Start!.Value).ThenByDescending(x => x.f.Filed)
+        .Select(x => x.f).FirstOrDefault();
 
     public static async Task Run(Args a)
     {
@@ -1297,6 +1426,7 @@ static class Edgar
         // Ends less than ~300 days after the previous fiscal-year end belong to that year (52/53-week years drift by days; FY changes give short years).
         var fyEnds = new List<DateTime>();
         foreach (var e in ends) if (fyEnds.Count == 0 || (e - fyEnds[^1]).TotalDays > 300) fyEnds.Add(e); else fyEnds[^1] = e;
+        DateTime? priorEnd = fyEnds.Count > 1 ? fyEnds[^2] : null; // the fiscal year before the latest one
         fyEnds = fyEnds.TakeLast(years).ToList();
         if (fyEnds.Count == 0) throw new InvalidOperationException("no annual 10-K net income facts found");
 
@@ -1361,14 +1491,48 @@ static class Edgar
             fund.Years.Add(y);
         }
 
-        // Shares outstanding from the cover page (dei). Several classes on the same filing are summed.
+        // The longest period of `tag` that starts right after fiscal year end `after` and is shorter than a year,
+        // optionally ending on a given date.
+        Fact? YearToDate(string tag, DateTime after, DateTime? end = null) => Series(tag)
+            .Where(f => f.Start is { } s && Math.Abs((s - after).TotalDays - 1) <= 10 && !Annual(f) && (end is not { } e || Math.Abs((f.End - e).TotalDays) <= 10))
+            .OrderByDescending(f => f.End).ThenByDescending(f => f.Filed).FirstOrDefault();
+
+        // The cash-flow lines of the newest 10-Q after the latest fiscal year, with the same months a year earlier. Each
+        // line uses the tag its fiscal-year figure came from, so the three parts are comparable.
+        Interim? BuildInterim()
+        {
+            var lastEnd = fyEnds[^1];
+            if (priorEnd is not { } prevEnd || (lastEnd - prevEnd).TotalDays is < 330 or > 400) return null; // a changed fiscal year: the months do not line up
+            Interim? it = null;
+            foreach (var k in K.InterimKeys)
+            {
+                var tag = Flow[k].FirstOrDefault(t => Series(t).Any(x => Annual(x) && Math.Abs((x.End - lastEnd).TotalDays) <= 10));
+                var cur = tag is null ? null : YearToDate(tag, lastEnd, it?.End);
+                if (it is null)
+                {
+                    if (cur is null) return null; // operating cash flow comes first: without it there is no interim
+                    it = new Interim { Start = cur.Start, End = cur.End };
+                }
+                it.Current[k] = cur?.Val;
+                it.Prior[k] = cur is null ? null : YearToDate(tag!, prevEnd, cur.End.AddYears(-1))?.Val;
+            }
+            return it;
+        }
+        fund.Interim = BuildInterim();
+
+        // Shares outstanding from the cover page (dei), checked against diluted shares. Several classes on the same filing are summed.
+        (double val, DateTime end)? cover = null;
         if (facts?["facts"]?["dei"]?["EntityCommonStockSharesOutstanding"]?["units"]?["shares"] is JsonArray so && so.Count > 0)
         {
             var latest = so.Where(x => x is not null).GroupBy(x => x!["accn"]!.ToString())
-                .Select(g => (filed: g.Max(x => x!["filed"]!.ToString()), sum: g.GroupBy(x => x!["end"]!.ToString()).OrderByDescending(e => e.Key).First().Sum(x => J.Num(x!["val"]) ?? 0)))
+                .Select(g => (filed: g.Max(x => x!["filed"]!.ToString()), top: g.GroupBy(x => x!["end"]!.ToString()).OrderByDescending(e => e.Key).First()))
                 .OrderByDescending(x => x.filed).First();
-            fund.SharesOutstanding = latest.sum;
+            cover = (latest.top.Sum(x => J.Num(x!["val"]) ?? 0), DateTime.Parse(latest.top.Key, CultureInfo.InvariantCulture));
         }
+        var diluted = LatestDiluted(Flow[K.SharesDiluted].Select(t => Series(t, "shares")));
+        var (shareSource, sharesNote) = PickShareCount(cover, diluted, fyEnds[^1]);
+        fund.SharesOutstanding = shareSource switch { ShareSource.Cover => cover!.Value.val, ShareSource.Diluted => diluted!.Val, _ => null };
+        if (sharesNote is not null) fund.Notes.Add(sharesNote);
 
         foreach (var (what, fys) in fallbacks)
             fund.Notes.Add($"fallback XBRL concept used: {what} (FY{string.Join(", FY", fys)}) - check comparability, e.g. basic vs diluted shares or equity incl. non-controlling interest");
@@ -1532,7 +1696,8 @@ static class Facts
         }
         else notes.Add("totalDebt: no debt concept is tagged - unknown, not zero.");
 
-        // Shares outstanding from the latest filing's cover page (dei); several classes on the same filing are summed.
+        // Shares outstanding from the latest filing's cover page (dei), checked against diluted shares as `edgar` does; several
+        // classes on the same filing are summed.
         var cover = Read(facts?["facts"]?["dei"]?["EntityCommonStockSharesOutstanding"], "shares", "dei:EntityCommonStockSharesOutstanding", 0);
         if (Best(cover.Select(f => f with { End = f.Filed!.Value }), _ => true) is { } latestCover)
         {
@@ -1540,6 +1705,12 @@ static class Facts
             var end = sameFiling.Max(f => f.End);
             fig.Shares = latestCover with { End = end, Val = sameFiling.Where(f => f.End == end).Sum(f => f.Val) };
         }
+        var diluted = Edgar.LatestDiluted(Edgar.Flow[K.SharesDiluted].Select(t => Read(gaap[t], "shares", t, 0)
+            .Select(f => new Edgar.Fact(f.Start, f.End, f.Val, f.Form ?? "", f.Filed!.Value, f.Accn, t))));
+        var (shareSource, sharesNote) = Edgar.PickShareCount(fig.Shares is { } fs ? (fs.Val, fs.End) : null, diluted, fig.Flows["netIncome"].annual?.End);
+        if (shareSource != Edgar.ShareSource.Cover)
+            fig.Shares = shareSource == Edgar.ShareSource.Diluted ? new Fact(diluted!.Tag, 0, diluted.Start, diluted.End, diluted.Val, diluted.Form, diluted.Filed, diluted.Accn) : null;
+        if (sharesNote is not null) notes.Add(sharesNote);
 
         var (scopeReasons, scopeWarning) = (new List<string>(), (string?)null);
         try { (scopeReasons, scopeWarning) = Analytics.MethodScope(await Edgar.Build(http, ticker, ct.cik, ct.title, 10)); }
@@ -1850,11 +2021,14 @@ static class Evaluate
     // when the user has confirmed them; adjustments that lower it (thesis-sourced or not) always apply.
     static bool UpwardConfirmed(JsonNode ctx) => J.Bool(ctx["userConfirmedUpward"], "userConfirmedUpward") ?? false;
 
+    const int CashFlowMaxAgeDays = 160; // a quarter plus a large filer's 10-K deadline (60 days) and some slack
+
     public static JsonObject Compute(Fundamentals f, JsonNode ctx, double price, double rr, DateTime asOf)
     {
         var warnings = new List<string>();
         var flags = new List<string>();
         if (f.Amendments.Count > 0) warnings.Add(Amendments.Warning(f));
+        warnings.AddRange(Analytics.ShareCountWarnings(f).Except(f.Notes)); // the notes are listed below
 
         var (scopeReasons, scopeWarning) = Analytics.MethodScope(f);
         if (scopeReasons.Count > 0)
@@ -1953,12 +2127,26 @@ static class Evaluate
         // --- Cross-checks
         var shares = Analytics.SharesForValuation(f);
         var fcf3 = Analytics.Last(pm.Select(m => m.Fcf), 3);
-        double? fcfPs = fcf3.Count > 0 && shares is > 0 ? Stat.Median(fcf3) / shares : null;
+        var oe = Analytics.LatestOwnerEarnings(f, warnings);
+        double? fcfPs = oe is not null && shares is > 0 ? oe.Value / shares : null;
+        // One year can be unusual (working capital, a tax or legal payment), so the 3-year median is shown beside it.
+        var oe3 = Analytics.Last(pm.Zip(f.Years, (m, y) => m.Fcf - Math.Abs(y[K.ShareBasedComp] ?? 0)), 3);
+        double? fcfPs3 = oe3.Count == 3 && shares is > 0 ? Stat.Median(oe3) / shares : null;
+        if (fcfPs is not null && fcfPs3 is > 0 && fcfPs / fcfPs3 is not (>= 2 / 3.0 and <= 1.5))
+            warnings.Add($"owner earnings a share ({fcfPs:F2}) are {fcfPs / fcfPs3:F1} times their 3-year median ({fcfPs3:F2}): the DCF starts from the latest twelve months, so check that "
+                       + "nothing one-off (working capital, a tax or legal payment, a capex peak) drives them");
+        if (oe?.End is { } oeEnd && (asOf - oeEnd).TotalDays > CashFlowMaxAgeDays)
+            warnings.Add($"the owner-earnings DCF starts from cash flows to {oeEnd:yyyy-MM-dd}, and a newer 10-Q or 10-K is probably out by {asOf:yyyy-MM-dd}: re-fetch, or add `interim` to a hand-filled file");
         var sustG = Stat.Clamp(baseApc * (1 - medPayout), 0, 0.15);
         double? dcf = fcfPs is { } fp ? Analytics.Dcf(fp, sustG, rr) : null;
         double? impliedGrowth = fcfPs is { } fp2 && fp2 > 0 ? Stat.Bisect(g => (Analytics.Dcf(fp2, g, rr) ?? double.NaN) - price, -0.5, 0.6) : null;
         var multiples = J.Num(ctx["crossChecks"]?["multiplesValue"]);
         var models = new[] { primaryBase, dcf, multiples }.Where(x => x is > 0).Select(x => x!.Value).ToList();
+        if (fcfPs is <= 0 && !f.IsFinancial && models.Count > 0)
+        {
+            models.Add(0); // "worth nothing on its cash flow" is disagreement, not a missing model
+            warnings.Add("owner earnings are not positive: the DCF gives no value and counts as 0 in the model agreement");
+        }
         double agreement = models.Count >= 2 ? Stat.Clamp(1 - (Stat.Cv(models) ?? 1), 0, 1) : 0.5;
         if (models.Count < 2) warnings.Add("fewer than two valuation models available: model agreement set to a neutral 0.5");
 
@@ -2130,7 +2318,12 @@ static class Evaluate
             },
             ["crossChecks"] = new JsonObject
             {
-                ["ownerEarningsDcf"] = Out.R(dcf, 2), ["dcfStartingGrowth"] = Out.R(sustG), ["fcfPerShare"] = Out.R(fcfPs, 2),
+                ["ownerEarningsDcf"] = Out.R(dcf, 2), ["dcfStartingGrowth"] = Out.R(sustG), ["fcfPerShare"] = Out.R(fcfPs, 2), ["fcfPerShare3yMedian"] = Out.R(fcfPs3, 2),
+                ["fcfBasis"] = oe is null ? null : new JsonObject
+                {
+                    ["period"] = oe.Period, ["periodEnd"] = oe.End?.ToString("yyyy-MM-dd"), ["operatingCashFlow"] = oe.Cfo, ["capex"] = oe.Capex,
+                    ["shareBasedCompensation"] = oe.Sbc, ["ownerEarnings"] = oe.Value,
+                },
                 ["reverseDcfImpliedGrowth"] = Out.R(impliedGrowth), ["multiplesValue"] = multiples,
             },
             ["subScores"] = new JsonArray(subs.Select(x => (JsonNode?)new JsonObject { ["name"] = x.key, ["weight"] = x.weight, ["score"] = Out.R(x.score, 1), ["evidence"] = x.evidence }).ToArray()),
@@ -2244,6 +2437,7 @@ static class Screen
             row["amendments"] = Amendments.ToJson(f);
             warns.Add(Amendments.Warning(f));
         }
+        warns.AddRange(Analytics.ShareCountWarnings(f));
         var (scopeReasons, scopeWarning) = Analytics.MethodScope(f);
         if (scopeWarning is not null) warns.Add(scopeWarning);
         if (scopeReasons.Count > 0)
