@@ -81,10 +81,19 @@
     ]
   },
   "crossChecks": {
-    "ownerEarningsDcf": 42.31,
+    "ownerEarningsDcf": 46.96,
     "dcfStartingGrowth": 0.1048,
-    "fcfPerShare": 2.24,
-    "reverseDcfImpliedGrowth": -0.0778,
+    "fcfPerShare": 2.49,
+    "fcfPerShare3yMedian": 2.24,
+    "fcfBasis": {
+      "period": "fiscal year",
+      "periodEnd": "2025-12-31",
+      "operatingCashFlow": 320.6,
+      "capex": 80.2,
+      "shareBasedCompensation": null,
+      "ownerEarnings": 240.40000000000003
+    },
+    "reverseDcfImpliedGrowth": -0.1024,
     "multiplesValue": null
   },
   "subScores": [
@@ -255,6 +264,8 @@
     "rr not supplied: defaulted to 10% (plugin fallback, below McNiven's 12-16% range) - choose RR deliberately",
     "seasoning not checked: 'accn' (accession of the first 10-K reporting the year) is missing for FY2021, FY2022, FY2023, FY2024, FY2025 - re-fetch with `valuekit edgar` or fill it from the filings",
     "ROIC fallback not computable (needs 3+ years of ROIC and positive invested capital): no StockVal scenarios produced",
+    "shareBasedCompensation missing: owner earnings are not reduced by share-based pay, which overstates them - re-fetch with `valuekit edgar` or fill it from the cash-flow statement",
+    "the owner-earnings DCF starts from cash flows to 2025-12-31, and a newer 10-Q or 10-K is probably out by 2026-12-18: re-fetch, or add `interim` to a hand-filled file",
     "fewer than two valuation models available: model agreement set to a neutral 0.5",
     "no price history supplied: volatility/drawdown omitted",
     "All money values in the same unit (here: millions USD); sharesDiluted/sharesOutstanding in millions to match.",

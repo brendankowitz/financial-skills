@@ -40,6 +40,7 @@
       "interestExpense": null,
       "cfo": null,
       "capex": null,
+      "shareBasedCompensation": null,
       "receivables": null,
       "ppe": null,
       "depreciation": null,
@@ -70,6 +71,7 @@
       "interestExpense": null,
       "cfo": null,
       "capex": null,
+      "shareBasedCompensation": null,
       "receivables": null,
       "ppe": null,
       "depreciation": null,
@@ -100,6 +102,7 @@
       "interestExpense": null,
       "cfo": null,
       "capex": null,
+      "shareBasedCompensation": null,
       "receivables": null,
       "ppe": null,
       "depreciation": null,
@@ -130,6 +133,7 @@
       "interestExpense": null,
       "cfo": null,
       "capex": null,
+      "shareBasedCompensation": null,
       "receivables": null,
       "ppe": null,
       "depreciation": null,
@@ -160,11 +164,13 @@
       "interestExpense": null,
       "cfo": null,
       "capex": null,
+      "shareBasedCompensation": null,
       "receivables": null,
       "ppe": null,
       "depreciation": null,
       "sga": null,
       "sharesDiluted": null
     }
-  ]
+  ],
+  "interim": null
 }

@@ -84,6 +84,8 @@
     "ownerEarningsDcf": null,
     "dcfStartingGrowth": 0,
     "fcfPerShare": null,
+    "fcfPerShare3yMedian": null,
+    "fcfBasis": null,
     "reverseDcfImpliedGrowth": null,
     "multiplesValue": null
   },
@@ -239,6 +241,7 @@
     "no unusual-item adjustments supplied: NROE equals reported ROE",
     "missing core fields in the review period: revenue (FY2022, FY2023, FY2024, FY2025); operatingIncome (FY2022, FY2023, FY2024, FY2025); totalAssets (FY2022, FY2023, FY2024, FY2025); totalLiabilities (FY2022, FY2023, FY2024, FY2025); totalDebt (FY2022, FY2023, FY2024, FY2025); cash (FY2022, FY2023, FY2024, FY2025); cfo (FY2022, FY2023, FY2024, FY2025); capex (FY2022, FY2023, FY2024, FY2025); sharesDiluted (FY2022, FY2023, FY2024, FY2025) - affected metrics are omitted, not zero-filled",
     "payout known for only 2 of 4 review years",
+    "owner-earnings DCF not computed: cfo or capex missing for the latest fiscal year",
     "fewer than two valuation models available: model agreement set to a neutral 0.5",
     "insufficient balance-sheet data for Altman Z",
     "Beneish: too many missing inputs: DSRI,GMI,AQI,SGI,DEPI,SGAI,LVGI,TATA",

@@ -13,7 +13,8 @@
     "Manual file: top-level source is \"manual\", so `valuekit fetch` never overwrites it. Per-figure provenance (URL and date) goes in EXMPL.amendments.json (see amendments.example.json). Hand-filled from 10-K filings FY2021-FY2025 (illustrative).",
     "Units: any unit, consistent within the file. Here all money values are millions USD and sharesDiluted/sharesOutstanding are millions to match. EDGAR output (valuekit edgar/fetch) is raw USD and raw share counts; amendments must use this file's unit.",
     "unusualItems: after-tax, positive = gain removed from earnings. For fetched files record these as amendments rather than editing the file; FY2023 here includes a 12.0 gain on sale of a division (10-K note 4).",
-    "accn: accession number of the first 10-K that reported each fiscal year (EDGAR filing index). Null here because the company is illustrative; with null, the method-scope seasoning rule (3+ own 10-Ks) is not checked and valuekit warns."
+    "accn: accession number of the first 10-K that reported each fiscal year (EDGAR filing index). Null here because the company is illustrative; with null, the method-scope seasoning rule (3+ own 10-Ks) is not checked and valuekit warns.",
+    "interim: the two year-to-date columns of the newest 10-Q's cash-flow statement, this year (current) and last year (prior). valuekit adds them to the latest fiscal year for trailing-twelve-month owner earnings. Null when the 10-K is the newest filing."
   ],
   "years": [
     {
@@ -40,6 +41,7 @@
       "interestExpense": 11.0,
       "cfo": 211.2,
       "capex": 52.8,
+      "shareBasedCompensation": 9.0,
       "receivables": 120.0,
       "ppe": 400.0,
       "depreciation": 40.0,
@@ -70,6 +72,7 @@
       "interestExpense": 11.0,
       "cfo": 234.5,
       "capex": 58.6,
+      "shareBasedCompensation": 9.7,
       "receivables": 129.6,
       "ppe": 444.0,
       "depreciation": 40.0,
@@ -100,6 +103,7 @@
       "interestExpense": 11.0,
       "cfo": 260.3,
       "capex": 65.1,
+      "shareBasedCompensation": 10.5,
       "receivables": 140.0,
       "ppe": 492.9,
       "depreciation": 40.0,
@@ -130,6 +134,7 @@
       "interestExpense": 11.0,
       "cfo": 288.8,
       "capex": 72.2,
+      "shareBasedCompensation": 11.3,
       "receivables": 151.2,
       "ppe": 547.1,
       "depreciation": 40.0,
@@ -160,11 +165,18 @@
       "interestExpense": 11.0,
       "cfo": 320.6,
       "capex": 80.2,
+      "shareBasedCompensation": 12.2,
       "receivables": 163.3,
       "ppe": 607.3,
       "depreciation": 40.0,
       "sga": 244.9,
       "sharesDiluted": 96.8
     }
-  ]
+  ],
+  "interim": {
+    "start": "2026-01-01",
+    "end": "2026-09-30",
+    "current": { "cfo": 252.0, "capex": 63.0, "shareBasedCompensation": 9.8 },
+    "prior": { "cfo": 236.0, "capex": 59.0, "shareBasedCompensation": 9.1 }
+  }
 }

@@ -87,8 +87,24 @@ Confidence is the average of four components:
   sub-scores available.
 - **NROE stability:** 1 − CV of the returns series (ROIC in the ROIC fallback; the key stays `nroeStability`).
 - **Model agreement:** 1 − CV across StockVal base, the owner-earnings DCF and an optional multiples
-  value.
+  value. When owner earnings are zero or negative the DCF gives no value and counts as 0 here (except for
+  financials), so a company burning cash does not gain confidence from a missing model.
 - **News certainty:** low 0.85, medium 0.60, high 0.30, extreme 0.10.
+
+### Where the owner-earnings DCF starts
+
+Owner earnings = operating cash flow − |capex| − share-based pay, over the **trailing twelve months**:
+latest fiscal year + the months in the newest 10-Q − the same months a year earlier (`interim` in the
+fundamentals file). Without a usable `interim` it is the latest fiscal year. `crossChecks.fcfBasis` shows the
+period and each part, and `fcfPerShare` is the result per share.
+
+- Share-based pay is deducted because cash flow adds it back, yet shareholders pay for it through dilution
+  or the buybacks that offset it.
+- The latest twelve months are current but not smoothed: one unusual year (working capital, a tax or legal
+  payment, a capex peak) moves the DCF. `fcfPerShare3yMedian` is the 3-year median on the same basis, and
+  `evaluate` warns when the two differ by more than 1.5 times. Then decide, and say, which is typical.
+- It feeds the DCF, the reverse DCF growth rate and model agreement. The leverage test (net debt/FCF) and
+  the `history` table keep fiscal-year free cash flow before share-based pay.
 
 The default RR of 10% is a plugin fallback and sits below McNiven's 12–16% range. Choose RR deliberately; valuekit warns
 when it is defaulted.

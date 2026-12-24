@@ -13,14 +13,14 @@
   "communityBandRating": "BUY",
   "score": 87.5,
   "confidence": {
-    "value": 86.6,
+    "value": 87.8,
     "grade": "High",
     "requiredDiscountForBuy": 0.2,
     "premiumForSell": 0.25,
     "components": {
       "dataCompleteness": 0.9625,
       "nroeStability": 0.9615,
-      "modelAgreement": 0.9384,
+      "modelAgreement": 0.988,
       "newsCertainty": 0.6
     },
     "meaning": "confidence in model inputs, not the probability that the rating is right"
@@ -81,10 +81,19 @@
     ]
   },
   "crossChecks": {
-    "ownerEarningsDcf": 44.61,
+    "ownerEarningsDcf": 49.51,
     "dcfStartingGrowth": 0.1181,
-    "fcfPerShare": 2.24,
-    "reverseDcfImpliedGrowth": -0.0778,
+    "fcfPerShare": 2.49,
+    "fcfPerShare3yMedian": 2.24,
+    "fcfBasis": {
+      "period": "fiscal year",
+      "periodEnd": "2025-12-31",
+      "operatingCashFlow": 320.6,
+      "capex": 80.2,
+      "shareBasedCompensation": null,
+      "ownerEarnings": 240.40000000000003
+    },
+    "reverseDcfImpliedGrowth": -0.1024,
     "multiplesValue": null
   },
   "subScores": [
@@ -252,6 +261,8 @@
   "warnings": [
     "rr not supplied: defaulted to 10% (plugin fallback, below McNiven's 12-16% range) - choose RR deliberately",
     "seasoning not checked: 'accn' (accession of the first 10-K reporting the year) is missing for FY2021, FY2022, FY2023, FY2024, FY2025 - re-fetch with `valuekit edgar` or fill it from the filings",
+    "shareBasedCompensation missing: owner earnings are not reduced by share-based pay, which overstates them - re-fetch with `valuekit edgar` or fill it from the cash-flow statement",
+    "the owner-earnings DCF starts from cash flows to 2025-12-31, and a newer 10-Q or 10-K is probably out by 2026-12-18: re-fetch, or add `interim` to a hand-filled file",
     "no price history supplied: volatility/drawdown omitted",
     "All money values in the same unit (here: millions USD); sharesDiluted/sharesOutstanding in millions to match.",
     "unusualItems: after-tax, positive = gain removed from earnings; FY2023 includes a 12.0 gain on sale of a division (10-K note 4).",

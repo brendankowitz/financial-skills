@@ -369,7 +369,7 @@ say so. Use the last 5 years as the review period.
 | Payout (per year) | (\|`dividendsPaid`\| + max(0, \|`buybacks`\| − \|`shareIssuance`\|)) ÷ normalised NI, clamped to 0–1. Undefined, and left out of the median, when normalised NI ≤ 0 or there is no dividend/buyback data that year |
 | APC | median of the last 5 computable NROEs (fewer if fewer exist, at least 3); if the latest NROE is lower than that median, use (median + latest) ÷ 2 |
 | Median payout | median of the defined yearly payouts. If no year has payout data valuekit uses 0 and warns that this inflates StockVal; do the same and say so |
-| E | latest `equity` ÷ `sharesOutstanding`; if `sharesOutstanding` is missing, use the latest year's `sharesDiluted` |
+| E | latest `equity` ÷ `sharesOutstanding`; if `sharesOutstanding` is missing, older than the latest filing or covers one share class only, use the latest `sharesDiluted` |
 | StockVal (McNiven) | D = APC × median payout, RI = APC − D, **V = E × ((APC ÷ RR) × RI + D) ÷ RR**; if APC ≤ 0, V = 0 (the formula would square the sign and turn losses into value) |
 | Margin of safety | (V − price) ÷ V |
 

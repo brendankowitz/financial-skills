@@ -40,6 +40,7 @@
         "interestExpense": 417000000,
         "cfo": 9474000000,
         "capex": 2920000000,
+        "shareBasedCompensation": null,
         "receivables": null,
         "ppe": 14939000000,
         "depreciation": 1954000000,
@@ -70,6 +71,7 @@
         "interestExpense": 397000000,
         "cfo": 10645000000,
         "capex": 2780000000,
+        "shareBasedCompensation": null,
         "receivables": 4759000000,
         "ppe": 14476000000,
         "depreciation": 1982000000,
@@ -100,6 +102,7 @@
         "interestExpense": 463000000,
         "cfo": 10542000000,
         "capex": 2550000000,
+        "shareBasedCompensation": null,
         "receivables": 4873000000,
         "ppe": 14967000000,
         "depreciation": 1977000000,
@@ -130,6 +133,7 @@
         "interestExpense": 483000000,
         "cfo": 10615000000,
         "capex": 2406000000,
+        "shareBasedCompensation": null,
         "receivables": 4466000000,
         "ppe": 14633000000,
         "depreciation": 1976000000,
@@ -160,6 +164,7 @@
         "interestExpense": 856000000,
         "cfo": 10528000000,
         "capex": 2553000000,
+        "shareBasedCompensation": null,
         "receivables": 3941000000,
         "ppe": 12571000000,
         "depreciation": 1970000000,
@@ -190,6 +195,7 @@
         "interestExpense": 733000000,
         "cfo": 8792000000,
         "capex": 2262000000,
+        "shareBasedCompensation": null,
         "receivables": 3856000000,
         "ppe": 10635000000,
         "depreciation": 1787000000,
@@ -220,6 +226,7 @@
         "interestExpense": 853000000,
         "cfo": 7041000000,
         "capex": 1750000000,
+        "shareBasedCompensation": null,
         "receivables": 3966000000,
         "ppe": 9638000000,
         "depreciation": 1260000000,
@@ -250,6 +257,7 @@
         "interestExpense": 950000000,
         "cfo": 7627000000,
         "capex": 1548000000,
+        "shareBasedCompensation": null,
         "receivables": 3685000000,
         "ppe": 9598000000,
         "depreciation": 1086000000,
@@ -280,6 +288,7 @@
         "interestExpense": 946000000,
         "cfo": 10471000000,
         "capex": 2054000000,
+        "shareBasedCompensation": null,
         "receivables": 3971000000,
         "ppe": 10838000000,
         "depreciation": 1365000000,
@@ -310,6 +319,7 @@
         "interestExpense": 1437000000,
         "cfo": 9844000000,
         "capex": 1177000000,
+        "shareBasedCompensation": null,
         "receivables": 3144000000,
         "ppe": 10777000000,
         "depreciation": 1536000000,
@@ -340,6 +350,7 @@
         "interestExpense": 1597000000,
         "cfo": 12625000000,
         "capex": 1367000000,
+        "shareBasedCompensation": null,
         "receivables": 3512000000,
         "ppe": 9920000000,
         "depreciation": 1452000000,
@@ -370,6 +381,7 @@
         "interestExpense": 882000000,
         "cfo": 11018000000,
         "capex": 1484000000,
+        "shareBasedCompensation": null,
         "receivables": 3487000000,
         "ppe": 9841000000,
         "depreciation": 1260000000,
@@ -400,6 +412,7 @@
         "interestExpense": 1527000000,
         "cfo": 11599000000,
         "capex": 1852000000,
+        "shareBasedCompensation": null,
         "receivables": 3410000000,
         "ppe": 9236000000,
         "depreciation": 1128000000,
@@ -430,6 +443,7 @@
         "interestExpense": 1656000000,
         "cfo": 6805000000,
         "capex": 2064000000,
+        "shareBasedCompensation": null,
         "receivables": 3569000000,
         "ppe": 10303000000,
         "depreciation": 1075000000,
@@ -460,13 +474,28 @@
         "interestExpense": 1654000000,
         "cfo": 7408000000,
         "capex": 2112000000,
+        "shareBasedCompensation": null,
         "receivables": 3038000000,
         "ppe": 9613000000,
         "depreciation": 1050000000,
         "sga": 14521000000,
         "sharesDiluted": 4313000000
       }
-    ]
+    ],
+    "interim": {
+      "start": "2026-01-01",
+      "end": "2026-10-02",
+      "current": {
+        "cfo": 12471000000,
+        "capex": 1063000000,
+        "shareBasedCompensation": null
+      },
+      "prior": {
+        "cfo": 3652000000,
+        "capex": 1230000000,
+        "shareBasedCompensation": null
+      }
+    }
   },
   {
     "ticker": "FAKEI",
@@ -479,6 +508,7 @@
     "sharesOutstanding": null,
     "source": "SEC EDGAR companyfacts CIK0009999997",
     "notes": [
+      "sharesOutstanding: no current share count in SEC companyfacts (no cover-page count, no diluted shares) - left empty, and nothing per share can be computed. Take the count from the latest filing and record it as a sharesDiluted amendment for the latest fiscal year.",
       "fallback XBRL concept used: totalLiabilities<-assets minus total equity (FY2024, FY2025) - check comparability, e.g. basic vs diluted shares or equity incl. non-controlling interest",
       "unusualItems is not available from XBRL: review the 10-K (or news) and set after-tax unusual gains (+) / losses (-) per year before trusting NROE.",
       "totalDebt excludes operating-lease liabilities.",
@@ -509,6 +539,7 @@
         "interestExpense": null,
         "cfo": null,
         "capex": null,
+        "shareBasedCompensation": null,
         "receivables": null,
         "ppe": null,
         "depreciation": null,
@@ -539,6 +570,7 @@
         "interestExpense": null,
         "cfo": null,
         "capex": null,
+        "shareBasedCompensation": null,
         "receivables": null,
         "ppe": null,
         "depreciation": null,
@@ -569,12 +601,14 @@
         "interestExpense": null,
         "cfo": null,
         "capex": null,
+        "shareBasedCompensation": null,
         "receivables": null,
         "ppe": null,
         "depreciation": null,
         "sga": null,
         "sharesDiluted": null
       }
-    ]
+    ],
+    "interim": null
   }
 ]

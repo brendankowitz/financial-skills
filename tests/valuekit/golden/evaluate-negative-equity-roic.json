@@ -84,6 +84,15 @@
     "ownerEarningsDcf": 222,
     "dcfStartingGrowth": 0,
     "fcfPerShare": 18,
+    "fcfPerShare3yMedian": 18,
+    "fcfBasis": {
+      "period": "fiscal year",
+      "periodEnd": "2025-12-31",
+      "operatingCashFlow": 200,
+      "capex": 20,
+      "shareBasedCompensation": null,
+      "ownerEarnings": 180
+    },
     "reverseDcfImpliedGrowth": null,
     "multiplesValue": null
   },
@@ -254,6 +263,8 @@
   "warnings": [
     "rr not supplied: defaulted to 10% (plugin fallback, below McNiven's 12-16% range) - choose RR deliberately",
     "no unusual-item adjustments supplied: NROE equals reported ROE",
+    "shareBasedCompensation missing: owner earnings are not reduced by share-based pay, which overstates them - re-fetch with `valuekit edgar` or fill it from the cash-flow statement",
+    "the owner-earnings DCF starts from cash flows to 2025-12-31, and a newer 10-Q or 10-K is probably out by 2026-12-18: re-fetch, or add `interim` to a hand-filled file",
     "no price history supplied: volatility/drawdown omitted"
   ],
   "disclaimer": "Educational model output, not financial advice. Values are conditional on APC and RR assumptions and are highly sensitive to RR."
